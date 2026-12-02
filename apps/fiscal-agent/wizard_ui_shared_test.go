@@ -30,6 +30,7 @@ func TestWizardUISharedJSEmbedded(t *testing.T) {
 	}
 	for _, name := range []string{
 		"printerDisplayName", "savedPrinterAddrs", "mergePrinterGroup",
+		"normalizeManualLanPrinterAddr", "rememberManualLanAddr", "mergeLanPrinterList",
 		"stationPrimaryLabel", "stationAltLine", "resolveStationNames",
 	} {
 		if !strings.Contains(body, name+":") && !strings.Contains(body, "function "+name) {
@@ -134,6 +135,7 @@ func TestMappingSaveI18nKeys(t *testing.T) {
 			"save_ok", "save_cleared_ok", "save_need_mapping",
 			"save_station_conflict_takeover_hint", "save_takeover_btn", "save_auth_revoked",
 			"finish_close_anyway", "finish_back_to_test",
+			"manual_lan_label", "manual_lan_add", "manual_lan_empty", "manual_lan_invalid",
 		} {
 			if strings.TrimSpace(bundle[key]) == "" || bundle[key] == key {
 				t.Fatalf("locale %s missing %s", loc, key)

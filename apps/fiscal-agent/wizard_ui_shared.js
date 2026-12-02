@@ -434,6 +434,61 @@
     };
   }
 
+  /**
+   * ONLY normalize path for configure/setup "add LAN printer by IP".
+   * Matches Agent tcp targets: tcp:host:port (default 9100).
+   * Returns { addr } or { errorKey }.
+   */
+  function normalizeManualLanPrinterAddr(raw) {
+    var s = String(raw == null ? '' : raw).trim();
+    if (!s) return { errorKey: 'manual_lan_empty' };
+    var lower = s.toLowerCase();
+    if (lower.indexOf('winspool:') === 0) return { errorKey: 'manual_lan_invalid' };
+    if (lower.indexOf('tcp:') === 0) s = s.slice(4).trim();
+    if (!s || s.indexOf('://') >= 0) return { errorKey: 'manual_lan_invalid' };
+    var host = s;
+    var port = '9100';
+    var colon = s.lastIndexOf(':');
+    if (colon > 0) {
+      host = s.slice(0, colon).trim();
+      port = s.slice(colon + 1).trim();
+    }
+    if (!host || !/^[A-Za-z0-9._-]+$/.test(host)) return { errorKey: 'manual_lan_invalid' };
+    if (!/^\d{1,5}$/.test(port)) return { errorKey: 'manual_lan_invalid' };
+    var portNum = parseInt(port, 10);
+    if (portNum < 1 || portNum > 65535) return { errorKey: 'manual_lan_invalid' };
+    return { addr: 'tcp:' + host + ':' + port };
+  }
+
+  /** ONLY writer for in-memory hand-added LAN addrs (survives re-scan until page reload). */
+  function rememberManualLanAddr(list, addr) {
+    var a = String(addr || '').trim();
+    if (!a || a.indexOf('tcp:') !== 0) return list || [];
+    var out = (list || []).slice();
+    for (var i = 0; i < out.length; i++) {
+      if (out[i] === a) return out;
+    }
+    out.push(a);
+    return out;
+  }
+
+  /**
+   * ONLY LAN list merge for mapping UI: scan ∪ hand-added ∪ saved tcp: maps.
+   * Re-scan must call this (not replace with scan-only).
+   */
+  function mergeLanPrinterList(scanned, manualAddrs, stationPrinters) {
+    var savedTcp = [];
+    savedPrinterAddrs(stationPrinters || {}).forEach(function (addr) {
+      if (addr.indexOf('tcp:') === 0) savedTcp.push(addr);
+    });
+    var extras = [];
+    (manualAddrs || []).forEach(function (addr) {
+      var a = String(addr || '').trim();
+      if (a.indexOf('tcp:') === 0) extras.push(a);
+    });
+    return mergePrinterGroup(scanned || [], extras.concat(savedTcp), 'tcp:');
+  }
+
   global.MesaWizardUI = {
     DEFAULT_TEST_BLOCK_IDS: DEFAULT_TEST_BLOCK_IDS,
     t: t,
@@ -455,6 +510,9 @@
     stationAltLine: stationAltLine,
     savedPrinterAddrs: savedPrinterAddrs,
     mergePrinterGroup: mergePrinterGroup,
+    normalizeManualLanPrinterAddr: normalizeManualLanPrinterAddr,
+    rememberManualLanAddr: rememberManualLanAddr,
+    mergeLanPrinterList: mergeLanPrinterList,
     TEXT_ENCODING_OPTIONS: TEXT_ENCODING_OPTIONS,
     normalizeTextEncodingValue: normalizeTextEncodingValue,
     fillTextEncodingSelect: fillTextEncodingSelect,

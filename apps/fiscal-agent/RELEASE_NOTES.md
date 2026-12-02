@@ -2,6 +2,14 @@
 
 Each release section starts with `## X.Y.Z`. The release workflow reads the matching section and appends standard install instructions.
 
+## 0.5.65
+
+**配置页可手填网口打印机 IP（跨段也能绑档口）**
+
+- configure / setup：扫描旁增加「手填网口 IP」（默认 `:9100`），并入同一「网线打印机」列表；再扫描不冲掉。
+- 扫描仍只扫本机 `/24`；手填是正式绑定入口，无需改 `config.json`。
+- 试打失败写入 `agent.log`。
+
 ## 0.5.64
 
 **可见品牌 OULIN + SAF-T / GR 作废 / Admin 一批**
