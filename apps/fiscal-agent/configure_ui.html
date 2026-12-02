@@ -22,6 +22,12 @@
     .scan-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; padding: 10px 12px; background: #0f1419; border: 1px solid #2d3a4a; border-radius: 8px; }
     .scan-status { font-size: 13px; color: #e8e6e3; margin: 0; flex: 1; min-width: 200px; line-height: 1.45; }
     .scan-refresh { width: auto !important; padding: 8px 14px !important; font-size: 13px !important; }
+    .manual-lan { margin-bottom: 14px; padding: 10px 12px; background: #0f1419; border: 1px solid #2d3a4a; border-radius: 8px; }
+    .manual-lan > label { display: block; font-size: 12px; color: #9aa5b1; margin-bottom: 6px; }
+    .manual-lan-row { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; }
+    .manual-lan-row input { flex: 1; margin: 0; }
+    .manual-lan-row button { width: auto !important; padding: 8px 14px !important; font-size: 13px !important; flex-shrink: 0; }
+    .manual-lan .hint { margin: 0; }
     .warn { font-size: 12px; color: #fbbf24; margin-bottom: 12px; line-height: 1.45; }
     .hidden { display: none; }
     .stations { border-top: 1px solid #2d3a4a; margin-top: 8px; padding-top: 14px; }
@@ -71,6 +77,15 @@
       <div class="scan-bar">
         <p class="scan-status" id="scanHint">…</p>
         <button type="button" id="scanBtn" class="secondary scan-refresh">…</button>
+      </div>
+      <div class="manual-lan" id="manualLanBlock">
+        <label for="manualLanInput" id="manualLanLabel">…</label>
+        <div class="manual-lan-row">
+          <input type="text" id="manualLanInput" autocomplete="off" spellcheck="false" />
+          <button type="button" id="manualLanAddBtn" class="secondary">…</button>
+        </div>
+        <p class="hint" id="manualLanHint">…</p>
+        <p class="err" id="manualLanErr"></p>
       </div>
       <p class="hint" id="stationsTitle">…</p>
       <p class="hint" id="stationsHint">…</p>
@@ -167,6 +182,7 @@
       var stations = [];
       var stationNamesById = {};
       var cache = { tcp: [], winspool: [] };
+      var manualLanAddrs = [];
       var printerLists = { tcp: [], winspool: [] };
       var listMergeStats = {
         savedUnique: 0, mergedLan: 0, mergedWin: 0,
@@ -297,6 +313,10 @@
         document.getElementById('rePairHint').textContent = t('pair_hint');
         document.getElementById('rePairLink').textContent = t('pair_btn');
         document.getElementById('scanBtn').textContent = t('scan_again');
+        document.getElementById('manualLanLabel').textContent = t('manual_lan_label');
+        document.getElementById('manualLanHint').textContent = t('manual_lan_hint');
+        document.getElementById('manualLanAddBtn').textContent = t('manual_lan_add');
+        document.getElementById('manualLanInput').placeholder = t('manual_lan_placeholder');
         document.getElementById('stationsTitle').textContent = t('stations_title');
         document.getElementById('saveBtn').textContent = t('save_printers_btn');
         var takeoverBtnLabel = document.getElementById('takeoverBtn');
@@ -427,15 +447,14 @@
 
       function rebuildPrinterLists(reason) {
         var saved = MesaWizardUI.savedPrinterAddrs(state.station_printers);
-        var tcpSaved = [];
         var winSaved = [];
         var otherSaved = [];
         saved.forEach(function (addr) {
-          if (addr.indexOf('tcp:') === 0) tcpSaved.push(addr);
-          else if (addr.indexOf('winspool:') === 0) winSaved.push(addr);
+          if (addr.indexOf('tcp:') === 0) return;
+          if (addr.indexOf('winspool:') === 0) winSaved.push(addr);
           else otherSaved.push(addr);
         });
-        var tcpM = MesaWizardUI.mergePrinterGroup(cache.tcp, tcpSaved, 'tcp:');
+        var tcpM = MesaWizardUI.mergeLanPrinterList(cache.tcp, manualLanAddrs, state.station_printers);
         var winM = MesaWizardUI.mergePrinterGroup(cache.winspool, winSaved, 'winspool:');
         if (otherSaved.length) winM = MesaWizardUI.mergePrinterGroup(winM.list, otherSaved, null);
         printerLists.tcp = tcpM.list;
@@ -447,13 +466,15 @@
           savedAddedLan: tcpM.addedFromSaved,
           savedAddedWin: winM.addedFromSaved,
           dedupeLan: tcpM.skippedDup,
-          dedupeWin: winM.skippedDup
+          dedupeWin: winM.skippedDup,
+          manualLan: manualLanAddrs.length
         };
         dbg(
           'phase printer_lists reason=' + reason +
           ' saved_unique=' + saved.length +
           ' scan_lan=' + (cache.tcp || []).length +
           ' scan_win=' + (cache.winspool || []).length +
+          ' manual_lan=' + manualLanAddrs.length +
           ' pick_lan=' + tcpM.list.length +
           ' pick_win=' + winM.list.length +
           ' saved_added_lan=' + tcpM.addedFromSaved +
@@ -462,6 +483,29 @@
           ' dedupe_skip_win=' + winM.skippedDup +
           (otherSaved.length ? ' saved_other=' + otherSaved.length : '')
         );
+      }
+
+      function refreshStationSelects() {
+        document.querySelectorAll('.station-printer').forEach(function (sel) {
+          fillSelect(sel, sel.value);
+        });
+        if (typeof refreshTestSelect === 'function') refreshTestSelect();
+      }
+
+      function addManualLanPrinter() {
+        var input = document.getElementById('manualLanInput');
+        var errEl = document.getElementById('manualLanErr');
+        errEl.textContent = '';
+        var parsed = MesaWizardUI.normalizeManualLanPrinterAddr(input && input.value);
+        if (parsed.errorKey) {
+          errEl.textContent = t(parsed.errorKey);
+          return;
+        }
+        manualLanAddrs = MesaWizardUI.rememberManualLanAddr(manualLanAddrs, parsed.addr);
+        rebuildPrinterLists('manual_lan');
+        refreshStationSelects();
+        if (input) input.value = '';
+        dbg('phase manual_lan_add addr=' + parsed.addr + ' manual_n=' + manualLanAddrs.length);
       }
 
       function fillSelect(selectEl, selected) {
@@ -698,11 +742,9 @@
             }
             cache.tcp = j.tcp || [];
             cache.winspool = j.winspool || [];
-            dbg('phase printers_scan ok seq=' + seq + ' lan=' + cache.tcp.length + ' usb=' + cache.winspool.length);
+            dbg('phase printers_scan ok seq=' + seq + ' lan=' + cache.tcp.length + ' usb=' + cache.winspool.length + ' manual_lan=' + manualLanAddrs.length);
             rebuildPrinterLists('scan');
-            document.querySelectorAll('.station-printer').forEach(function (sel) {
-              fillSelect(sel, sel.value);
-            });
+            refreshStationSelects();
           })
           .catch(function (err) {
             if (seq !== scanSeq) return;
@@ -856,6 +898,15 @@
 
       document.getElementById('scanBtn').addEventListener('click', function () {
         runScan('manual', pageGen);
+      });
+      document.getElementById('manualLanAddBtn').addEventListener('click', function () {
+        addManualLanPrinter();
+      });
+      document.getElementById('manualLanInput').addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          addManualLanPrinter();
+        }
       });
       document.getElementById('stationsRetryBtn').addEventListener('click', function () {
         loadStations(pageGen);

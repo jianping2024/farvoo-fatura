@@ -276,6 +276,7 @@ func registerPrinterWizardRoutes(mux *http.ServeMux, configPath string, cfg **co
 			return
 		}
 		if err := runTestPrintForStation(c, body.StationID, body.Printer, body.Locale, body.Kind); err != nil {
+			agentLog(c, "log_test_print_fail", err.Error())
 			writePairJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 			return
 		}
