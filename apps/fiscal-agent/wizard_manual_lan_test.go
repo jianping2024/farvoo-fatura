@@ -52,6 +52,17 @@ const addrs = merged.list.map(p => p.addr).sort();
 if (addrs.join(',') !== 'tcp:192.168.0.10:9100,tcp:192.168.1.248:9100') {
   console.error('merge fail', addrs); failed++;
 }
+const pruned = MesaWizardUI.pruneStationPrintersToKnown(
+  {
+    kitchen: 'tcp:10.0.0.1:9100',
+    '0485448b-c9a9-4a08-b9fe-331adda47119': 'tcp:192.168.1.213:9100',
+    ghost: ''
+  },
+  [{ id: 'kitchen' }]
+);
+if (pruned.removed_count !== 1 || !pruned.station_printers.kitchen || pruned.station_printers['0485448b-c9a9-4a08-b9fe-331adda47119']) {
+  console.error('prune fail', pruned); failed++;
+}
 process.exit(failed ? 1 : 0);
 `
 	cmd := exec.Command(node, "-e", script)

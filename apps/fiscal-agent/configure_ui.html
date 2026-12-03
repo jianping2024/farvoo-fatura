@@ -375,6 +375,7 @@
         return (state.station_printers && state.station_printers[sid]) || '';
       }
 
+      /** Live cloud print_stations only — never append stale local mapping ids. */
       function stationsForRender() {
         var out = [];
         var seen = {};
@@ -385,13 +386,39 @@
           seen[key] = true;
           out.push(s);
         });
-        Object.keys(state.station_printers || {}).forEach(function (sid) {
-          var key = String(sid || '').trim();
-          if (!key || seen[key]) return;
-          seen[key] = true;
-          out.push({ id: key });
-        });
         return out;
+      }
+
+      /**
+       * After a successful stations fetch: drop local mappings for deleted stations,
+       * re-seed draft, optionally persist so config.json is cleaned without a manual save.
+       */
+      function pruneStaleStationMappings() {
+        if (!window.MesaWizardUI || !MesaWizardUI.pruneStationPrintersToKnown) return 0;
+        var result = MesaWizardUI.pruneStationPrintersToKnown(state.station_printers, stations);
+        if (!result.removed_count) return 0;
+        state.station_printers = result.station_printers;
+        state.station_count = Object.keys(state.station_printers || {}).length;
+        seedDraft();
+        dbg('phase stations_prune removed=' + result.removed_count);
+        var warn = document.getElementById('stationsWarn');
+        if (warn) {
+          warn.classList.remove('hidden');
+          warn.textContent = fmtCount('stations_orphans_pruned', result.removed_count);
+        }
+        MesaWizardUI.postSetup(state.station_printers || {}).then(function (res) {
+          if (!res.ok) {
+            dbg('phase stations_prune persist_failed status=' + res.status);
+            return;
+          }
+          state.station_printers = res.j.station_printers || state.station_printers;
+          state.station_count = Object.keys(state.station_printers || {}).length;
+          seedDraft();
+          dbg('phase stations_prune persist_ok maps=' + state.station_count);
+        }).catch(function (err) {
+          dbg('phase stations_prune persist_err: ' + errBrief(err));
+        });
+        return result.removed_count;
       }
 
       function scanSummaryText() {
@@ -570,7 +597,7 @@
         }
         document.getElementById('stationsHint').textContent = stations.length
           ? t('stations_map_hint')
-          : t('stations_saved_only');
+          : t('stations_empty');
         visible.forEach(function (s) {
           var row = document.createElement('div');
           row.className = 'station-row';
@@ -711,6 +738,7 @@
         dbg('phase stations_apply ok count=' + stations.length);
         if (warn) warn.classList.add('hidden');
         if (retryBtn) retryBtn.classList.add('hidden');
+        pruneStaleStationMappings();
       }
 
       function runScan(reason, bindPageGen) {

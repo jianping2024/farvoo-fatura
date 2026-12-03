@@ -31,6 +31,7 @@ func TestWizardUISharedJSEmbedded(t *testing.T) {
 	for _, name := range []string{
 		"printerDisplayName", "savedPrinterAddrs", "mergePrinterGroup",
 		"normalizeManualLanPrinterAddr", "rememberManualLanAddr", "mergeLanPrinterList",
+		"pruneStationPrintersToKnown",
 		"stationPrimaryLabel", "stationAltLine", "resolveStationNames",
 	} {
 		if !strings.Contains(body, name+":") && !strings.Contains(body, "function "+name) {
@@ -78,6 +79,12 @@ func TestConfigureUIUsesSharedWizardJS(t *testing.T) {
 	if strings.Contains(html, "name_en ||") {
 		t.Fatal("configure must not inline EN-first station name priority")
 	}
+	if !strings.Contains(html, "MesaWizardUI.pruneStationPrintersToKnown") {
+		t.Fatal("configure must prune stale station mappings via shared helper")
+	}
+	if !strings.Contains(html, "never append stale local mapping ids") {
+		t.Fatal("configure stationsForRender must document live-stations-only rule")
+	}
 }
 
 func TestSetupUIUsesSharedWizardJS(t *testing.T) {
@@ -113,6 +120,9 @@ func TestSetupUIUsesSharedWizardJS(t *testing.T) {
 	if strings.Contains(html, "name_en ||") {
 		t.Fatal("setup must not inline EN-first station name priority")
 	}
+	if !strings.Contains(html, "MesaWizardUI.pruneStationPrintersToKnown") {
+		t.Fatal("setup must prune stale station mappings via shared helper")
+	}
 }
 
 func TestSetupUINoNativeConfirm(t *testing.T) {
@@ -136,6 +146,7 @@ func TestMappingSaveI18nKeys(t *testing.T) {
 			"save_station_conflict_takeover_hint", "save_takeover_btn", "save_auth_revoked",
 			"finish_close_anyway", "finish_back_to_test",
 			"manual_lan_label", "manual_lan_add", "manual_lan_empty", "manual_lan_invalid",
+			"stations_orphans_pruned",
 		} {
 			if strings.TrimSpace(bundle[key]) == "" || bundle[key] == key {
 				t.Fatalf("locale %s missing %s", loc, key)

@@ -487,6 +487,22 @@
         });
       }
 
+      function pruneStaleStationMappings() {
+        if (!window.MesaWizardUI || !MesaWizardUI.pruneStationPrintersToKnown) return 0;
+        var result = MesaWizardUI.pruneStationPrintersToKnown(saved.station_printers, stations);
+        if (!result.removed_count) return 0;
+        saved.station_printers = result.station_printers;
+        seedDraftFromSaved();
+        stationsWarn.classList.remove('hidden');
+        stationsWarn.textContent = t('stations_orphans_pruned').replace('%d', String(result.removed_count));
+        MesaWizardUI.postSetup(saved.station_printers || {}).then(function (res) {
+          if (!res.ok) return;
+          saved.station_printers = res.j.station_printers || saved.station_printers;
+          seedDraftFromSaved();
+        }).catch(function () {});
+        return result.removed_count;
+      }
+
       function applyStationsResponse(res) {
         if (!res.ok) {
           stationsWarn.classList.remove('hidden');
@@ -496,6 +512,7 @@
         }
         stations = res.j.stations || [];
         stationsWarn.classList.add('hidden');
+        pruneStaleStationMappings();
       }
 
       function bootstrapPrinterSection(pageGen) {
