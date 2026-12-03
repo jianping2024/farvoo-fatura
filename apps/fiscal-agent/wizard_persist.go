@@ -18,6 +18,22 @@ func persistStationPrinterSetup(
 		return http.StatusBadRequest, map[string]any{"error": err.Error()}
 	}
 
+	// Drop deleted/foreign station ids before cloud sync (same sole rule as UI prune).
+	if strings.TrimSpace(c.APIBase) != "" && strings.TrimSpace(c.AgentJWT) != "" {
+		if stations, fetchErr := fetchPrintStations(c.APIBase, c.AgentJWT); fetchErr == nil {
+			kept, removed := pruneStationPrintersToKnown(cleaned, stations)
+			if len(removed) > 0 {
+				agentLog(c, "log_station_maps_pruned", len(removed))
+			}
+			cleaned = kept
+			if len(cleaned) > 0 {
+				c.StationPrinters = cleaned
+			} else {
+				c.StationPrinters = nil
+			}
+		}
+	}
+
 	if syncErr := syncRoutingToCloud(c, body.ForceTakeover); syncErr != nil {
 		if rse, ok := isRoutingSyncConflict(syncErr); ok {
 			return http.StatusConflict, map[string]any{

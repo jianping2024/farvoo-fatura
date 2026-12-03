@@ -2,6 +2,13 @@
 
 Each release section starts with `## X.Y.Z`. The release workflow reads the matching section and appends standard install instructions.
 
+## 0.5.66
+
+**配置页清理已删除档口的旧打印机映射**
+
+- 档口列表只显示后台当前出品档口；本机残留的已删除档口编号不再出现、也不能再绑打印机提交。
+- 成功读到档口后自动丢掉陈旧映射并写回本机；保存时服务端再滤一遍，避免 `invalid_station`。
+
 ## 0.5.65
 
 **配置页可手填网口打印机 IP（跨段也能绑档口）**

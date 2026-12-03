@@ -489,6 +489,36 @@
     return mergePrinterGroup(scanned || [], extras.concat(savedTcp), 'tcp:');
   }
 
+  /**
+   * Sole prune for station_printers vs live print_stations from {brand}.
+   * Drop keys not in the cloud station list (deleted / foreign leftovers).
+   * Call only after a successful stations fetch — never when the list failed to load.
+   */
+  function pruneStationPrintersToKnown(stationPrinters, stations) {
+    var valid = {};
+    (stations || []).forEach(function (s) {
+      var id = String(s && s.id || '').trim();
+      if (id) valid[id] = true;
+    });
+    var kept = {};
+    var removedIds = [];
+    Object.keys(stationPrinters || {}).forEach(function (sid) {
+      var key = String(sid || '').trim();
+      var addr = String((stationPrinters || {})[sid] || '').trim();
+      if (!key || !addr) return;
+      if (valid[key]) {
+        kept[key] = String((stationPrinters || {})[sid]).trim();
+      } else {
+        removedIds.push(key);
+      }
+    });
+    return {
+      station_printers: kept,
+      removed_ids: removedIds,
+      removed_count: removedIds.length,
+    };
+  }
+
   global.MesaWizardUI = {
     DEFAULT_TEST_BLOCK_IDS: DEFAULT_TEST_BLOCK_IDS,
     t: t,
@@ -513,6 +543,7 @@
     normalizeManualLanPrinterAddr: normalizeManualLanPrinterAddr,
     rememberManualLanAddr: rememberManualLanAddr,
     mergeLanPrinterList: mergeLanPrinterList,
+    pruneStationPrintersToKnown: pruneStationPrintersToKnown,
     TEXT_ENCODING_OPTIONS: TEXT_ENCODING_OPTIONS,
     normalizeTextEncodingValue: normalizeTextEncodingValue,
     fillTextEncodingSelect: fillTextEncodingSelect,
