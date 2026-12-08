@@ -223,6 +223,67 @@
     });
   }
 
+  /** Print-finished buzzer mode; off default (printer_buzzer.go is the byte source). */
+  var PRINT_BUZZER_OPTIONS = ['off', 'esc_b', 'bel', 'drawer'];
+
+  function normalizePrintBuzzerValue(v) {
+    v = String(v || '').trim().toLowerCase();
+    return PRINT_BUZZER_OPTIONS.indexOf(v) < 0 ? 'off' : v;
+  }
+
+  function fillPrintBuzzerSelect(sel, ui, current) {
+    if (!sel) return;
+    var cur = normalizePrintBuzzerValue(current);
+    sel.innerHTML = '';
+    PRINT_BUZZER_OPTIONS.forEach(function (v) {
+      var o = document.createElement('option');
+      o.value = v;
+      o.textContent = t(ui, 'print_buzzer_' + v);
+      if (v === cur) o.selected = true;
+      sel.appendChild(o);
+    });
+  }
+
+  function postPrintBuzzer(mode) {
+    return fetch('/api/ui-locale', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ print_buzzer: normalizePrintBuzzerValue(mode) }),
+    }).then(function (r) {
+      return r.json().then(function (j) {
+        return { ok: r.ok, status: r.status, j: j };
+      });
+    });
+  }
+
+  function bindPrintBuzzerSelect(sel, opts) {
+    if (!sel) return;
+    sel.addEventListener('change', function () {
+      var ui = opts.getUI();
+      var prev = opts.getCurrent();
+      if (opts.errEl) opts.errEl.textContent = '';
+      if (opts.okEl) opts.okEl.textContent = '';
+      sel.disabled = true;
+      if (opts.log) opts.log('phase print_buzzer save value=' + sel.value);
+      function fail(msg) {
+        if (opts.errEl) opts.errEl.textContent = msg;
+        fillPrintBuzzerSelect(sel, ui, prev);
+      }
+      postPrintBuzzer(sel.value)
+        .then(function (res) {
+          if (!res.ok) {
+            fail((res.j && res.j.error) || t(ui, 'save_failed'));
+            return;
+          }
+          opts.setCurrent(res.j.print_buzzer);
+          fillPrintBuzzerSelect(sel, ui, res.j.print_buzzer);
+          if (opts.okEl) opts.okEl.textContent = t(ui, 'print_buzzer_saved');
+        })
+        .catch(function () { fail(t(ui, 'pair_service_unreachable')); })
+        .finally(function () { sel.disabled = false; });
+    });
+  }
+
   var HAN_BITMAP_FONT_PX_MIN = 16;
   var HAN_BITMAP_FONT_PX_MAX = 40;
   var HAN_BITMAP_FONT_PX_DEFAULT = 22;
@@ -554,6 +615,11 @@
     fillStationPtNameSizeSelect: fillStationPtNameSizeSelect,
     postStationPtNameSize: postStationPtNameSize,
     bindStationPtNameSizeSelect: bindStationPtNameSizeSelect,
+    PRINT_BUZZER_OPTIONS: PRINT_BUZZER_OPTIONS,
+    normalizePrintBuzzerValue: normalizePrintBuzzerValue,
+    fillPrintBuzzerSelect: fillPrintBuzzerSelect,
+    postPrintBuzzer: postPrintBuzzer,
+    bindPrintBuzzerSelect: bindPrintBuzzerSelect,
     HAN_BITMAP_FONT_PX_MIN: HAN_BITMAP_FONT_PX_MIN,
     HAN_BITMAP_FONT_PX_MAX: HAN_BITMAP_FONT_PX_MAX,
     HAN_BITMAP_FONT_PX_DEFAULT: HAN_BITMAP_FONT_PX_DEFAULT,

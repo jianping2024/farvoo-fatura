@@ -42,6 +42,8 @@ type config struct {
 	StationNameOneLine bool `json:"station_name_one_line,omitempty"`
 	// StationNoteOneLine: station_ticket — note (» …) at most one paper line (hard discard).
 	StationNoteOneLine bool `json:"station_note_one_line,omitempty"`
+	// PrintBuzzer: beep after cut — off (default) | esc_b | bel | drawer. See printer_buzzer.go.
+	PrintBuzzer string `json:"print_buzzer,omitempty"`
 	// FiscalAllowLocalProvision: allow Admin activate with pasted product PEM (UAT only).
 	// nil / omitted → default false (Ops cloud provision). Explicit true enables.
 	// Env FISCAL_ALLOW_LOCAL_PROVISION wins when set (CI / forced override).
@@ -278,6 +280,9 @@ func mergePairConfig(prev, next *config) {
 	}
 	if strings.TrimSpace(prev.StationPtNameSize) != "" && strings.TrimSpace(next.StationPtNameSize) == "" {
 		next.StationPtNameSize = prev.StationPtNameSize
+	}
+	if strings.TrimSpace(prev.PrintBuzzer) != "" && strings.TrimSpace(next.PrintBuzzer) == "" {
+		next.PrintBuzzer = prev.PrintBuzzer
 	}
 	if prev.CashDrawerPin == 2 || prev.CashDrawerPin == 5 {
 		if next.CashDrawerPin != 2 && next.CashDrawerPin != 5 {

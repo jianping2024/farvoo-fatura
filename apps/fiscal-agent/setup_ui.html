@@ -125,6 +125,13 @@
         <p class="err" id="stationNoteOneLineErr"></p>
         <p class="ok-msg" id="stationNoteOneLineOk"></p>
       </div>
+      <div class="stations" id="printBuzzerBlock">
+        <label for="printBuzzer" id="printBuzzerLabel">…</label>
+        <select id="printBuzzer"></select>
+        <p class="hint" id="printBuzzerHint">…</p>
+        <p class="err" id="printBuzzerErr"></p>
+        <p class="ok-msg" id="printBuzzerOk"></p>
+      </div>
       <button type="button" id="saveBtn">Save and start printing</button>
       <button type="button" id="takeoverBtn" class="hidden">Take over & save</button>
       <p class="err" id="err"></p>
@@ -189,6 +196,7 @@
         han_bitmap_font_px: 22,
         station_name_one_line: false,
         station_note_one_line: false,
+        print_buzzer: 'off',
       };
       var lastSavedMaps = {};
       var testConfirmed = false;
@@ -264,6 +272,9 @@
         document.getElementById('stationNoteOneLineLabel').textContent = t('station_note_one_line_label');
         document.getElementById('stationNoteOneLineHint').textContent = t('station_note_one_line_hint');
         document.getElementById('stationNoteOneLine').checked = !!saved.station_note_one_line;
+        document.getElementById('printBuzzerLabel').textContent = t('print_buzzer_label');
+        document.getElementById('printBuzzerHint').textContent = t('print_buzzer_hint');
+        MesaWizardUI.fillPrintBuzzerSelect(document.getElementById('printBuzzer'), ui, saved.print_buzzer);
         document.title = t('setup_page_title');
         updateScanHint();
       }
@@ -564,6 +575,7 @@
             saved.han_bitmap_font_px = MesaWizardUI.normalizeHanBitmapFontPxValue(j.han_bitmap_font_px);
             saved.station_name_one_line = !!j.station_name_one_line;
             saved.station_note_one_line = !!j.station_note_one_line;
+            saved.print_buzzer = MesaWizardUI.normalizePrintBuzzerValue(j.print_buzzer);
             seedDraftFromSaved();
             ui = j.ui || {};
             uiLocale = j.ui_locale || '';
@@ -633,6 +645,13 @@
         setCurrent: function (v) { saved.station_note_one_line = !!v; },
         errEl: document.getElementById('stationNoteOneLineErr'),
         okEl: document.getElementById('stationNoteOneLineOk'),
+      });
+      MesaWizardUI.bindPrintBuzzerSelect(document.getElementById('printBuzzer'), {
+        getUI: function () { return ui; },
+        getCurrent: function () { return saved.print_buzzer; },
+        setCurrent: function (v) { saved.print_buzzer = v; },
+        errEl: document.getElementById('printBuzzerErr'),
+        okEl: document.getElementById('printBuzzerOk'),
       });
       function fillTestStationSelect(maps) {
         var sel = document.getElementById('testStation');

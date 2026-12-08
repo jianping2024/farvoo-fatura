@@ -107,6 +107,7 @@ func writeConfigureState(w http.ResponseWriter, cfg *config) {
 		"han_bitmap_font_px":     resolveHanBitmapFontPx(cfg.HanBitmapFontPx),
 		"station_name_one_line":  cfg.StationNameOneLine,
 		"station_note_one_line":  cfg.StationNoteOneLine,
+		"print_buzzer":           normalizePrintBuzzer(cfg.PrintBuzzer),
 		"ui":                     uiBundleMap(loc),
 		"pair_path":              "/pair",
 	})
@@ -127,6 +128,7 @@ func registerUILocaleRoute(mux *http.ServeMux, configPath string, cfg **config) 
 			HanBitmapFontPx      *int   `json:"han_bitmap_font_px"`
 			StationNameOneLine   *bool  `json:"station_name_one_line"`
 			StationNoteOneLine   *bool  `json:"station_note_one_line"`
+			PrintBuzzer          string `json:"print_buzzer"`
 		}
 		if err := json.NewDecoder(io.LimitReader(r.Body, 512)).Decode(&body); err != nil {
 			writePairJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid request"})
@@ -151,6 +153,9 @@ func registerUILocaleRoute(mux *http.ServeMux, configPath string, cfg **config) 
 		if body.StationNoteOneLine != nil {
 			c.StationNoteOneLine = *body.StationNoteOneLine
 		}
+		if strings.TrimSpace(body.PrintBuzzer) != "" {
+			c.PrintBuzzer = normalizePrintBuzzer(body.PrintBuzzer)
+		}
 		if err := saveConfig(configPath, c); err != nil {
 			writePairJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 			return
@@ -166,6 +171,7 @@ func registerUILocaleRoute(mux *http.ServeMux, configPath string, cfg **config) 
 			"han_bitmap_font_px":    resolveHanBitmapFontPx(c.HanBitmapFontPx),
 			"station_name_one_line": c.StationNameOneLine,
 			"station_note_one_line": c.StationNoteOneLine,
+			"print_buzzer":          normalizePrintBuzzer(c.PrintBuzzer),
 			"ui":                    uiBundleMap(loc),
 		})
 	})

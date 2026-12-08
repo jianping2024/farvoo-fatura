@@ -2,6 +2,13 @@
 
 Each release section starts with `## X.Y.Z`. The release workflow reads the matching section and appends standard install instructions.
 
+## 0.5.67
+
+**出纸蜂鸣（滴滴滴）可在配置页选择**
+
+- 配置页 / 首次设置页新增「出纸蜂鸣」：关闭（默认）、ESC B（国产机）、BEL（Star）、钱箱口脉冲（外接蜂鸣器）。
+- 切纸后响 3 声，所有小票生效；选完下一张起生效，用「测试打印」试听。
+
 ## 0.5.66
 
 **配置页清理已删除档口的旧打印机映射**
