@@ -142,6 +142,13 @@
         <p class="err" id="stationNoteOneLineErr"></p>
         <p class="ok-msg" id="stationNoteOneLineOk"></p>
       </div>
+      <div class="test-row" id="printBuzzerBlock">
+        <label for="printBuzzer" id="printBuzzerLabel">…</label>
+        <select id="printBuzzer"></select>
+        <p class="hint" id="printBuzzerHint">…</p>
+        <p class="err" id="printBuzzerErr"></p>
+        <p class="ok-msg" id="printBuzzerOk"></p>
+      </div>
       <div class="test-row">
         <p class="section-title" id="testOptionalTitle">…</p>
         <label for="testStation" id="testStationLabel">…</label>
@@ -348,6 +355,9 @@
         document.getElementById('stationNoteOneLineLabel').textContent = t('station_note_one_line_label');
         document.getElementById('stationNoteOneLineHint').textContent = t('station_note_one_line_hint');
         document.getElementById('stationNoteOneLine').checked = !!state.station_note_one_line;
+        document.getElementById('printBuzzerLabel').textContent = t('print_buzzer_label');
+        document.getElementById('printBuzzerHint').textContent = t('print_buzzer_hint');
+        MesaWizardUI.fillPrintBuzzerSelect(document.getElementById('printBuzzer'), ui, state.print_buzzer);
         document.title = t('configure_page_title');
         updateScanHint();
       }
@@ -921,6 +931,14 @@
         setCurrent: function (v) { state.station_note_one_line = !!v; },
         errEl: document.getElementById('stationNoteOneLineErr'),
         okEl: document.getElementById('stationNoteOneLineOk'),
+        log: dbg,
+      });
+      MesaWizardUI.bindPrintBuzzerSelect(document.getElementById('printBuzzer'), {
+        getUI: function () { return ui; },
+        getCurrent: function () { return state.print_buzzer; },
+        setCurrent: function (v) { state.print_buzzer = v; },
+        errEl: document.getElementById('printBuzzerErr'),
+        okEl: document.getElementById('printBuzzerOk'),
         log: dbg,
       });
 

@@ -291,6 +291,8 @@ type escposWriter struct {
 	// stationNameOneLine / stationNoteOneLine — agent config; gate via stationSlipKeepLines only.
 	stationNameOneLine bool
 	stationNoteOneLine bool
+	// buzzerMode — print_buzzer from agent config (printer_buzzer.go), read once per ticket.
+	buzzerMode         string
 	hadDoubleHeight    bool
 	alignMode          byte
 	boldOn             bool
@@ -314,7 +316,7 @@ func cutFeedDots(hadDoubleHeight bool) byte {
 }
 
 func newEscpos() *escposWriter {
-	w := &escposWriter{textMode: escposTextLatin, hanFontPx: bitmapTextDefaultFontPx}
+	w := &escposWriter{textMode: escposTextLatin, hanFontPx: bitmapTextDefaultFontPx, buzzerMode: printBuzzerFromConfig()}
 	w.init()
 	return w
 }
@@ -482,7 +484,7 @@ func (w *escposWriter) writeResetPrintMode(out *bytes.Buffer) {
 	out.Write([]byte{0x1B, 0x32}) // ESC 2 — default line spacing
 }
 
-// finish assembles init + top pad + body + bottom pad (+ cut feed when cut is true).
+// finish assembles init + top pad + body + bottom pad (+ cut feed and print_buzzer when cut is true).
 func (w *escposWriter) finish(cut bool) []byte {
 	var out bytes.Buffer
 	out.Write(w.prefix)
@@ -492,6 +494,7 @@ func (w *escposWriter) finish(cut bool) []byte {
 		w.writeResetPrintMode(&out)
 		writeMarginLines(&out, escposBottomMarginLines)
 		out.Write([]byte{0x1D, 0x56, 0x42, cutFeedDots(w.hadDoubleHeight)})
+		out.Write(printBuzzerBytes(w.buzzerMode))
 	}
 	return out.Bytes()
 }
