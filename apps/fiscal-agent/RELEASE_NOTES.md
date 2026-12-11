@@ -2,6 +2,13 @@
 
 Each release section starts with `## X.Y.Z`. The release workflow reads the matching section and appends standard install instructions.
 
+## 0.5.68
+
+**移除已下线的 fiscal-clear 拉取；Realtime 防漏单**
+
+- 服务端已删除 `pending-fiscal-clears` 接口，Agent 不再拉取/订阅 `fiscal_clear_jobs`，消除启动与重连时的 404 报错。
+- Realtime 每 30 秒补偿拉取一次；90 秒收不到服务端消息或频道报错/关闭时自动补拉并重连，避免长时间“假在线”漏单。
+
 ## 0.5.67
 
 **出纸蜂鸣（滴滴滴）可在配置页选择**

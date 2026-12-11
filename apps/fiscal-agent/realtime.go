@@ -202,8 +202,8 @@ func (r *RealtimeNotifier) buildWebSocketURL() (string, error) {
 }
 
 func (r *RealtimeNotifier) subscribe() error {
-	// Sole Realtime join: one connection, multiple tables (print_jobs + bill_sync_jobs + cash_drawer_jobs + fiscal_clear_jobs).
-	// Do NOT open a second websocket / independent poller for bill sync, cash drawer, or fiscal clear.
+	// Sole Realtime join: one connection, multiple tables (print_jobs + bill_sync_jobs + cash_drawer_jobs).
+	// Do NOT open a second websocket / independent poller for bill sync or cash drawer.
 	msg := map[string]interface{}{
 		"topic": fmt.Sprintf("realtime:agent-jobs:restaurant_id=eq.%s", r.restaurantID),
 		"event": "phx_join",
@@ -228,12 +228,6 @@ func (r *RealtimeNotifier) subscribe() error {
 						"table":  "cash_drawer_jobs",
 						"filter": fmt.Sprintf("restaurant_id=eq.%s", r.restaurantID),
 					},
-					{
-						"event":  "*",
-						"schema": "public",
-						"table":  "fiscal_clear_jobs",
-						"filter": fmt.Sprintf("restaurant_id=eq.%s", r.restaurantID),
-					},
 				},
 			},
 			"access_token": r.config.AccessToken,
@@ -252,9 +246,18 @@ func (r *RealtimeNotifier) subscribe() error {
 	return conn.WriteJSON(msg)
 }
 
+const (
+	realtimeHeartbeatInterval    = 30 * time.Second
+	realtimeHeartbeatAckTimeout  = 90 * time.Second
+	realtimeCompensationInterval = 30 * time.Second
+)
+
 func (r *RealtimeNotifier) eventLoop(ctx context.Context) realtimeLoopExit {
-	heartbeatTicker := time.NewTicker(30 * time.Second)
+	heartbeatTicker := time.NewTicker(realtimeHeartbeatInterval)
 	defer heartbeatTicker.Stop()
+
+	compensationTicker := time.NewTicker(realtimeCompensationInterval)
+	defer compensationTicker.Stop()
 
 	renewTimer := time.NewTimer(timeUntilAccessTokenRefresh(r.config.AccessToken, accessTokenRefreshSkew))
 	defer renewTimer.Stop()
@@ -273,6 +276,8 @@ func (r *RealtimeNotifier) eventLoop(ctx context.Context) realtimeLoopExit {
 		}
 	}()
 
+	lastServerMsg := time.Now()
+
 	for {
 		select {
 		case <-ctx.Done():
@@ -286,6 +291,14 @@ func (r *RealtimeNotifier) eventLoop(ctx context.Context) realtimeLoopExit {
 			return realtimeLoopRenew
 
 		case <-heartbeatTicker.C:
+			if since := time.Since(lastServerMsg); since > realtimeHeartbeatAckTimeout {
+				log.Printf("Realtime: no server message for %s, reconnecting...", since.Round(time.Second))
+				if err := r.compensationFetch(ctx); err != nil {
+					log.Printf("Realtime: timeout compensation fetch failed: %v", err)
+				}
+				r.disconnect()
+				return realtimeLoopLost
+			}
 			if err := r.sendHeartbeat(); err != nil {
 				log.Printf("Realtime: heartbeat failed: %v", err)
 				if err := r.compensationFetch(ctx); err != nil {
@@ -295,8 +308,20 @@ func (r *RealtimeNotifier) eventLoop(ctx context.Context) realtimeLoopExit {
 				return realtimeLoopLost
 			}
 
+		case <-compensationTicker.C:
+			if err := r.compensationFetch(ctx); err != nil {
+				log.Printf("Realtime: periodic compensation fetch failed: %v", err)
+			}
+
 		case msg := <-messages:
-			r.handleMessage(msg)
+			lastServerMsg = time.Now()
+			if !r.handleMessage(msg) {
+				if err := r.compensationFetch(ctx); err != nil {
+					log.Printf("Realtime: channel-error compensation fetch failed: %v", err)
+				}
+				r.disconnect()
+				return realtimeLoopLost
+			}
 
 		case err := <-errors:
 			log.Printf("Realtime: read error: %v", err)
@@ -336,20 +361,44 @@ func (r *RealtimeNotifier) scheduleOpen() bool {
 	return open
 }
 
-func (r *RealtimeNotifier) handleMessage(msg []byte) {
+// handleMessage processes one Realtime WebSocket frame and returns false when the
+// channel subscription errored/closed and the caller should reconnect.
+func (r *RealtimeNotifier) handleMessage(msg []byte) bool {
 	var envelope struct {
+		Topic   string          `json:"topic"`
 		Event   string          `json:"event"`
 		Payload json.RawMessage `json:"payload"`
 	}
 
 	if err := json.Unmarshal(msg, &envelope); err != nil {
 		log.Printf("Realtime: failed to parse message: %v", err)
-		return
+		return true
+	}
+
+	switch envelope.Event {
+	case "phx_error":
+		log.Printf("Realtime: channel error on topic %q: %s", envelope.Topic, string(envelope.Payload))
+		return false
+	case "phx_close":
+		if strings.HasPrefix(envelope.Topic, "realtime:") {
+			log.Printf("Realtime: channel closed on topic %q", envelope.Topic)
+			return false
+		}
+		return true
+	case "phx_reply":
+		var reply struct {
+			Status string `json:"status"`
+		}
+		if err := json.Unmarshal(envelope.Payload, &reply); err == nil && reply.Status != "" && reply.Status != "ok" {
+			log.Printf("Realtime: phx_reply %q on topic %q: %s", reply.Status, envelope.Topic, string(envelope.Payload))
+			return false
+		}
+		return true
 	}
 
 	if envelope.Event == "postgres_changes" {
 		if !r.scheduleOpen() {
-			return
+			return true
 		}
 
 		var payload struct {
@@ -362,7 +411,7 @@ func (r *RealtimeNotifier) handleMessage(msg []byte) {
 
 		if err := json.Unmarshal(envelope.Payload, &payload); err != nil {
 			log.Printf("Realtime: failed to parse postgres_changes: %v", err)
-			return
+			return true
 		}
 
 		table := strings.TrimSpace(payload.Data.Table)
@@ -370,38 +419,36 @@ func (r *RealtimeNotifier) handleMessage(msg []byte) {
 		case "bill_sync_jobs":
 			// Doorbell only — sole ingest is PullAndIngest (same as compensation).
 			go pullBillSyncsOnce(context.Background(), r.config)
-			return
+			return true
 		case "cash_drawer_jobs":
 			go pullCashDrawersOnce(context.Background(), r.config)
-			return
-		case "fiscal_clear_jobs":
-			go pullFiscalClearsOnce(context.Background(), r.config)
-			return
+			return true
 		case "print_jobs", "":
 			// empty table: legacy payloads without table field → treat as print_jobs
 		default:
 			log.Printf("Realtime: ignore table %q", table)
-			return
+			return true
 		}
 
 		var job printJob
 		if err := json.Unmarshal(payload.Data.Record, &job); err != nil {
 			log.Printf("Realtime: failed to parse job record: %v", err)
-			return
+			return true
 		}
 
 		if job.Status != "pending" {
-			return
+			return true
 		}
 
 		if !admitJob(freshAdmitConfig(r.configPath, r.config), job, "Realtime") {
-			return
+			return true
 		}
 
 		if r.queue.Push(job) {
 			logJobEnqueue("Realtime", job)
 		}
 	}
+	return true
 }
 
 func (r *RealtimeNotifier) compensationFetch(ctx context.Context) error {
@@ -417,10 +464,9 @@ func (r *RealtimeNotifier) compensationFetch(ctx context.Context) error {
 	if admitted > 0 {
 		logCompensationSummary("Realtime", fetched, admitted)
 	}
-	// Same compensation round: bill sync + cash drawer + fiscal clear (no second notifier).
+	// Same compensation round: bill sync + cash drawer (no second notifier).
 	pullBillSyncsOnce(ctx, r.config)
 	pullCashDrawersOnce(ctx, r.config)
-	pullFiscalClearsOnce(ctx, r.config)
 	return nil
 }
 
