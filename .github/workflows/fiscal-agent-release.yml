@@ -93,6 +93,13 @@ jobs:
           fi
           echo "Version OK: $TAG_VER"
 
+      - name: Install garble (release obfuscation)
+        shell: bash
+        run: |
+          # v0.17.0 supports the Go 1.25/1.26 toolchain (go.mod). v0.18+ requires Go 1.27.
+          go install mvdan.cc/garble@v0.17.0
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+
       - name: Install Inno Setup 6
         run: choco install innosetup -y --no-progress
 

@@ -1,5 +1,5 @@
 # Build Farvoo Fiscal Agent + Client Windows release artifacts (Windows + Go + Inno Setup 6).
-# Usage: .\scripts\build-release.ps1 [-Version 0.4.58] [-Amd64Only]
+# Usage: .\scripts\build-release.ps1 [-Version 0.4.58] [-Amd64Only] [-NoObfuscate]
 #
 # Artifacts in dist/:
 #   FarvooFiscalAgent-windows-amd64.zip
@@ -7,10 +7,16 @@
 #   FarvooFiscalAgent-Setup-amd64.exe
 #   FarvooFiscalClient-Setup-amd64.exe
 #   SHA256SUMS
+#
+# Obfuscation: release binaries are built with garble (https://github.com/burrowers/garble)
+# to strip Go package/symbol names and obfuscate literals, raising the bar for
+# reverse-engineering. Install once with: go install mvdan.cc/garble@latest
+# Pass -NoObfuscate for a plain `go build` (debugging / diffing only — never for release).
 
 param(
   [string]$Version = "",
-  [switch]$Amd64Only
+  [switch]$Amd64Only,
+  [switch]$NoObfuscate
 )
 
 $ErrorActionPreference = "Stop"
@@ -42,6 +48,29 @@ if (-not $Amd64Only) {
 
 $ldflags = "-s -w -H windowsgui -X main.Version=$Version"
 
+# Select compiler: garble (obfuscated) for release, plain `go build` when -NoObfuscate.
+# garble reverses the obfuscated name for `-X main.Version`, so ldflags stay unchanged.
+$useGarble = -not $NoObfuscate
+if ($useGarble) {
+  $garble = Get-Command garble -ErrorAction SilentlyContinue
+  if (-not $garble) {
+    throw "garble not found on PATH. Install with: go install mvdan.cc/garble@latest  (or pass -NoObfuscate for an un-obfuscated build)"
+  }
+  Write-Host "Obfuscating with garble ($($garble.Source))"
+} else {
+  Write-Host "WARNING: -NoObfuscate — building un-obfuscated binaries (do not ship)."
+}
+
+function Invoke-GoBuild {
+  param([string]$OutPath, [string]$Pkg)
+  if ($useGarble) {
+    # -tiny strips line numbers/filenames; -literals obfuscates string/number literals.
+    garble -tiny -literals build -ldflags $ldflags -o $OutPath $Pkg
+  } else {
+    go build -ldflags $ldflags -o $OutPath $Pkg
+  }
+}
+
 # Refresh Win32 icon resources (akavel/rsrc) when present — keeps EXE taskbar/title icons in sync.
 $rsrc = Get-Command rsrc -ErrorAction SilentlyContinue
 if ($rsrc) {
@@ -66,13 +95,13 @@ foreach ($a in $archs) {
   Push-Location $Root
   try {
     $agentExe = Join-Path $outDir "FarvooFiscalAgent.exe"
-    go build -ldflags $ldflags -o $agentExe .
-    if ($LASTEXITCODE -ne 0) { throw "go build agent failed for $($a.Name) (exit $LASTEXITCODE)" }
+    Invoke-GoBuild -OutPath $agentExe -Pkg "."
+    if ($LASTEXITCODE -ne 0) { throw "build agent failed for $($a.Name) (exit $LASTEXITCODE)" }
 
     if ($a.Name -eq "amd64") {
       $clientExe = Join-Path $outDir "FarvooFiscalClient.exe"
-      go build -ldflags $ldflags -o $clientExe ./cmd/fiscal-client
-      if ($LASTEXITCODE -ne 0) { throw "go build client failed (exit $LASTEXITCODE)" }
+      Invoke-GoBuild -OutPath $clientExe -Pkg "./cmd/fiscal-client"
+      if ($LASTEXITCODE -ne 0) { throw "build client failed (exit $LASTEXITCODE)" }
       Set-Content -Path (Join-Path $outDir "FarvooFiscalClient-VERSION.txt") -Value $Version -NoNewline
     }
 

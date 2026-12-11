@@ -163,12 +163,18 @@ ARM64 Setup is not built yet (`build-release.ps1 -Amd64Only`).
 
 ### Build on Windows locally
 
-Requires [Go](https://go.dev/) and [Inno Setup 6](https://jrsoftware.org/isinfo.php):
+Requires [Go](https://go.dev/), [Inno Setup 6](https://jrsoftware.org/isinfo.php), and
+[garble](https://github.com/burrowers/garble) (release binaries are obfuscated to strip Go
+package/symbol names and literals):
 
 ```powershell
+go install mvdan.cc/garble@v0.17.0
 cd apps/fiscal-agent
 .\scripts\build-release.ps1 -Amd64Only
 ```
+
+Pass `-NoObfuscate` for a plain `go build` (debugging only — never ship it). Pin garble to a
+version matching the Go toolchain in `go.mod`: v0.17.0 for Go 1.25/1.26; v0.18+ needs Go 1.27.
 
 **POS first run:** install → tray icon → Farvoo Dashboard **打印助手** code → **Open settings** → pair → **Scan printers** → map → save. Fiscal Admin: tray **开票 / Fiscal…** or `http://127.0.0.1:17880/`. See **[installer/WINDOWS-README.txt](./installer/WINDOWS-README.txt)**.
 
