@@ -2,6 +2,13 @@
 
 Each release section starts with `## X.Y.Z`. The release workflow reads the matching section and appends standard install instructions.
 
+## 0.5.69
+
+**修复纯外文菜品单中文桌号不打印的问题（改为逐行按需判定）**
+
+- 移除厨打单/收据/测试单的整票预扫描（`*NeedsBitmap`），与发票 FT 统一为「配置决定编码模式 + 逐行按 `NeedsRaster` 分流」，避免任何字段（中文桌号、分类大类等）被遗漏吞字。
+- 纯葡语/英文行仍走打印机 Font A（WPC1252），含中文的桌号行在纯外文饮品/菜品单、开台单、预结/结账单上均可正常打印。
+
 ## 0.5.68
 
 **移除已下线的 fiscal-clear 拉取；Realtime 防漏单**

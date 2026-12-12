@@ -31,75 +31,114 @@ func TestEncodeWindows1252Portuguese(t *testing.T) {
 	}
 }
 
-func TestStationTicketNeedsBitmap(t *testing.T) {
-	if !stationTicketNeedsBitmap(jobPayload{Locale: "pt", Lines: []jobLine{{DisplayName: "宫保鸡丁"}}}) {
-		t.Fatal("expected bitmap for Chinese dish on station slip")
+func TestPureLatinTicketsStayFontA(t *testing.T) {
+	withThermalConfig(t, "")
+
+	// Station slip: PT accents + Chinese restaurant_name (not printed) → zero GS v 0.
+	station := buildStationTicket(jobPayload{
+		Locale:               "pt",
+		RestaurantName:       "川味",
+		TableDisplayName:     "16A",
+		StationDisplayNamePt: "Bar",
+		Lines: []jobLine{
+			{ItemCode: "101", ItemName: "Água 500ml", Note: "Observação", Qty: 1},
+		},
+	})
+	assertAccentsInFirmwareFont(t, station, "Água 500ml", "Observação")
+	if !bytes.Contains(station, []byte("Mesa 16A")) {
+		t.Fatal("missing Mesa 16A in station slip")
 	}
-	if stationTicketNeedsBitmap(jobPayload{Locale: "pt", RestaurantName: "川味", Lines: []jobLine{{DisplayName: "Soup"}}}) {
-		t.Fatal("station slip ignores restaurant_name; pt chrome fits WPC1252")
+
+	// Receipt: PT accents + split placeholder payer + Chinese restaurant_name → zero GS v 0.
+	receipt := buildOrderReceipt(jobPayload{
+		Locale:           "pt",
+		RestaurantName:   "川味餐厅",
+		TableDisplayName: "05",
+		PayerName:        "客人 2",
+		Lines: []jobLine{
+			{DisplayName: "Ice Tea de Limão", Qty: 1, UnitPrice: 2.5},
+		},
+	}, printTicketLabels("pt"), true, "split_payment")
+	assertAccentsInFirmwareFont(t, receipt, "Ice Tea de Limão")
+	if !bytes.Contains(receipt, []byte("Mesa 05")) || !bytes.Contains(receipt, []byte("Conv.:2")) {
+		t.Fatal("missing Mesa 05 or Conv.:2 in receipt")
 	}
-	if stationTicketNeedsBitmap(jobPayload{Locale: "en", Lines: []jobLine{{DisplayName: "Soup"}}}) {
-		t.Fatal("en + ASCII dish must stay Latin mode")
-	}
-	if stationTicketNeedsBitmap(jobPayload{Locale: "pt", Lines: []jobLine{{DisplayName: "Água 500ml", Note: "Observação"}}}) {
-		t.Fatal("pt accents fit WPC1252 and must stay Font A")
-	}
-	if !stationTicketNeedsBitmap(jobPayload{Locale: "zh", Lines: []jobLine{{DisplayName: "Soup"}}}) {
-		t.Fatal("zh locale station slip needs bitmap")
+
+	// Connection test: PT IMPRESSÃO fits WPC1252 → zero GS v 0.
+	conn := buildConnectionTest(jobPayload{Locale: "pt", RestaurantName: "Mesa Lisboa"}, printTicketLabels("pt"))
+	assertAccentsInFirmwareFont(t, conn, "TESTE IMPRESSÃO")
+	if !bytes.Contains(conn, []byte("Mesa Lisboa")) {
+		t.Fatal("missing Mesa Lisboa in connection test")
 	}
 }
 
-func TestReceiptTicketNeedsBitmapPayer(t *testing.T) {
-	if !receiptTicketNeedsBitmap(jobPayload{PayerName: "王小明"}) {
-		t.Fatal("expected bitmap for custom Chinese payer name")
+func TestHanTableNameRendersOnLatinOnlyTickets(t *testing.T) {
+	withThermalConfig(t, "")
+
+	// Regression: Bar station slip with PT locale + Latin-only drinks + Chinese table name.
+	// Previously stationTicketNeedsBitmap ignored TableDisplayName, flipping the whole ticket to
+	// Latin mode and silently dropping the Chinese table name via Windows1252.
+	station := buildStationTicket(jobPayload{
+		Locale:               "pt",
+		TableDisplayName:     "外卖1",
+		StationDisplayNamePt: "Bar",
+		OrderTime:            "2026-12-12 20:00",
+		Lines: []jobLine{
+			{ItemCode: "101", ItemName: "Coca-Cola 330ml", Qty: 1},
+			{ItemCode: "103", ItemName: "Ice Tea de Limão 330ml", Qty: 1},
+		},
+	})
+	if got := bytes.Count(station, gsV0); got != 1 {
+		t.Fatalf("bar slip with Han table name must rasterize only the table row: got %d GS v 0, want 1", got)
 	}
-	if receiptTicketNeedsBitmap(jobPayload{Locale: "en", PayerName: "2", Lines: []jobLine{{DisplayName: "Soup"}}}) {
-		t.Fatal("expected Latin for numeric placeholder payer + ASCII en")
+	if !bytes.Contains(station, escposenc.Windows1252("Ice Tea de Limão 330ml")) {
+		t.Fatal("Latin drink line must stay on WPC1252 Font A")
 	}
-	if receiptTicketNeedsBitmap(jobPayload{Locale: "en", PayerName: "客人 2", Lines: []jobLine{{DisplayName: "Soup"}}}) {
-		t.Fatal("split placeholder payer should use Latin after formatting")
+
+	// Open-table slip (no dish lines) with Chinese table name.
+	openSlip := buildOpenTableSlip(jobPayload{
+		Locale:           "pt",
+		TableDisplayName: "包厢1",
+		AdultCount:       2,
+		ChildCount:       1,
+		OrderTime:        "2026-12-12 20:00",
+	})
+	if got := bytes.Count(openSlip, gsV0); got != 1 {
+		t.Fatalf("open_table slip with Han table name: got %d GS v 0, want 1", got)
 	}
-	if receiptTicketNeedsBitmap(jobPayload{Locale: "pt", PayerName: "João", Lines: []jobLine{{DisplayName: "Limão"}}}) {
-		t.Fatal("pt receipt accents fit WPC1252 and must stay Font A")
+
+	// Pre-bill / receipt with Latin-only dishes + Chinese table name.
+	receipt := buildOrderReceipt(jobPayload{
+		Locale:           "pt",
+		TableDisplayName: "Takeaway外卖1",
+		Lines: []jobLine{
+			{DisplayName: "Coca-Cola 330ml", Qty: 1, UnitPrice: 2.0},
+		},
+	}, printTicketLabels("pt"), false, "pre_bill")
+	if got := bytes.Count(receipt, gsV0); got != 1 {
+		t.Fatalf("pre_bill with Han table name must rasterize only the table row: got %d GS v 0, want 1", got)
+	}
+	if !bytes.Contains(receipt, escposenc.Windows1252("Coca-Cola 330ml")) {
+		t.Fatal("receipt Latin dish must stay on WPC1252 Font A")
 	}
 }
 
-func TestReceiptTicketNeedsBitmapIgnoresRestaurantName(t *testing.T) {
-	// restaurant_name alone must not flip mode; only content beyond WPC1252 does.
-	if receiptTicketNeedsBitmap(jobPayload{
-		Locale:         "en",
-		RestaurantName: "川味餐厅",
-		Lines:          []jobLine{{DisplayName: "Soup"}},
-	}) {
-		t.Fatal("en ASCII dish must ignore Chinese restaurant_name")
+func TestHanTableNameUsesHanFirmwareWhenConfigured(t *testing.T) {
+	withThermalConfig(t, "han_firmware")
+	station := buildStationTicket(jobPayload{
+		Locale:               "pt",
+		TableDisplayName:     "外卖1",
+		StationDisplayNamePt: "Bar",
+		OrderTime:            "2026-12-12 20:00",
+		Lines: []jobLine{
+			{ItemCode: "101", ItemName: "Coca-Cola 330ml", Qty: 1},
+		},
+	})
+	if bytes.Contains(station, gsV0) {
+		t.Fatal("han_firmware must not rasterize Han table name")
 	}
-	if receiptTicketNeedsBitmap(jobPayload{
-		Locale:         "pt",
-		RestaurantName: "川味餐厅",
-		Lines:          []jobLine{{DisplayName: "Chá camomila"}},
-	}) {
-		t.Fatal("Portuguese menu with Chinese restaurant_name must stay Latin")
-	}
-}
-
-func TestConnectionTestNeedsBitmap(t *testing.T) {
-	if !connectionTestNeedsBitmap(jobPayload{RestaurantName: "川味"}) {
-		t.Fatal("connection test should use bitmap when venue name has Han")
-	}
-	if !connectionTestNeedsBitmap(jobPayload{Locale: "zh", RestaurantName: "restaurant-ordering.vercel.app"}) {
-		t.Fatal("zh locale test slip needs bitmap for Chinese headline")
-	}
-	if !connectionTestNeedsBitmap(jobPayload{Locale: "zh-CN", RestaurantName: "mesa.example.com"}) {
-		t.Fatal("zh-CN locale test slip needs bitmap")
-	}
-	if !receiptTicketNeedsBitmap(jobPayload{Locale: "zh", Lines: []jobLine{{DisplayName: "Soup"}}}) {
-		t.Fatal("zh locale receipt must use bitmap even for ASCII-only lines")
-	}
-	if connectionTestNeedsBitmap(jobPayload{Locale: "en", RestaurantName: "Mesa Lisboa"}) {
-		t.Fatal("en locale + ASCII venue should use Latin on connection test")
-	}
-	if connectionTestNeedsBitmap(jobPayload{Locale: "pt", RestaurantName: "Mesa Lisboa"}) {
-		t.Fatal("pt connection test (IMPRESSÃO) fits WPC1252 and must stay Font A")
+	if !bytes.Contains(station, []byte{0x1C, 0x26}) {
+		t.Fatal("han_firmware must emit FS & for Han table name even on Latin-only dishes")
 	}
 }
 
