@@ -49,10 +49,9 @@ func clampHanRenderPx(n int) int {
 }
 
 // textModeForThermal is the ONLY Mesa ticket mode picker (docs/fiscal-thermal-text-encoding.zh.md).
-func textModeForThermal(needFirmwareSafeRaster bool) escposTextMode {
-	if !needFirmwareSafeRaster {
-		return escposTextLatin
-	}
+// Mode follows agent config text_encoding; per-line routing (NeedsRaster / LinePathFor) keeps
+// WPC1252 lines on Font A without pre-scanning payload fields.
+func textModeForThermal() escposTextMode {
 	cfg, err := loadConfig(defaultConfigPath())
 	if err == nil && cfg != nil {
 		switch normalizeTextEncoding(cfg.TextEncoding) {

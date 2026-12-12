@@ -180,7 +180,7 @@ func (w *escposWriter) writeStationTableLine(table, clock string) {
 	}
 	w.align(0)
 	w.writeStationHeading2x2(table)
-	if w.textMode == escposTextBitmap && hasHan(table) {
+	if w.textMode == escposTextBitmap && (escposenc.NeedsRaster(table) || escposenc.NeedsRaster(clock)) {
 		w.writeRasterOr(escposHanPadRow(table, clock, w.hanFontPx, hanFontLarge, bitmapTextStyle{}),
 			escposPadLine(table, clock, escposWidth/2))
 		w.lf()

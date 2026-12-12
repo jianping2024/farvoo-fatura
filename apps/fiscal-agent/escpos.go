@@ -321,30 +321,19 @@ func newEscpos() *escposWriter {
 	return w
 }
 
-func newEscposForStationTicket(p jobPayload) *escposWriter {
+func newEscposForTicket(p jobPayload) *escposWriter {
 	w := newEscpos()
 	w.printLocale = normalizePrintLocale(p.Locale)
 	w.hanFontPx = hanBitmapFontPxFromConfig()
+	w.applyTextMode(textModeForThermal())
+	return w
+}
+
+func newEscposForStationTicket(p jobPayload) *escposWriter {
+	w := newEscposForTicket(p)
 	w.stationFirstName2x2 = stationPtNameSizeIs2x2(stationPtNameSizeFromConfig())
 	w.stationNameOneLine = stationNameOneLineFromConfig()
 	w.stationNoteOneLine = stationNoteOneLineFromConfig()
-	w.applyTextMode(textModeForThermal(stationTicketNeedsBitmap(p)))
-	return w
-}
-
-func newEscposForReceiptTicket(p jobPayload) *escposWriter {
-	w := newEscpos()
-	w.printLocale = normalizePrintLocale(p.Locale)
-	w.hanFontPx = hanBitmapFontPxFromConfig()
-	w.applyTextMode(textModeForThermal(receiptTicketNeedsBitmap(p)))
-	return w
-}
-
-func newEscposForConnectionTest(p jobPayload) *escposWriter {
-	w := newEscpos()
-	w.printLocale = normalizePrintLocale(p.Locale)
-	w.hanFontPx = hanBitmapFontPxFromConfig()
-	w.applyTextMode(textModeForThermal(connectionTestNeedsBitmap(p)))
 	return w
 }
 
@@ -561,7 +550,7 @@ func (w *escposWriter) rightLine(s string, bold bool) {
 }
 
 func (w *escposWriter) writeReceiptMenuBodyLine(left, mid, right string, bold bool) {
-	if w.textMode == escposTextBitmap && (hasHan(left) || hasHan(mid) || hasHan(right)) {
+	if w.textMode == escposTextBitmap && (escposenc.NeedsRaster(left) || escposenc.NeedsRaster(mid) || escposenc.NeedsRaster(right)) {
 		w.writeRasterOr(escposHanReceiptRow(left, mid, right, w.hanFontPx, hanFontBody, bitmapTextStyle{
 			Align: w.alignMode,
 			Bold:  bold,
@@ -579,7 +568,7 @@ func (w *escposWriter) writeReceiptMenuBodyLine(left, mid, right string, bold bo
 }
 
 func (w *escposWriter) writeReceiptPadLine(left, right string) {
-	if w.textMode == escposTextBitmap && (hasHan(left) || hasHan(right)) {
+	if w.textMode == escposTextBitmap && (escposenc.NeedsRaster(left) || escposenc.NeedsRaster(right)) {
 		w.writeRasterOr(escposHanPadRow(left, right, w.hanFontPx, w.hanSizeRole(), bitmapTextStyle{
 			Align: w.alignMode,
 			Bold:  w.boldOn,
@@ -845,7 +834,7 @@ func buildStationTicket(p jobPayload) []byte {
 
 // buildOrderReceipt — checkout / pre-bill / split-payment / final; chrome from printTicketLabels.
 func buildOrderReceipt(p jobPayload, lab ticketLabels, withPayment bool, variant string) []byte {
-	w := newEscposForReceiptTicket(p)
+	w := newEscposForTicket(p)
 	isSplit := variant == "split_payment"
 	payer := formatSplitPayerForReceipt(p.PayerName)
 
@@ -977,7 +966,7 @@ func preBillFillLine(label string, width int) string {
 }
 
 func buildConnectionTest(p jobPayload, lab ticketLabels) []byte {
-	w := newEscposForConnectionTest(p)
+	w := newEscposForTicket(p)
 	w.align(1)
 	w.bold(true)
 	w.size(true, true)

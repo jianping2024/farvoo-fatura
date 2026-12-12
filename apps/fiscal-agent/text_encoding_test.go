@@ -26,19 +26,24 @@ func withThermalConfig(t *testing.T, enc string) {
 
 func TestTextModeForThermalDefaultsBitmap(t *testing.T) {
 	withThermalConfig(t, "")
-	if got := textModeForThermal(true); got != escposTextBitmap {
-		t.Fatalf("default non-latin text mode = %v want bitmap", got)
-	}
-	if got := textModeForThermal(false); got != escposTextLatin {
-		t.Fatalf("latin text mode = %v", got)
+	if got := textModeForThermal(); got != escposTextBitmap {
+		t.Fatalf("default text mode = %v want bitmap", got)
 	}
 	withThermalConfig(t, "bitmap")
-	if got := textModeForThermal(true); got != escposTextBitmap {
+	if got := textModeForThermal(); got != escposTextBitmap {
 		t.Fatalf("legacy bitmap text mode = %v", got)
 	}
 	withThermalConfig(t, "han_firmware")
-	if got := textModeForThermal(true); got != escposTextHanFirmware {
+	if got := textModeForThermal(); got != escposTextHanFirmware {
 		t.Fatalf("han_firmware text mode = %v", got)
+	}
+	withThermalConfig(t, "latin")
+	if got := textModeForThermal(); got != escposTextLatin {
+		t.Fatalf("latin text mode = %v", got)
+	}
+	withThermalConfig(t, "utf8")
+	if got := textModeForThermal(); got != escposTextUTF8 {
+		t.Fatalf("utf8 text mode = %v", got)
 	}
 }
 
