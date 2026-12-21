@@ -89,6 +89,9 @@ func (s *FiscalService) IssueReceipt(ctx context.Context, req domain.ReceiptRequ
 	if errors.Is(err, store.ErrRGSeriesMissing) {
 		return nil, coded(ErrCodeSeriesMissing, "no ACTIVE RG series with validation_code")
 	}
+	if errors.Is(err, store.ErrClockRollback) {
+		return nil, coded(ErrCodeClockRollback, "system clock is earlier than last issued document")
+	}
 	if err != nil {
 		if strings.Contains(err.Error(), "payment_method") || strings.Contains(err.Error(), "amount") {
 			return nil, coded(ErrCodeValidationFailed, err.Error())

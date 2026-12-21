@@ -37,6 +37,7 @@ const (
 	ErrCodeCloudNotPaired       = "cloud_not_paired"
 	ErrCodeATSOAPFailed         = "at_soap_failed"
 	ErrCodeReprintNotAllowed    = "reprint_not_allowed"
+	ErrCodeClockRollback        = "clock_rollback"
 )
 
 // CodedError carries a stable error code for HTTP.
@@ -555,6 +556,9 @@ func (s *FiscalService) IssueDocument(ctx context.Context, req domain.IssueReque
 	}
 	if errors.Is(err, store.ErrDeliveryNotAllowed) {
 		return nil, coded(ErrCodeDeliveryNotAllowed, "delivery note cannot be linked")
+	}
+	if errors.Is(err, store.ErrClockRollback) {
+		return nil, coded(ErrCodeClockRollback, "system clock is earlier than last issued document")
 	}
 	if err != nil {
 		if strings.Contains(err.Error(), "delivery_note_ids only allowed") {

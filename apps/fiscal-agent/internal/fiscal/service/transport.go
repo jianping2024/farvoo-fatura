@@ -115,6 +115,9 @@ func (s *FiscalService) IssueTransportNote(ctx context.Context, req domain.Trans
 	if errors.Is(err, store.ErrGTSeriesMissing) {
 		return nil, coded(ErrCodeSeriesMissing, "no ACTIVE GT series with validation_code")
 	}
+	if errors.Is(err, store.ErrClockRollback) {
+		return nil, coded(ErrCodeClockRollback, "system clock is earlier than last issued document")
+	}
 	if err != nil {
 		if strings.Contains(err.Error(), "required") || strings.Contains(err.Error(), "NIF") || strings.Contains(err.Error(), "address") || strings.Contains(err.Error(), "movement_purpose") {
 			return nil, coded(ErrCodeValidationFailed, err.Error())

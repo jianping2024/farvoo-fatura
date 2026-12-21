@@ -110,6 +110,9 @@ func (s *FiscalService) IssueDeliveryNote(ctx context.Context, req domain.Delive
 	if errors.Is(err, store.ErrGRSeriesMissing) {
 		return nil, coded(ErrCodeSeriesMissing, "no ACTIVE GR series with validation_code")
 	}
+	if errors.Is(err, store.ErrClockRollback) {
+		return nil, coded(ErrCodeClockRollback, "system clock is earlier than last issued document")
+	}
 	if err != nil {
 		if strings.Contains(err.Error(), "required") || strings.Contains(err.Error(), "NIF") || strings.Contains(err.Error(), "address") {
 			return nil, coded(ErrCodeValidationFailed, err.Error())

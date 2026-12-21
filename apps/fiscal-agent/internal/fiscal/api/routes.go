@@ -1006,7 +1006,7 @@ func writeCoded(w http.ResponseWriter, err error) {
 			service.ErrCodeSeriesAlreadyActive, service.ErrCodeSeriesCodeTaken,
 			service.ErrCodeCreditNotAllowed, service.ErrCodeCreditAmountExceeded, service.ErrCodeIdempotencyConflict,
 			service.ErrCodeReceiptNotAllowed, service.ErrCodeReceiptAmountExceeded,
-			service.ErrCodeNoInvoices, service.ErrCodeReprintNotAllowed:
+			service.ErrCodeNoInvoices, service.ErrCodeReprintNotAllowed, service.ErrCodeClockRollback:
 			status = http.StatusConflict
 		case "scope_mutex", "allocation_conflict", "draft_not_open", "already_invoiced":
 			status = http.StatusConflict
