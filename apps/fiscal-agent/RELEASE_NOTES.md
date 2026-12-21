@@ -2,6 +2,13 @@
 
 Each release section starts with `## X.Y.Z`. The release workflow reads the matching section and appends standard install instructions.
 
+## 0.5.70
+
+**全店单据开具前拦截系统时钟回拨**
+
+- 新增全店统一的时钟回拨校验：每次开具任何单据（FT、RG、NC、ND、GR、GT、PF）前，对比当前门店本地时间与店内已开单据的最新 `system_entry_date`。
+- 若当前系统时间早于上一张单据，直接拒绝开单并返回 `clock_rollback` 错误码；同一秒内的连续开单仍允许通过。
+
 ## 0.5.69
 
 **修复纯外文菜品单中文桌号不打印的问题（改为逐行按需判定）**
