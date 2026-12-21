@@ -133,7 +133,7 @@ func TestIssueGR_Annul_LinkFT(t *testing.T) {
 		FiscalTerminalID: domain.LoopbackFiscalTerminalID, FiscalTerminalLabel: "127.0.0.1",
 		ShipFrom: testShipFrom, ShipTo: testShipTo, MovementStartAt: moveAt,
 		RecipientIsVATPayer: true, ATDocCodeID: "MOCK2",
-		NowUTC: time.Date(2026, 10, 15, 12, 30, 0, 0, time.UTC),
+		NowUTC: time.Date(2026, 10, 15, 13, 30, 0, 0, time.UTC),
 		Snapshot: domain.SaleSnapshot{
 			SourceSystem: "manual", SourceSaleID: "gr-sale-2", ScopeType: "manual", ScopeID: "gr-sale-2",
 			FiscalPurpose: "delivery_note",
@@ -179,7 +179,7 @@ func TestIssueGR_Annul_LinkFT(t *testing.T) {
 		FiscalTerminalID: domain.LoopbackFiscalTerminalID, FiscalTerminalLabel: "127.0.0.1",
 		ShipFrom: testShipFrom, ShipTo: testShipTo, MovementStartAt: moveAt,
 		RecipientIsVATPayer: true, ATDocCodeID: "MOCK3",
-		NowUTC: time.Date(2026, 10, 15, 12, 45, 0, 0, time.UTC),
+		NowUTC: time.Date(2026, 10, 15, 13, 45, 0, 0, time.UTC),
 		Snapshot: domain.SaleSnapshot{
 			SourceSystem: "manual", SourceSaleID: "gr-sale-3", ScopeType: "manual", ScopeID: "gr-sale-3",
 			FiscalPurpose: "delivery_note",
@@ -246,6 +246,7 @@ func TestIssueGR_Annul_LinkFT(t *testing.T) {
 
 	nv := grParams
 	nv.RequestID = "gr-nv"
+	nv.NowUTC = time.Date(2026, 10, 15, 14, 30, 0, 0, time.UTC)
 	nv.RecipientIsVATPayer = false
 	nv.Snapshot.SourceSaleID = "gr-nv"
 	nv.Snapshot.ScopeID = "gr-nv"

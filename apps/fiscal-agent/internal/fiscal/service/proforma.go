@@ -64,6 +64,9 @@ func (s *FiscalService) IssueProforma(ctx context.Context, req domain.ProformaRe
 	if errors.Is(err, store.ErrPFSeriesMissing) {
 		return nil, coded(ErrCodeSeriesMissing, "no ACTIVE PF series with validation_code")
 	}
+	if errors.Is(err, store.ErrClockRollback) {
+		return nil, coded(ErrCodeClockRollback, "system clock is earlier than last issued document")
+	}
 	if err != nil {
 		if strings.Contains(err.Error(), "valid_until") || strings.Contains(err.Error(), "lines") {
 			return nil, coded(ErrCodeValidationFailed, err.Error())

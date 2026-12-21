@@ -144,6 +144,9 @@ func (d *DB) IssueNC(ctx context.Context, signer Signer, p IssueNCParams) (*Issu
 	localNow := p.NowUTC.In(loc)
 	invoiceDate := localNow.Format("2006-01-02")
 	systemEntry := localNow.Format("2006-01-02T15:04:05")
+	if err := assertClockNotBeforeStoreLast(tx, p.StoreID, systemEntry); err != nil {
+		return nil, err
+	}
 	if err := assertCorrectiveSameInvoiceDate(orig.InvoiceDate, invoiceDate); err != nil {
 		return nil, err
 	}

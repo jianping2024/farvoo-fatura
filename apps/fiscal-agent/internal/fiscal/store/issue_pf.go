@@ -86,6 +86,9 @@ func (d *DB) IssuePF(ctx context.Context, signer Signer, p IssuePFParams) (*Issu
 	localNow := p.NowUTC.In(loc)
 	invoiceDate := localNow.Format("2006-01-02")
 	systemEntry := localNow.Format("2006-01-02T15:04:05")
+	if err := assertClockNotBeforeStoreLast(tx, p.StoreID, systemEntry); err != nil {
+		return nil, err
+	}
 
 	var seriesID, seriesCode, validationCode, lastHash string
 	var lastNumber int64
