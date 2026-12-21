@@ -2,6 +2,12 @@
 
 Each release section starts with `## X.Y.Z`. The release workflow reads the matching section and appends standard install instructions.
 
+## 0.5.71
+
+**补充 OpsFiscalEntitled 拉取门店开票策略日志**
+
+- `OpsFiscalEntitled` 调用 `/api/print-agent/fiscal-store-policy` 失败、返回为空或返回非 `restaurant`/`retail` 时不再静默吞错，改为打印包含 `api_base`、`store_id` 与错误详情的日志，便于快速定位冷启动卡在「等待运营开通开票」的原因。
+
 ## 0.5.70
 
 **全店单据开具前拦截系统时钟回拨**

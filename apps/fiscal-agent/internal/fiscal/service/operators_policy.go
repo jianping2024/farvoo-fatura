@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"strings"
 
@@ -46,10 +47,16 @@ func (s *FiscalService) OpsFiscalEntitled(ctx context.Context) (entitled bool, p
 	}
 	cli := &fiscalsigning.Client{APIBase: s.cloud.APIBase, JWT: s.cloud.JWT}
 	policy, err := cli.PullStorePolicy(ctx)
-	if err != nil || policy == nil {
+	if err != nil {
+		log.Printf("fiscal: OpsFiscalEntitled pull store-policy from %s failed: %v", s.cloud.APIBase, err)
+		return false, "", true
+	}
+	if policy == nil {
+		log.Printf("fiscal: OpsFiscalEntitled pull store-policy from %s returned nil", s.cloud.APIBase)
 		return false, "", true
 	}
 	if policy.FiscalProfile != "restaurant" && policy.FiscalProfile != "retail" {
+		log.Printf("fiscal: OpsFiscalEntitled store-policy from %s returned non-entitled fiscal_profile=%q (store=%s)", s.cloud.APIBase, policy.FiscalProfile, s.storeID)
 		return false, "", true
 	}
 	// Best-effort cache; may fail before taxpayer_settings row exists — ignore.
