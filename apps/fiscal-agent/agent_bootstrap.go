@@ -23,6 +23,7 @@ func initAgentSession(runCtx context.Context, args []string) (*agentSession, boo
 	code := fs.String("code", "", "6-digit pairing code (first run)")
 	defaultPrinter := fs.String("default-printer", "", "Default host:port for receipts / pre-bill (also sets legacy printer_host)")
 	cfgPath := fs.String("config", "", "Config file path")
+	_ = fs.String("ui-locale", "", "Seed UI locale (zh|en|pt) when config.json has none")
 	showConsole := fs.Bool("console", false, "Keep console window visible (Windows debug)")
 	_ = fs.Parse(args)
 

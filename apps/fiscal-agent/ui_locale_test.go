@@ -60,3 +60,31 @@ func TestSetAgentUILocaleCreatesConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestSeedAgentUILocaleIfEmpty(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.json")
+
+	if !seedAgentUILocaleIfEmpty(path, "pt") {
+		t.Fatal("expected seed on missing config.json")
+	}
+	cfg, err := loadConfig(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.UILocale != "pt" {
+		t.Fatalf("got %q want pt", cfg.UILocale)
+	}
+
+	// Must not overwrite existing preference on upgrade.
+	if seedAgentUILocaleIfEmpty(path, "en") {
+		t.Fatal("must not overwrite existing ui_locale")
+	}
+	cfg, err = loadConfig(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.UILocale != "pt" {
+		t.Fatalf("got %q want pt", cfg.UILocale)
+	}
+}

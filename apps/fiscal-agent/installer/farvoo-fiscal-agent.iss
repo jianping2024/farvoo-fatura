@@ -46,6 +46,7 @@ OutputBaseFilename=FarvooFiscalAgent-Setup-amd64
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
+ShowLanguageDialog=yes
 ; Sole EULA text: installer/LICENSE.txt (Agent + Client share; require accept to continue).
 LicenseFile=LICENSE.txt
 InfoBeforeFile=wizard-before.txt
@@ -55,6 +56,8 @@ UninstallDisplayIcon={app}\{#MyAppExe}
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
+Name: "chinesesimplified"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
+Name: "portuguese"; MessagesFile: "compiler:Languages\Portuguese.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "Create an OULIN Fiscal Agent shortcut on the desktop"; GroupDescription: "Desktop shortcut:"; Flags: unchecked
@@ -83,9 +86,19 @@ Name: "{userstartup}\{#MyAppName}"; Filename: "{app}\{#MyAppExe}"; Tasks: autost
 
 [Run]
 Filename: "{tmp}\MicrosoftEdgeWebview2Setup.exe"; Parameters: "/silent /install"; StatusMsg: "Installing WebView2 Runtime..."; Tasks: webview2; Check: NeedsWebView2; Flags: waituntilterminated
-Filename: "{app}\{#MyAppExe}"; Description: "Launch OULIN Fiscal Agent now"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#MyAppExe}"; Parameters: "--ui-locale={code:SelectedUILocale}"; Description: "Launch OULIN Fiscal Agent now"; Flags: nowait postinstall skipifsilent
 
 [Code]
+function SelectedUILocale(Param: String): String;
+begin
+  case ActiveLanguage of
+    'chinesesimplified': Result := 'zh';
+    'portuguese': Result := 'pt';
+  else
+    Result := 'en';
+  end;
+end;
+
 function NeedsWebView2: Boolean;
 begin
   Result := not RegKeyExists(HKLM, 'SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}');

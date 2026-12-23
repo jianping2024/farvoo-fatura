@@ -97,6 +97,7 @@ func (rt *trayRuntime) onPairConfigSaved() {
 }
 
 func runAgent(args []string) {
+	seedUILocaleFromArgs(args)
 	if wantsFiscalStandalone(args) {
 		runFiscalStandalone(args)
 		return

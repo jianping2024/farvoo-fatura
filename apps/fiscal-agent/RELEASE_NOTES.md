@@ -2,6 +2,13 @@
 
 Each release section starts with `## X.Y.Z`. The release workflow reads the matching section and appends standard install instructions.
 
+## 0.5.73
+
+**安装包支持启动时选择语言并透传为默认界面语言**
+
+- Agent（`FarvooFiscalAgent-Setup-amd64.exe`）与 Client（`FarvooFiscalClient-Setup-amd64.exe`）安装向导均启用语言选择弹窗（`ShowLanguageDialog=yes`），支持英文、简体中文、葡语。
+- Agent 安装完成后启动时通过 `--ui-locale=zh|en|pt` 透传所选语言，仅在 `config.json` 尚未设置 `ui_locale` 时写入，升级不会覆盖客户已有偏好。
+
 ## 0.5.72
 
 **优化开票授权文案与等待激活自动轮询领取**

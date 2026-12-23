@@ -31,6 +31,7 @@ OutputBaseFilename=FarvooFiscalClient-Setup-amd64
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
+ShowLanguageDialog=yes
 ; Sole EULA text: installer/LICENSE.txt (Agent + Client share; require accept to continue).
 LicenseFile=LICENSE.txt
 SetupIconFile=..\assets\fiscal_app_icon.ico
@@ -38,6 +39,8 @@ UninstallDisplayIcon={app}\{#MyAppExe}
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
+Name: "chinesesimplified"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
+Name: "portuguese"; MessagesFile: "compiler:Languages\Portuguese.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "Create an OULIN Fiscal shortcut on the desktop"; GroupDescription: "Desktop shortcut:"

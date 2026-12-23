@@ -198,3 +198,39 @@ func TestFiscalAgentDisplayNamePrefixSole(t *testing.T) {
 		t.Fatalf("display prefix = %q", fiscalAgentDisplayNamePrefix)
 	}
 }
+
+func TestInnoSetupLanguagePicker(t *testing.T) {
+	for _, file := range []string{"farvoo-fiscal-agent.iss", "farvoo-fiscal-client.iss"} {
+		raw, err := os.ReadFile(filepath.Join("installer", file))
+		if err != nil {
+			t.Fatal(err)
+		}
+		iss := string(raw)
+		for _, want := range []string{
+			"ShowLanguageDialog=yes",
+			`Name: "english"; MessagesFile: "compiler:Default.isl"`,
+			`Name: "chinesesimplified"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"`,
+			`Name: "portuguese"; MessagesFile: "compiler:Languages\Portuguese.isl"`,
+		} {
+			if !strings.Contains(iss, want) {
+				t.Fatalf("%s missing %q", file, want)
+			}
+		}
+	}
+
+	agentRaw, err := os.ReadFile(filepath.Join("installer", "farvoo-fiscal-agent.iss"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	agent := string(agentRaw)
+	for _, want := range []string{
+		"function SelectedUILocale(Param: String): String;",
+		`'chinesesimplified': Result := 'zh';`,
+		`'portuguese': Result := 'pt';`,
+		`Parameters: "--ui-locale={code:SelectedUILocale}"`,
+	} {
+		if !strings.Contains(agent, want) {
+			t.Fatalf("farvoo-fiscal-agent.iss missing %q", want)
+		}
+	}
+}
