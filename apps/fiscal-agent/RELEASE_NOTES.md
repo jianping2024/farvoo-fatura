@@ -2,6 +2,13 @@
 
 Each release section starts with `## X.Y.Z`. The release workflow reads the matching section and appends standard install instructions.
 
+## 0.5.74
+
+**内置安装包简体中文语言文件（修复 0.5.73 打包失败）**
+
+- 将官方 Inno Setup `ChineseSimplified.isl` 内置到 `apps/fiscal-agent/installer/languages/`，不再依赖打包机上的可选语言包目录。
+- 包含 0.5.73 的安装包语言选择弹窗与 `--ui-locale` 透传功能。
+
 ## 0.5.73
 
 **安装包支持启动时选择语言并透传为默认界面语言**

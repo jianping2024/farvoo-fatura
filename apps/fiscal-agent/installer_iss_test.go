@@ -209,13 +209,16 @@ func TestInnoSetupLanguagePicker(t *testing.T) {
 		for _, want := range []string{
 			"ShowLanguageDialog=yes",
 			`Name: "english"; MessagesFile: "compiler:Default.isl"`,
-			`Name: "chinesesimplified"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"`,
+			`Name: "chinesesimplified"; MessagesFile: "languages\ChineseSimplified.isl"`,
 			`Name: "portuguese"; MessagesFile: "compiler:Languages\Portuguese.isl"`,
 		} {
 			if !strings.Contains(iss, want) {
 				t.Fatalf("%s missing %q", file, want)
 			}
 		}
+	}
+	if _, err := os.Stat(filepath.Join("installer", "languages", "ChineseSimplified.isl")); err != nil {
+		t.Fatalf("bundled ChineseSimplified.isl missing: %v", err)
 	}
 
 	agentRaw, err := os.ReadFile(filepath.Join("installer", "farvoo-fiscal-agent.iss"))
