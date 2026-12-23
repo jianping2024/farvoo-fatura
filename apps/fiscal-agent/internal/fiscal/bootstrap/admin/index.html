@@ -1329,7 +1329,7 @@
                 </div>
                 <h3 style="margin:1rem 0 0.5rem;font-size:0.95rem" data-i18n="settings.series.activate">激活开票</h3>
                 <div class="panel-footer" style="border:0;justify-content:flex-start">
-                  <button type="button" id="btnActCloud" data-i18n="settings.series.sync">从运营同步</button>
+                  <button type="button" id="btnActCloud" data-i18n="settings.series.sync">申请开票授权</button>
                 </div>
                 <div id="actCloudStatus" class="sync-status" role="status" data-i18n="settings.series.sync_hint">尚未同步 · 点上方按钮从运营领取</div>
                 <div id="localPemBlock" class="hidden" style="margin-top:1rem">
@@ -3628,6 +3628,69 @@
     } catch (_) { /* owner/cashier: admin-only */ }
   }
 
+  const ACT_CLOUD_POLL_MS = 5000;
+  let actCloudState = 'idle'; // 'idle' | 'pending' | 'ok' | 'fail'
+  let actCloudPollTimer = null;
+  let actCloudPollInFlight = false;
+
+  function stopActCloudPoll() {
+    if (actCloudPollTimer) {
+      clearTimeout(actCloudPollTimer);
+      actCloudPollTimer = null;
+    }
+  }
+
+  function updateActCloudBtnLabel(st) {
+    const cloudBtn = $('#btnActCloud');
+    if (!cloudBtn) return;
+    const status = st || setupStatusCache;
+    let key = 'settings.series.sync';
+    if ((status && status.activated_ok) || actCloudState === 'ok') {
+      key = 'settings.series.activated_label';
+    } else if (actCloudState === 'pending') {
+      key = 'settings.series.check_activation';
+    }
+    cloudBtn.dataset.i18n = key;
+    if (!cloudBtn.dataset.busyPrev) {
+      cloudBtn.textContent = FiscalAdminI18n.t(key);
+    }
+  }
+
+  function scheduleActCloudPoll() {
+    stopActCloudPoll();
+    if (actCloudState !== 'pending') return;
+    if (typeof document !== 'undefined' && document.hidden) return;
+    if (!canManageProvisioning()) return;
+    if (setupStatusCache && setupStatusCache.activated_ok) return;
+    actCloudPollTimer = setTimeout(async () => {
+      actCloudPollTimer = null;
+      if (actCloudState !== 'pending' || actCloudPollInFlight) return;
+      if (typeof document !== 'undefined' && document.hidden) return;
+      if (setupStatusCache && setupStatusCache.activated_ok) return;
+      actCloudPollInFlight = true;
+      try {
+        await syncActivateFromCloud({ quiet: true, fromPoll: true });
+      } catch (_) {
+        // Non-pending failure already updated UI and stopped polling.
+      } finally {
+        actCloudPollInFlight = false;
+      }
+    }, ACT_CLOUD_POLL_MS);
+  }
+
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        stopActCloudPoll();
+      } else if (actCloudState === 'pending') {
+        scheduleActCloudPoll();
+      }
+    });
+  }
+  if (typeof window !== 'undefined') {
+    window.addEventListener('beforeunload', stopActCloudPoll);
+  }
+
   /** ONLY settings status UI path (dashboard + wizard + collapse + series form + enabled doc types). */
   function applySettingsStatusUI(st) {
     if (st) loadSavedStoreForms();
@@ -3652,18 +3715,27 @@
       }
     }
     if (st && st.activated_ok) {
+      actCloudState = 'ok';
+      stopActCloudPoll();
       setActCloudStatus('ok', FiscalAdminI18n.t('settings.series.ok'));
     } else if (st && !st.cloud_paired_ok) {
+      actCloudState = 'idle';
+      stopActCloudPoll();
       setActCloudStatus('wait', FiscalAdminI18n.t('settings.series.need_pair'));
     } else if (st && !st.taxpayer_ok) {
+      actCloudState = 'idle';
+      stopActCloudPoll();
       setActCloudStatus('wait', FiscalAdminI18n.t('settings.series.need_tax'));
-    } else if (st) {
+    } else if (st && actCloudState === 'pending') {
+      setActCloudStatus('wait', FiscalAdminI18n.t('cloud.fail.ops_activate_pending'));
+    } else if (st && actCloudState !== 'fail') {
       setActCloudStatus('wait', FiscalAdminI18n.t('settings.series.sync_hint'));
     }
     const cloudBtn = $('#btnActCloud');
     if (cloudBtn && st) {
       setFiscalBtnLocked(cloudBtn, !st.taxpayer_ok || !st.cloud_paired_ok || st.activated_ok);
     }
+    updateActCloudBtnLabel(st);
   }
 
   /** Apply SetupStatus embedded in mutation responses (avoids redundant GET /setup/status). */
@@ -3675,24 +3747,34 @@
     return st;
   }
 
-  /** ONLY cloud activate-from-cloud path (button + settings auto-sync). */
+  /** ONLY cloud activate-from-cloud path (button + settings auto-sync + managed pending poll). */
   async function syncActivateFromCloud(opts) {
     const quiet = opts && opts.quiet;
+    const fromPoll = opts && opts.fromPoll;
     if (!quiet) setActCloudStatus('', FiscalAdminI18n.t('common.syncing'));
     try {
       const st = await j('POST', '/local/v1/setup/activate-from-cloud', {});
+      actCloudState = 'ok';
+      stopActCloudPoll();
       applySetupStatusFromResponse(st);
       setActCloudStatus('ok', FiscalAdminI18n.t('settings.series.ok'));
-      if (!quiet) toast(FiscalAdminI18n.t('settings.series.synced_toast'), 'success');
+      updateActCloudBtnLabel(st);
+      if (!quiet || fromPoll) toast(FiscalAdminI18n.t('settings.series.synced_toast'), 'success');
     } catch (er) {
       const code = er && er.error ? String(er.error) : '';
       const text = cloudSyncFailText(er);
       if (code === 'ops_activate_pending') {
+        actCloudState = 'pending';
         setActCloudStatus('wait', text);
+        updateActCloudBtnLabel();
+        scheduleActCloudPoll();
         if (!quiet) toast(FiscalAdminI18n.t('settings.series.pending_ops'), 'info');
         return;
       }
+      actCloudState = 'fail';
+      stopActCloudPoll();
       setActCloudStatus('fail', text);
+      updateActCloudBtnLabel();
       throw { error: code || 'sync_failed', message: text };
     }
   }
@@ -7059,9 +7141,12 @@
       }
     });
   }
-  $('#btnActCloud').onclick = () => withBusy($('#btnActCloud'), FiscalAdminI18n.t('common.syncing'), async () => {
-    await syncActivateFromCloud();
-  });
+  $('#btnActCloud').onclick = async () => {
+    await withBusy($('#btnActCloud'), FiscalAdminI18n.t('common.syncing'), async () => {
+      await syncActivateFromCloud();
+    });
+    updateActCloudBtnLabel();
+  };
 
   $('#btnAct').onclick = () => withBusy($('#btnAct'), FiscalAdminI18n.t('common.activating'), async () => {
     const pem = $('#pem').value.trim();

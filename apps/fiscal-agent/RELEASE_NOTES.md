@@ -2,6 +2,14 @@
 
 Each release section starts with `## X.Y.Z`. The release workflow reads the matching section and appends standard install instructions.
 
+## 0.5.72
+
+**优化开票授权文案与等待激活自动轮询领取**
+
+- 按钮文案按状态区分（中/英/葡）：未申请时为「申请开票授权」，已上报待激活时为「检查激活状态」，激活后为「已激活」。
+- 上报后进入 `ops_activate_pending` 时，页面每 5 秒自动静默检查一次；Ops 点击「激活开票」后自动领取授权并更新为已激活（后台标签页自动暂停，切回恢复，成功/异常/离开页面自动清理计时器）。
+- 修复等待激活期间状态刷新误将黄条重置为未申请、以及 `withBusy` 恢复旧按钮文案的问题。
+
 ## 0.5.71
 
 **补充 OpsFiscalEntitled 拉取门店开票策略日志**
