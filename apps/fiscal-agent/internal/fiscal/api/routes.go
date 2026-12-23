@@ -257,6 +257,9 @@ func registerFiscalRoutes(mux *http.ServeMux, deps HandlerDeps) {
 	mux.HandleFunc("GET /local/v1/saft/exports/{exportId}/download", g(func(w http.ResponseWriter, r *http.Request) {
 		handleDownloadSAFTExport(w, r, deps)
 	}))
+	mux.HandleFunc("POST /local/v1/saft/exports/{exportId}/email", g(func(w http.ResponseWriter, r *http.Request) {
+		handleEmailSAFTExport(w, r, deps)
+	}))
 	mux.HandleFunc("GET /local/v1/fiscal-documents/by-request/{requestId}", g(func(w http.ResponseWriter, r *http.Request) {
 		handleGetByRequest(w, r, deps)
 	}))
@@ -1010,7 +1013,15 @@ func writeCoded(w http.ResponseWriter, err error) {
 			status = http.StatusConflict
 		case "scope_mutex", "allocation_conflict", "draft_not_open", "already_invoiced":
 			status = http.StatusConflict
-		case "validation_failed":
+		case service.ErrCodeSAFTIntegrityError:
+			status = http.StatusConflict
+		case service.ErrCodeEmailTooLarge:
+			status = http.StatusRequestEntityTooLarge
+		case "email_cooldown", "email_rate_limited":
+			status = http.StatusTooManyRequests
+		case service.ErrCodeEmailUnavailable, "email_not_configured", "email_authentication_failed", "email_sender_forbidden":
+			status = http.StatusServiceUnavailable
+		case "validation_failed", service.ErrCodeEmailInvalid:
 			status = http.StatusBadRequest
 		}
 		body := map[string]any{"error": ce.Code, "message": ce.Msg}

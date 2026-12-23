@@ -540,8 +540,9 @@
     .settings-main { min-width: 0; display: flex; flex-direction: column; gap: 0.85rem; }
     .settings-panel {
       background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
-      box-shadow: var(--shadow); overflow: hidden;
+      box-shadow: var(--shadow); overflow: hidden; scroll-margin-top: 1rem;
     }
+    .settings-panel-flat { scroll-margin-top: 1rem; }
     .settings-panel > summary {
       list-style: none; cursor: pointer; padding: 0.95rem 1.1rem; font-weight: 700; font-size: 1rem;
       display: flex; align-items: center; justify-content: space-between; gap: 0.75rem;
@@ -1754,6 +1755,36 @@
         <div class="actions">
           <button type="button" id="btnSaveProduct" data-i18n="common.save">保存</button>
           <button type="button" class="secondary" id="btnClosePicker" data-i18n="common.close">关闭</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="saftEmailModal" class="modal-backdrop hidden">
+    <div class="modal" style="max-width:440px">
+      <div class="sheet-head">
+        <h2 data-i18n="settings.saft.email_title">发送 SAF-T 邮件</h2>
+        <button type="button" class="ghost sheet-close" id="btnCloseSaftEmailX" data-i18n="common.close" data-i18n-attr="aria-label" aria-label="关闭">&times;</button>
+      </div>
+      <div class="sheet-body">
+        <p class="hint" id="saftEmailMeta" style="margin-top:0"></p>
+        <p class="hint" data-i18n="settings.saft.email_hint">将自动打包为 ZIP 压缩包并通过 OULIN 邮箱发送</p>
+        <div class="field">
+          <label for="saftEmailTo" data-i18n="settings.saft.email_label">收件邮箱</label>
+          <input id="saftEmailTo" type="email" autocomplete="email" data-i18n="settings.saft.email_ph" data-i18n-attr="placeholder" placeholder="例如 accountant@example.pt" />
+        </div>
+        <div id="saftEmailWarnBlock" class="hidden" style="margin-top:0.5rem;padding:0.65rem 0.75rem;border-radius:8px;background:rgba(180,83,9,0.08);border:1px solid rgba(180,83,9,0.28)">
+          <p class="hint" id="saftEmailWarnText" style="margin:0 0 0.4rem;color:#92400e"></p>
+          <label style="display:flex;gap:0.45rem;align-items:center;font-size:0.9rem;cursor:pointer">
+            <input id="saftEmailConfirmInvalid" type="checkbox" />
+            <span data-i18n="settings.saft.email_confirm_invalid">我已知晓校验状态异常，仍要发送</span>
+          </label>
+        </div>
+      </div>
+      <div class="sheet-foot">
+        <div class="actions">
+          <button type="button" id="btnSendSaftEmail" data-i18n="settings.saft.email_send">发送</button>
+          <button type="button" class="secondary" id="btnCloseSaftEmail" data-i18n="common.close">关闭</button>
         </div>
       </div>
     </div>
@@ -3242,6 +3273,11 @@
   let settingsViewMode = 'full';
   let settingsWizardStep = 1;
   let settingsNavBound = false;
+  let settingsSpyActiveKey = '';
+  let settingsSpyRafId = 0;
+  let settingsSpyLocked = false;
+  let settingsSpyLockTimer = 0;
+  let settingsSpyScrollEndCleanup = null;
 
   function wizardStepNav(step) {
     const found = SETTINGS_WIZARD_STEPS.find(s => s.step === step);
@@ -3493,6 +3529,7 @@
     if (!showWizard) {
       $$('[data-wizard-step]').forEach(el => el.classList.remove('wizard-current'));
       renderWizardProgress(st);
+      scheduleSettingsNavSpy();
       return;
     }
     $$('[data-wizard-step]').forEach(el => {
@@ -3521,6 +3558,108 @@
     return 3;
   }
 
+  function isSettingsSpyEnabled() {
+    const view = $('#view-settings');
+    const shell = $('#settingsShell');
+    if (!view || view.classList.contains('hidden')) return false;
+    if (!shell || shell.classList.contains('settings-wizard-active')) return false;
+    return true;
+  }
+
+  function getSettingsScrollMetrics() {
+    const mainScroll = $('#mainScroll');
+    const usesMain = mainScroll && getComputedStyle(mainScroll).overflowY !== 'visible';
+    if (usesMain) {
+      const rect = mainScroll.getBoundingClientRect();
+      return {
+        target: mainScroll,
+        top: rect.top,
+        height: mainScroll.clientHeight,
+        scrollTop: mainScroll.scrollTop,
+        scrollHeight: mainScroll.scrollHeight
+      };
+    }
+    const docEl = document.scrollingElement || document.documentElement;
+    return {
+      target: window,
+      top: 0,
+      height: window.innerHeight,
+      scrollTop: window.scrollY || docEl.scrollTop || 0,
+      scrollHeight: docEl.scrollHeight
+    };
+  }
+
+  function releaseSettingsSpyLock() {
+    settingsSpyLocked = false;
+    if (settingsSpyLockTimer) {
+      clearTimeout(settingsSpyLockTimer);
+      settingsSpyLockTimer = 0;
+    }
+    if (settingsSpyScrollEndCleanup) {
+      settingsSpyScrollEndCleanup();
+      settingsSpyScrollEndCleanup = null;
+    }
+  }
+
+  function lockSettingsSpyUntilScrollSettles(scrollTarget) {
+    releaseSettingsSpyLock();
+    settingsSpyLocked = true;
+    const onScrollEnd = () => {
+      releaseSettingsSpyLock();
+      scheduleSettingsNavSpy();
+    };
+    if (scrollTarget && 'onscrollend' in scrollTarget) {
+      scrollTarget.addEventListener('scrollend', onScrollEnd, { once: true });
+      settingsSpyScrollEndCleanup = () => scrollTarget.removeEventListener('scrollend', onScrollEnd);
+    }
+    settingsSpyLockTimer = setTimeout(onScrollEnd, 900);
+  }
+
+  function computeActiveSettingsNavKey() {
+    const navLinks = $$('#settingsNav [data-settings-nav]');
+    const visible = [];
+    for (const link of navLinks) {
+      const key = link.dataset.settingsNav;
+      if (!key) continue;
+      if (getComputedStyle(link).display === 'none') continue;
+      const section = document.getElementById('settings-section-' + key);
+      if (!section) continue;
+      if (getComputedStyle(section).display === 'none' || section.getClientRects().length === 0) continue;
+      visible.push({ key, el: section });
+    }
+    if (!visible.length) return '';
+
+    const metrics = getSettingsScrollMetrics();
+    if (metrics.scrollTop + metrics.height >= metrics.scrollHeight - 2) {
+      return visible[visible.length - 1].key;
+    }
+
+    const readingLine = metrics.top + Math.min(120, metrics.height * 0.2);
+    let current = visible[0].key;
+    for (const item of visible) {
+      if (item.el.getBoundingClientRect().top <= readingLine + 1) {
+        current = item.key;
+      } else {
+        break;
+      }
+    }
+    return current;
+  }
+
+  function updateSettingsNavFromScroll() {
+    settingsSpyRafId = 0;
+    if (settingsSpyLocked || !isSettingsSpyEnabled()) return;
+    const next = computeActiveSettingsNavKey();
+    if (next && next !== settingsSpyActiveKey) {
+      syncSettingsNavActive(next);
+    }
+  }
+
+  function scheduleSettingsNavSpy() {
+    if (settingsSpyRafId || !isSettingsSpyEnabled()) return;
+    settingsSpyRafId = requestAnimationFrame(updateSettingsNavFromScroll);
+  }
+
   function initSettingsView(st) {
     bindSettingsSectionPersistence();
     if (!settingsNavBound) {
@@ -3529,14 +3668,42 @@
         const a = e.target.closest('[data-settings-nav]');
         if (!a) return;
         e.preventDefault();
-        const id = 'settings-section-' + a.dataset.settingsNav;
-        const target = document.getElementById(id);
+        const key = a.dataset.settingsNav;
+        const target = document.getElementById('settings-section-' + key);
         if (target && target.tagName === 'DETAILS') target.open = true;
-        if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        syncSettingsNavActive(a.dataset.settingsNav);
+        if (target) {
+          const metrics = getSettingsScrollMetrics();
+          lockSettingsSpyUntilScrollSettles(metrics.target);
+          syncSettingsNavActive(key);
+          target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        } else {
+          syncSettingsNavActive(key);
+        }
       };
       $('#settingsNav').addEventListener('click', onNav);
       $('#settingsNavMobile').addEventListener('click', onNav);
+
+      const onUserInterrupt = () => {
+        if (settingsSpyLocked) releaseSettingsSpyLock();
+      };
+      const mainScroll = $('#mainScroll');
+      if (mainScroll) {
+        mainScroll.addEventListener('scroll', scheduleSettingsNavSpy, { passive: true });
+        mainScroll.addEventListener('wheel', onUserInterrupt, { passive: true });
+        mainScroll.addEventListener('touchstart', onUserInterrupt, { passive: true });
+        mainScroll.addEventListener('pointerdown', onUserInterrupt, { passive: true });
+      }
+      window.addEventListener('scroll', scheduleSettingsNavSpy, { passive: true });
+      window.addEventListener('wheel', onUserInterrupt, { passive: true });
+      window.addEventListener('touchstart', onUserInterrupt, { passive: true });
+      window.addEventListener('resize', scheduleSettingsNavSpy, { passive: true });
+
+      const shell = $('#settingsShell');
+      if (shell) {
+        shell.addEventListener('toggle', e => {
+          if (e.target && e.target.tagName === 'DETAILS') scheduleSettingsNavSpy();
+        }, true);
+      }
     }
     try {
       try { localStorage.removeItem('fiscal_settings_wizard_step'); } catch (_) { /* */ }
@@ -3555,13 +3722,31 @@
     }
     applySettingsCollapseDefaults(st);
     applySettingsWizardUI(st);
-    syncSettingsNavActive('overview');
+    releaseSettingsSpyLock();
+    const initialKey = computeActiveSettingsNavKey() || 'overview';
+    syncSettingsNavActive(initialKey);
   }
 
   function syncSettingsNavActive(active) {
+    settingsSpyActiveKey = active;
     $$('[data-settings-nav]').forEach(a => {
-      a.classList.toggle('active', a.dataset.settingsNav === active);
+      const isActive = a.dataset.settingsNav === active;
+      a.classList.toggle('active', isActive);
+      if (isActive) a.setAttribute('aria-current', 'location');
+      else a.removeAttribute('aria-current');
     });
+    const mobileNav = $('#settingsNavMobile');
+    if (mobileNav && mobileNav.offsetParent !== null) {
+      const activeMobile = mobileNav.querySelector('[data-settings-nav].active');
+      if (activeMobile) {
+        const left = activeMobile.offsetLeft;
+        const right = left + activeMobile.offsetWidth;
+        if (left < mobileNav.scrollLeft) mobileNav.scrollLeft = Math.max(0, left - 12);
+        else if (right > mobileNav.scrollLeft + mobileNav.clientWidth) {
+          mobileNav.scrollLeft = right - mobileNav.clientWidth + 12;
+        }
+      }
+    }
   }
 
   async function wizardNextStep() {
@@ -6769,9 +6954,53 @@
       await refreshCustomers();
   });
 
+  let saftExportRowsById = {};
+  let activeSaftEmailExport = null;
+  const SAFT_LAST_EMAIL_KEY = 'fiscal_saft_last_email_v1';
+
+  function saftEmailErrMsg(err) {
+    const code = (err && (err.error || err.code)) || '';
+    if (code === 'invalid_email') return FiscalAdminI18n.t('settings.saft.email_err_invalid');
+    if (code === 'cloud_not_paired') return FiscalAdminI18n.t('settings.saft.email_err_cloud');
+    if (code === 'email_cooldown' || code === 'email_rate_limited') return FiscalAdminI18n.t('settings.saft.email_err_cooldown');
+    if (code === 'attachment_too_large') return FiscalAdminI18n.t('settings.saft.email_err_too_large');
+    if (code === 'saft_file_integrity_mismatch') return FiscalAdminI18n.t('settings.saft.email_err_integrity');
+    return FiscalAdminI18n.t('settings.saft.email_err_generic');
+  }
+
+  function closeSaftEmailModal() {
+    activeSaftEmailExport = null;
+    const modal = $('#saftEmailModal');
+    if (modal) modal.classList.add('hidden');
+  }
+
+  function openSaftEmailModal(ex) {
+    if (!ex) return;
+    activeSaftEmailExport = ex;
+    const period = ex.start_date + ' ~ ' + ex.end_date;
+    $('#saftEmailMeta').textContent = period + ' · ' + (ex.file_name || 'saft.xml');
+    let saved = '';
+    try { saved = localStorage.getItem(SAFT_LAST_EMAIL_KEY) || ''; } catch {}
+    $('#saftEmailTo').value = saved;
+    const isInvalid = ex.validation_status && ex.validation_status !== 'VALID';
+    const warnBlock = $('#saftEmailWarnBlock');
+    const confirmCb = $('#saftEmailConfirmInvalid');
+    confirmCb.checked = false;
+    if (isInvalid) {
+      $('#saftEmailWarnText').textContent = FiscalAdminI18n.fmt('settings.saft.email_invalid_warn', { status: ex.validation_status });
+      warnBlock.classList.remove('hidden');
+    } else {
+      warnBlock.classList.add('hidden');
+    }
+    $('#saftEmailModal').classList.remove('hidden');
+    setTimeout(() => { try { $('#saftEmailTo').focus(); } catch {} }, 0);
+  }
+
   async function refreshSAFTExports() {
     const data = await j('GET', '/local/v1/saft/exports');
     const list = data.exports || [];
+    saftExportRowsById = {};
+    list.forEach(ex => { saftExportRowsById[ex.id] = ex; });
     const el = $('#saftExportList');
     if (!list.length) {
       el.innerHTML = '<li class="hint">' + FiscalAdminI18n.t('settings.saft.empty') + '</li>';
@@ -6781,8 +7010,10 @@
       const period = ex.start_date + ' ~ ' + ex.end_date;
       return '<li class="' + (ex.validation_status === 'VALID' ? 'ok' : 'no') + '">' +
       FiscalAdminI18n.fmt('settings.saft.row', { period: period, count: ex.invoice_count, status: ex.validation_status }) +
-      ' · <a href="/local/v1/saft/exports/' + ex.id + '/download" download="' + (ex.file_name || 'saft.xml') + '">' +
-      FiscalAdminI18n.t('settings.saft.download') + '</a></li>';
+      ' · <a href="/local/v1/saft/exports/' + escHtml(ex.id) + '/download" download="' + escHtml(ex.file_name || 'saft.xml') + '">' +
+      FiscalAdminI18n.t('settings.saft.download') + '</a>' +
+      ' · <button type="button" class="ghost" style="padding:0 4px;min-height:auto;font-size:inherit;text-decoration:underline" data-saft-email-id="' + escHtml(ex.id) + '">' +
+      FiscalAdminI18n.t('settings.saft.email') + '</button></li>';
     }).join('');
   }
 
@@ -6866,6 +7097,35 @@
   });
   $('#btnSaftRefresh').onclick = () => withBusy($('#btnSaftRefresh'), FiscalAdminI18n.t('common.refreshing'), async () => {
     await refreshSAFTExports(); toast(FiscalAdminI18n.t('settings.saft.list_refreshed'), 'success');
+  });
+  $('#saftExportList').addEventListener('click', (ev) => {
+    const btn = ev.target && ev.target.closest ? ev.target.closest('[data-saft-email-id]') : null;
+    if (!btn) return;
+    const ex = saftExportRowsById[btn.getAttribute('data-saft-email-id')];
+    if (ex) openSaftEmailModal(ex);
+  });
+  $('#btnCloseSaftEmail').onclick = closeSaftEmailModal;
+  $('#btnCloseSaftEmailX').onclick = closeSaftEmailModal;
+  $('#btnSendSaftEmail').onclick = () => withBusy($('#btnSendSaftEmail'), FiscalAdminI18n.t('settings.saft.email_sending'), async () => {
+    const ex = activeSaftEmailExport;
+    if (!ex) return;
+    const to = ($('#saftEmailTo').value || '').trim();
+    if (!to || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) {
+      toast(FiscalAdminI18n.t('settings.saft.email_err_invalid'), 'error');
+      return;
+    }
+    if (ex.validation_status && ex.validation_status !== 'VALID' && !$('#saftEmailConfirmInvalid').checked) {
+      toast(FiscalAdminI18n.fmt('settings.saft.email_invalid_warn', { status: ex.validation_status }), 'error');
+      return;
+    }
+    try {
+      await j('POST', '/local/v1/saft/exports/' + encodeURIComponent(ex.id) + '/email', { to });
+      try { localStorage.setItem(SAFT_LAST_EMAIL_KEY, to); } catch {}
+      closeSaftEmailModal();
+      toast(FiscalAdminI18n.fmt('settings.saft.email_sent', { email: to }), 'success');
+    } catch (err) {
+      toast(saftEmailErrMsg(err), 'error');
+    }
   });
 
   $('#btnTax').onclick = () => withBusy($('#btnTax'), FiscalAdminI18n.t('common.saving'), async () => {

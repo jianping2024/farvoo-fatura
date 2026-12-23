@@ -108,3 +108,31 @@ func handleGetSAFTExport(w http.ResponseWriter, r *http.Request, deps HandlerDep
 	}
 	writeJSON(w, http.StatusOK, row)
 }
+
+func handleEmailSAFTExport(w http.ResponseWriter, r *http.Request, deps HandlerDeps) {
+	if deps.Fiscal == nil {
+		writeErr(w, http.StatusServiceUnavailable, "fiscal_unavailable", "fiscal service not configured")
+		return
+	}
+	opID, ok := RequireOperatorID(w, r)
+	if !ok {
+		return
+	}
+	var body struct {
+		To string `json:"to"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeErr(w, http.StatusBadRequest, "bad_json", err.Error())
+		return
+	}
+	res, err := deps.Fiscal.EmailSAFT(r.Context(), service.EmailSAFTInput{
+		ExportID:   r.PathValue("exportId"),
+		To:         body.To,
+		OperatorID: opID,
+	})
+	if err != nil {
+		writeCoded(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
