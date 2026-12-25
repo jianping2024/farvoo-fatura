@@ -6,10 +6,13 @@ import (
 	"path/filepath"
 	"testing"
 
+	"farvoo-fiscal-agent/internal/fiscal/compliance"
 	"farvoo-fiscal-agent/internal/fiscal/domain"
 	"farvoo-fiscal-agent/internal/fiscal/service"
 	"farvoo-fiscal-agent/internal/fiscal/signer"
 	"farvoo-fiscal-agent/internal/fiscal/store"
+
+	"github.com/shopspring/decimal"
 )
 
 func TestIssueDocument_FSOver100BecomesFT(t *testing.T) {
@@ -75,11 +78,14 @@ func TestIssueDocument_FSOver100BecomesFT(t *testing.T) {
 
 func issueReq(requestID string, grosses ...string) domain.IssueRequest {
 	lines := make([]domain.SaleLine, 0, len(grosses))
+	var tot decimal.Decimal
 	for _, g := range grosses {
 		lines = append(lines, domain.SaleLine{
 			ProductCode: "P1", DisplayName: "Prato", SaftName: "Prato", Quantity: "1",
 			UnitPriceGross: g, VATRate: "0.23", ProductType: "P", UnitOfMeasure: "UN",
 		})
+		gd, _ := compliance.ParseDecimal(g)
+		tot = tot.Add(gd)
 	}
 	return domain.IssueRequest{
 		RequestID: requestID, OperatorID: "op-demo-cashier", StationID: "st",
@@ -88,7 +94,7 @@ func issueReq(requestID string, grosses ...string) domain.IssueRequest {
 			SourceSystem: "farvoo", SourceSaleID: requestID, ScopeType: "session", ScopeID: "s1", FiscalPurpose: "sale",
 			Lines:    lines,
 			Customer: domain.CustomerInput{TaxID: "999999990", CompanyName: "Consumidor Final", Country: "PT"},
-			Payments: []domain.PaymentInput{{Method: "CASH", Amount: "1.00"}},
+			Payments: []domain.PaymentInput{{Method: "CASH", Amount: compliance.Money2(tot)}},
 		},
 	}
 }

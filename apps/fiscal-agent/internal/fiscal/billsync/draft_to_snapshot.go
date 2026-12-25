@@ -2,11 +2,13 @@ package billsync
 
 import (
 	"fmt"
-	"strconv"
 	"strings"
 
+	"farvoo-fiscal-agent/internal/fiscal/compliance"
 	"farvoo-fiscal-agent/internal/fiscal/domain"
 	"farvoo-fiscal-agent/internal/fiscal/ptnif"
+
+	"github.com/shopspring/decimal"
 )
 
 const (
@@ -34,7 +36,7 @@ func DraftToSaleSnapshot(snap Snapshot) (domain.SaleSnapshot, error) {
 	}
 	total := strings.TrimSpace(snap.GrossTotal)
 	if total == "" {
-		total = strconv.FormatFloat(gross, 'f', 2, 64)
+		total = compliance.Money2(gross)
 	}
 	return buildSaleSnapshot(saleID, "whole_table", saleID, outLines, total, tableMeta(snap)), nil
 }
@@ -188,24 +190,24 @@ func buildSaleSnapshot(saleID, scopeType, scopeID string, lines []domain.SaleLin
 	}
 }
 
-func mapDraftLines(lines []Line) ([]domain.SaleLine, float64, error) {
+func mapDraftLines(lines []Line) ([]domain.SaleLine, decimal.Decimal, error) {
 	if len(lines) == 0 {
-		return nil, 0, ingestErr(CodeValidationFailed, "no lines")
+		return nil, decimal.Zero, ingestErr(CodeValidationFailed, "no lines")
 	}
 	outLines := make([]domain.SaleLine, 0, len(lines))
-	var gross float64
+	var gross decimal.Decimal
 	for i, ln := range lines {
 		code := strings.TrimSpace(ln.ItemCode)
 		if code == "" {
-			return nil, 0, ingestErr(CodeEmptyItemCode, fmt.Sprintf("lines[%d]: item_code required", i))
+			return nil, decimal.Zero, ingestErr(CodeEmptyItemCode, fmt.Sprintf("lines[%d]: item_code required", i))
 		}
 		norm, err := NormalizeVATPercent(ln.VATRate)
 		if err != nil {
-			return nil, 0, err
+			return nil, decimal.Zero, err
 		}
 		dec, err := PercentVATToDecimal(norm)
 		if err != nil {
-			return nil, 0, err
+			return nil, decimal.Zero, err
 		}
 		qty := strings.TrimSpace(ln.Qty)
 		if qty == "" {
@@ -217,7 +219,15 @@ func mapDraftLines(lines []Line) ([]domain.SaleLine, float64, error) {
 		}
 		price := strings.TrimSpace(ln.UnitPriceGross)
 		if price == "" {
-			return nil, 0, ingestErr(CodeValidationFailed, fmt.Sprintf("lines[%d]: unit_price_gross required", i))
+			return nil, decimal.Zero, ingestErr(CodeValidationFailed, fmt.Sprintf("lines[%d]: unit_price_gross required", i))
+		}
+		lg, _, _, _, err := compliance.LineFromGross(qty, price, dec)
+		if err != nil {
+			return nil, decimal.Zero, ingestErr(CodeValidationFailed, fmt.Sprintf("lines[%d]: %s", i, err.Error()))
+		}
+		gDec, err := compliance.ParseDecimal(lg)
+		if err != nil {
+			return nil, decimal.Zero, ingestErr(CodeValidationFailed, fmt.Sprintf("lines[%d]: %s", i, err.Error()))
 		}
 		outLines = append(outLines, domain.SaleLine{
 			ProductCode:    code,
@@ -229,18 +239,9 @@ func mapDraftLines(lines []Line) ([]domain.SaleLine, float64, error) {
 			ProductType:    "P",
 			UnitOfMeasure:  "UN",
 		})
-		lg := strings.TrimSpace(ln.LineGross)
-		if lg != "" {
-			if v, e := strconv.ParseFloat(lg, 64); e == nil {
-				gross += v
-				continue
-			}
-		}
-		q, _ := strconv.ParseFloat(qty, 64)
-		p, _ := strconv.ParseFloat(price, 64)
-		gross += q * p
+		gross = gross.Add(gDec)
 	}
-	return outLines, gross, nil
+	return outLines, gross.Round(2), nil
 }
 
 // PercentVATToDecimal converts "23.00" → "0.23" for SaleSnapshot / IssueFT.
@@ -248,9 +249,9 @@ func PercentVATToDecimal(percent string) (string, error) {
 	if err := ValidateVATPercent(percent); err != nil {
 		return "", err
 	}
-	f, err := strconv.ParseFloat(strings.TrimSpace(percent), 64)
+	d, err := compliance.ParseDecimal(strings.TrimSpace(percent))
 	if err != nil {
 		return "", ingestErr(CodeInvalidVATRate, err.Error())
 	}
-	return strconv.FormatFloat(f/100.0, 'f', 2, 64), nil
+	return d.Div(decimal.NewFromInt(100)).StringFixed(2), nil
 }

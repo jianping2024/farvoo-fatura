@@ -24,6 +24,29 @@ func Money2(d decimal.Decimal) string {
 // amounts stay 2dp; a finer unit price keeps Quantity × UnitPrice within rounding of the line net.
 const UnitPriceDecimals = 6
 
+// SplitGross splits a tax-inclusive gross amount into 2dp net + tax (tax = gross - net).
+// Single source of truth for FT/FS/FR/NC/ND so lineNet + lineTax always equals lineGross.
+func SplitGross(gross, vatRate string) (lineGross, lineNet, lineTax string, err error) {
+	g, err := ParseDecimal(gross)
+	if err != nil {
+		return "", "", "", err
+	}
+	rate, err := ParseDecimal(vatRate)
+	if err != nil {
+		return "", "", "", err
+	}
+	lg, ln, lt := splitGrossDec(g, rate)
+	return Money2(lg), Money2(ln), Money2(lt), nil
+}
+
+func splitGrossDec(gross, vatRate decimal.Decimal) (lineGross, lineNet, lineTax decimal.Decimal) {
+	g := gross.Round(2)
+	onePlus := decimal.NewFromInt(1).Add(vatRate)
+	net := g.Div(onePlus).Round(2)
+	tax := g.Sub(net).Round(2)
+	return g, net, tax
+}
+
 // LineFromGross splits a gross line amount into net + tax given VAT rate (e.g. "0.23").
 func LineFromGross(qty, unitGross, vatRate string) (lineGross, lineNet, lineTax, unitNet string, err error) {
 	q, err := ParseDecimal(qty)
@@ -38,11 +61,8 @@ func LineFromGross(qty, unitGross, vatRate string) (lineGross, lineNet, lineTax,
 	if err != nil {
 		return "", "", "", "", err
 	}
-	gross := q.Mul(ug).Round(2)
-	// net = gross / (1+rate)
+	gross, net, tax := splitGrossDec(q.Mul(ug), rate)
 	onePlus := decimal.NewFromInt(1).Add(rate)
-	net := gross.Div(onePlus).Round(2)
-	tax := gross.Sub(net).Round(2)
 	un := ug.Div(onePlus)
 	return Money2(gross), Money2(net), Money2(tax), un.StringFixed(UnitPriceDecimals), nil
 }

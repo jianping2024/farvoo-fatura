@@ -1,10 +1,12 @@
 package store
 
 import (
-	"fmt"
 	"strings"
 
+	"farvoo-fiscal-agent/internal/fiscal/compliance"
 	"farvoo-fiscal-agent/internal/fiscal/domain"
+
+	"github.com/shopspring/decimal"
 )
 
 // InvoiceRevenueSummaryQuery filters hub revenue stats (date + optional terminal only).
@@ -59,26 +61,46 @@ func (d *DB) InvoiceRevenueSummary(q InvoiceRevenueSummaryQuery) (*InvoiceRevenu
 	payMethod := `UPPER(IFNULL(` + primaryPaymentMethodSubquery + `, ''))`
 	// Missing payment row is data corruption: exclude from cash/non-cash (do not invent CASH).
 	// Net identity holds for rows that have a known primary payment.
-	cashExpr := `CASE
-		WHEN ` + payMethod + ` = '' THEN 0
-		WHEN ` + payMethod + ` = 'CASH' AND i.document_type IN ('FT','FS','FR','ND') THEN CAST(i.gross_total AS REAL)
-		WHEN ` + payMethod + ` = 'CASH' AND i.document_type = 'NC' THEN -CAST(i.gross_total AS REAL)
-		ELSE 0 END`
-	nonCashExpr := `CASE
-		WHEN ` + payMethod + ` = '' THEN 0
-		WHEN ` + payMethod + ` != 'CASH' AND i.document_type IN ('FT','FS','FR','ND') THEN CAST(i.gross_total AS REAL)
-		WHEN ` + payMethod + ` != 'CASH' AND i.document_type = 'NC' THEN -CAST(i.gross_total AS REAL)
-		ELSE 0 END`
-
-	var count int
-	var cash, nonCash float64
-	sumSQL := `SELECT COUNT(*),
-		COALESCE(SUM(` + cashExpr + `), 0),
-		COALESCE(SUM(` + nonCashExpr + `), 0) ` + where
-	if err := d.SQL.QueryRow(sumSQL, args...).Scan(&count, &cash, &nonCash); err != nil {
+	rows, err := d.SQL.Query(`SELECT i.document_type, `+payMethod+`, i.gross_total `+where, args...)
+	if err != nil {
 		return nil, err
 	}
-	net := cash + nonCash
+	defer rows.Close()
+
+	var count int
+	var cash, nonCash decimal.Decimal
+	for rows.Next() {
+		var docType, method, grossStr string
+		if err := rows.Scan(&docType, &method, &grossStr); err != nil {
+			return nil, err
+		}
+		count++
+		if method == "" {
+			continue
+		}
+		g, err := compliance.ParseDecimal(grossStr)
+		if err != nil {
+			return nil, err
+		}
+		var signed decimal.Decimal
+		switch docType {
+		case "FT", "FS", "FR", "ND":
+			signed = g
+		case "NC":
+			signed = g.Neg()
+		default:
+			continue
+		}
+		if method == "CASH" {
+			cash = cash.Add(signed)
+		} else {
+			nonCash = nonCash.Add(signed)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	net := cash.Add(nonCash)
 
 	terminals, err := d.listRevenueTerminalOptions(storeID, from, to)
 	if err != nil {
@@ -87,9 +109,9 @@ func (d *DB) InvoiceRevenueSummary(q InvoiceRevenueSummaryQuery) (*InvoiceRevenu
 
 	return &InvoiceRevenueSummary{
 		InvoiceCount:    count,
-		GrossNetSum:     fmt.Sprintf("%.2f", net),
-		CashGrossSum:    fmt.Sprintf("%.2f", cash),
-		NonCashGrossSum: fmt.Sprintf("%.2f", nonCash),
+		GrossNetSum:     compliance.Money2(net),
+		CashGrossSum:    compliance.Money2(cash),
+		NonCashGrossSum: compliance.Money2(nonCash),
 		Terminals:       terminals,
 	}, nil
 }

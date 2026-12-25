@@ -143,6 +143,23 @@ func (d *DB) IssueFT(ctx context.Context, signer Signer, p IssueParams) (*IssueR
 	netStr := compliance.Money2(net)
 	taxStr := compliance.Money2(tax)
 
+	payments := p.Snapshot.Payments
+	if len(payments) == 0 {
+		payments = []domain.PaymentInput{{Method: "CASH", Amount: grossStr}}
+	} else {
+		var paySum decimal.Decimal
+		for _, pay := range payments {
+			amt, err := compliance.ParseDecimal(pay.Amount)
+			if err != nil {
+				return nil, fmt.Errorf("store: invalid payment amount %q: %w", pay.Amount, err)
+			}
+			paySum = paySum.Add(amt)
+		}
+		if !paySum.Round(2).Equal(gross.Round(2)) {
+			return nil, fmt.Errorf("store: payment total %s does not match gross_total %s", compliance.Money2(paySum), grossStr)
+		}
+	}
+
 	signPayload := compliance.BuildSignPayload(invoiceDate, systemEntry, invoiceNo, grossStr, lastHash)
 	hashB64, hashControl, keyVersion, err := signer.Sign(signPayload)
 	if err != nil {
@@ -268,10 +285,6 @@ func (d *DB) IssueFT(ctx context.Context, signer Signer, p IssueParams) (*IssueR
 		return nil, err
 	}
 
-	payments := p.Snapshot.Payments
-	if len(payments) == 0 {
-		payments = []domain.PaymentInput{{Method: "CASH", Amount: grossStr}}
-	}
 	for _, pay := range payments {
 		if err = insertInvoicePayment(tx, docID, nowRFC, opID, pay); err != nil {
 			return nil, err

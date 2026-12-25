@@ -2,13 +2,15 @@ package catalog
 
 import (
 	"fmt"
-	"strconv"
 	"strings"
 
 	"farvoo-fiscal-agent/internal/fiscal/billsync"
+	"farvoo-fiscal-agent/internal/fiscal/compliance"
 	"farvoo-fiscal-agent/internal/fiscal/domain"
 	"farvoo-fiscal-agent/internal/fiscal/store"
 	"farvoo-fiscal-agent/internal/fiscal/vatpercent"
+
+	"github.com/shopspring/decimal"
 )
 
 // ManualLineInput is one manual FT line: catalog code and/or temp fields.
@@ -57,7 +59,7 @@ func BuildManualSaleSnapshot(db *store.DB, in ManualIssueInput) (domain.SaleSnap
 		return domain.SaleSnapshot{}, fmt.Errorf("catalog: lines required")
 	}
 	outLines := make([]domain.SaleLine, 0, len(in.Lines))
-	var gross float64
+	var gross decimal.Decimal
 	for i, ln := range in.Lines {
 		code := strings.TrimSpace(ln.ProductCode)
 		qty := strings.TrimSpace(ln.Quantity)
@@ -105,11 +107,17 @@ func BuildManualSaleSnapshot(db *store.DB, in ManualIssueInput) (domain.SaleSnap
 			ProductType:    "P",
 			UnitOfMeasure:  "UN",
 		})
-		q, _ := strconv.ParseFloat(qty, 64)
-		p, _ := strconv.ParseFloat(price, 64)
-		gross += q * p
+		lg, _, _, _, err := compliance.LineFromGross(qty, price, dec)
+		if err != nil {
+			return domain.SaleSnapshot{}, fmt.Errorf("catalog: lines[%d]: %w", i, err)
+		}
+		gDec, err := compliance.ParseDecimal(lg)
+		if err != nil {
+			return domain.SaleSnapshot{}, fmt.Errorf("catalog: lines[%d]: %w", i, err)
+		}
+		gross = gross.Add(gDec)
 	}
-	total := strconv.FormatFloat(gross, 'f', 2, 64)
+	total := compliance.Money2(gross)
 	pay := domain.NormalizePaymentMethod(in.PaymentMethod)
 	if !domain.IsKnownPaymentMethod(pay) {
 		return domain.SaleSnapshot{}, fmt.Errorf("catalog: unknown payment_method %q", pay)

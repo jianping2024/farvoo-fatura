@@ -70,3 +70,30 @@ func indexOf(s, sub string) int {
 	}
 	return -1
 }
+
+func TestSplitGrossMatchesLineFromGrossAndSumsExact(t *testing.T) {
+	rates := []string{"0", "0.06", "0.13", "0.23"}
+	amounts := []string{"0.01", "0.53", "1.00", "1.01", "3.33", "10.00", "12.50", "99.99", "100.05"}
+	for _, rate := range rates {
+		for _, amt := range amounts {
+			lg, ln, lt, err := compliance.SplitGross(amt, rate)
+			if err != nil {
+				t.Fatalf("SplitGross(%s, %s): %v", amt, rate, err)
+			}
+			lg2, ln2, lt2, _, err := compliance.LineFromGross("1", amt, rate)
+			if err != nil {
+				t.Fatalf("LineFromGross(1, %s, %s): %v", amt, rate, err)
+			}
+			if lg != lg2 || ln != ln2 || lt != lt2 {
+				t.Fatalf("rate=%s amt=%s mismatch: SplitGross=(%s,%s,%s) LineFromGross=(%s,%s,%s)",
+					rate, amt, lg, ln, lt, lg2, ln2, lt2)
+			}
+			g, _ := compliance.ParseDecimal(lg)
+			n, _ := compliance.ParseDecimal(ln)
+			tax, _ := compliance.ParseDecimal(lt)
+			if !n.Add(tax).Equal(g) {
+				t.Fatalf("rate=%s amt=%s net(%s)+tax(%s)!=gross(%s)", rate, amt, ln, lt, lg)
+			}
+		}
+	}
+}

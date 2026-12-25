@@ -3,12 +3,13 @@ package billsync
 import (
 	"encoding/json"
 	"fmt"
-	"strconv"
 	"strings"
 
+	"farvoo-fiscal-agent/internal/fiscal/compliance"
 	"farvoo-fiscal-agent/internal/fiscal/domain"
 
 	"github.com/google/uuid"
+	"github.com/shopspring/decimal"
 )
 
 // Allocation is the ONLY mutable local by-item split plan (not cloud writeback).
@@ -114,9 +115,9 @@ func FreezeSourceLines(snap *Snapshot) error {
 		return nil
 	}
 	type agg struct {
-		line Line
-		qty  Rational
-		gross float64
+		line     Line
+		qty      Rational
+		gross    decimal.Decimal
 		hasGross bool
 	}
 	order := []string{}
@@ -133,8 +134,8 @@ func FreezeSourceLines(snap *Snapshot) error {
 		if cur, ok := m[id]; ok {
 			cur.qty = AddRationals(cur.qty, q)
 			if lg := strings.TrimSpace(ln.LineGross); lg != "" {
-				if v, e := strconv.ParseFloat(lg, 64); e == nil {
-					cur.gross += v
+				if v, e := compliance.ParseDecimal(lg); e == nil {
+					cur.gross = cur.gross.Add(v)
 					cur.hasGross = true
 				}
 			}
@@ -146,7 +147,7 @@ func FreezeSourceLines(snap *Snapshot) error {
 		}
 		a := &agg{line: cp, qty: q}
 		if lg := strings.TrimSpace(ln.LineGross); lg != "" {
-			if v, e := strconv.ParseFloat(lg, 64); e == nil {
+			if v, e := compliance.ParseDecimal(lg); e == nil {
 				a.gross = v
 				a.hasGross = true
 			}
@@ -160,7 +161,7 @@ func FreezeSourceLines(snap *Snapshot) error {
 		cp := a.line
 		cp.Qty = FormatRational(a.qty)
 		if a.hasGross {
-			cp.LineGross = strconv.FormatFloat(a.gross, 'f', 2, 64)
+			cp.LineGross = compliance.Money2(a.gross)
 		}
 		cp.LineKey = LineKeyFor(cp, i)
 		out = append(out, cp)
@@ -426,7 +427,7 @@ func DraftPersonFromAllocation(snap Snapshot, alloc Allocation, scopeID string) 
 		}
 		q := NormalizeRational(sh.Qty)
 		cp := base
-		cp.Qty = strconv.FormatFloat(float64(q.Num)/float64(q.Den), 'f', 4, 64)
+		cp.Qty = decimal.NewFromInt(q.Num).Div(decimal.NewFromInt(q.Den)).StringFixed(4)
 		cp.Qty = strings.TrimRight(strings.TrimRight(cp.Qty, "0"), ".")
 		if cp.Qty == "" || cp.Qty == "-0" {
 			cp.Qty = "0"
@@ -434,10 +435,12 @@ func DraftPersonFromAllocation(snap Snapshot, alloc Allocation, scopeID string) 
 		if lg := strings.TrimSpace(base.LineGross); lg != "" {
 			srcQ, _ := ParseQtyString(base.Qty)
 			if srcQ.Num > 0 {
-				srcF := float64(srcQ.Num) / float64(srcQ.Den)
-				shareF := float64(q.Num) / float64(q.Den)
-				if v, e := strconv.ParseFloat(lg, 64); e == nil && srcF > 0 {
-					cp.LineGross = strconv.FormatFloat(v*(shareF/srcF), 'f', 2, 64)
+				if v, e := compliance.ParseDecimal(lg); e == nil {
+					num := v.Mul(decimal.NewFromInt(q.Num)).Mul(decimal.NewFromInt(srcQ.Den))
+					den := decimal.NewFromInt(q.Den).Mul(decimal.NewFromInt(srcQ.Num))
+					if !den.IsZero() {
+						cp.LineGross = compliance.Money2(num.Div(den))
+					}
 				}
 			}
 		} else {
@@ -449,7 +452,7 @@ func DraftPersonFromAllocation(snap Snapshot, alloc Allocation, scopeID string) 
 	if err != nil {
 		return domain.SaleSnapshot{}, err
 	}
-	total := strconv.FormatFloat(gross, 'f', 2, 64)
+	total := compliance.Money2(gross)
 	meta := tableMeta(snap)
 	if n := strings.TrimSpace(person.Name); n != "" {
 		meta["split_name"] = n

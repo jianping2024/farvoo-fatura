@@ -4,11 +4,13 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"math"
 	"strings"
 
+	"farvoo-fiscal-agent/internal/fiscal/compliance"
 	"farvoo-fiscal-agent/internal/fiscal/domain"
+
+	"github.com/shopspring/decimal"
 )
 
 // InvoiceListItem is a row for GET /local/v1/fiscal-documents.
@@ -155,11 +157,30 @@ func (d *DB) ListInvoices(q InvoiceListQuery) (*InvoiceListResult, error) {
 	where, args := invoiceListWhere(q)
 
 	var total int
-	var grossSum float64
-	countQuery := `SELECT COUNT(*), COALESCE(SUM(CAST(i.gross_total AS REAL)), 0)` + where
-	if err := d.SQL.QueryRow(countQuery, args...).Scan(&total, &grossSum); err != nil {
+	var grossSum decimal.Decimal
+	rows, err := d.SQL.Query(`SELECT i.gross_total`+where, args...)
+	if err != nil {
 		return nil, err
 	}
+	for rows.Next() {
+		var gStr string
+		if err := rows.Scan(&gStr); err != nil {
+			_ = rows.Close()
+			return nil, err
+		}
+		total++
+		g, err := compliance.ParseDecimal(gStr)
+		if err != nil {
+			_ = rows.Close()
+			return nil, err
+		}
+		grossSum = grossSum.Add(g)
+	}
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		return nil, err
+	}
+	_ = rows.Close()
 
 	totalPages := int(math.Max(1, math.Ceil(float64(total)/float64(pageSize))))
 	if page > totalPages {
@@ -178,7 +199,7 @@ func (d *DB) ListInvoices(q InvoiceListQuery) (*InvoiceListResult, error) {
 		Total:         total,
 		Page:          page,
 		PageSize:      pageSize,
-		GrossTotalSum: fmt.Sprintf("%.2f", grossSum),
+		GrossTotalSum: compliance.Money2(grossSum),
 	}, nil
 }
 

@@ -615,17 +615,7 @@ func creditLineFromInput(ol origLineRow, remaining decimal.Decimal, in CreditLin
 }
 
 func splitGrossAmount(gross, vatRate string) (lineGross, lineNet, lineTax string, err error) {
-	g, err := compliance.ParseDecimal(gross)
-	if err != nil {
-		return "", "", "", err
-	}
-	rate, err := compliance.ParseDecimal(vatRate)
-	if err != nil {
-		return "", "", "", err
-	}
-	net := g.Div(decimal.NewFromInt(1).Add(rate))
-	tax := g.Sub(net)
-	return compliance.Money2(g), compliance.Money2(net), compliance.Money2(tax), nil
+	return compliance.SplitGross(gross, vatRate)
 }
 
 func creditPayloadHash(p IssueNCParams) string {
