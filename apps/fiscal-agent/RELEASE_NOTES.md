@@ -2,6 +2,15 @@
 
 Each release section starts with `## X.Y.Z`. The release workflow reads the matching section and appends standard install instructions.
 
+## 0.5.81
+
+**修复已有发票数据的本地库升级 022 迁移失败导致开票服务无法启动**
+
+- **标准表重建迁移**：`022_invoice_ticket_v2.sql` 改为 SQLite 标准表重建方式，保留 `line_before_discount`、`discount_amount` 严格的 `TEXT NOT NULL` 约束（不加虚假 `DEFAULT`），并将已有行回填为 `line_before_discount = line_gross`、`discount_amount = '0.00'`。
+- **迁移外键安全校验**：`store.DB.Migrate()` 仅在存在待执行迁移时于事务外关闭 `PRAGMA foreign_keys`，迁移完成后强制执行 `PRAGMA foreign_key_check` 并恢复开启。
+- **透传开票启动错误**：`ensureFiscalStarted` 不再吞掉启动错误，打开开票窗口失败时直接弹窗显示真实原因，避免误报 `actively refused`。
+- **回归测试**：新增 `TestMigrate022RebuildsNonEmptyInvoiceLines`，验证带数据旧库（含 `invoice_line_references` 引用）平滑升级与 `NOT NULL` 约束。
+
 ## 0.5.80
 
 **打印模板仅限管理员可见与操作 + 结账单 v2 开票与 SAF-T 结算额修正**
