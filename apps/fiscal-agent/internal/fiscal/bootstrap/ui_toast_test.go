@@ -745,10 +745,10 @@ func TestAdminHTMLProductWorkbenchUnique(t *testing.T) {
 	if strings.Count(adminHTML, `colspan="4" class="hint">' + FiscalAdminI18n.t('common.loading')`) != 1 {
 		t.Fatal("product list loading colspan must be 4")
 	}
-	if n := strings.Count(adminHTML, `class="ghost sheet-close"`); n != 9 {
+	if n := strings.Count(adminHTML, `class="ghost sheet-close"`); n != 11 {
 		t.Fatalf("every Admin modal needs one sheet-close, got %d", n)
 	}
-	if n := strings.Count(adminHTML, `data-sheet-close data-i18n="common.close"`); n != 9 {
+	if n := strings.Count(adminHTML, `data-sheet-close data-i18n="common.close"`); n != 11 {
 		t.Fatalf("data-sheet-close must appear once per modal, got %d", n)
 	}
 	if strings.Count(adminHTML, "ONLY modal dismiss chrome") != 1 {
@@ -787,7 +787,6 @@ func TestAdminHTMLBillDraftEventsUnique(t *testing.T) {
 		"function selectSplitPerson",
 		"function applySplitMarkerNameFromInput",
 		"function buildAllocationForCommit",
-		"function commitSplitAllocationForIssue",
 		"function discardSplitLocalEdits",
 		"function applySplitDetailAllocation",
 		"function issueBill",

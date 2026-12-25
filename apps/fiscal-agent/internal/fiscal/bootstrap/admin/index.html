@@ -1769,7 +1769,7 @@
     <div class="modal" style="max-width:460px">
       <div class="sheet-head">
         <h2 data-i18n="invoice.email.title">发送发票邮件</h2>
-        <button type="button" class="ghost sheet-close" id="btnCloseInvoiceEmailX" data-i18n="common.close" data-i18n-attr="aria-label" aria-label="关闭">&times;</button>
+        <button type="button" class="ghost sheet-close" data-sheet-close data-i18n="common.close" data-i18n-attr="aria-label" aria-label="关闭">&times;</button>
       </div>
       <div class="sheet-body">
         <p class="hint" id="invoiceEmailMeta" style="margin-top:0"></p>
@@ -1805,7 +1805,7 @@
     <div class="modal" style="max-width:440px">
       <div class="sheet-head">
         <h2 data-i18n="settings.saft.email_title">发送 SAF-T 邮件</h2>
-        <button type="button" class="ghost sheet-close" id="btnCloseSaftEmailX" data-i18n="common.close" data-i18n-attr="aria-label" aria-label="关闭">&times;</button>
+        <button type="button" class="ghost sheet-close" data-sheet-close data-i18n="common.close" data-i18n-attr="aria-label" aria-label="关闭">&times;</button>
       </div>
       <div class="sheet-body">
         <p class="hint" id="saftEmailMeta" style="margin-top:0"></p>
@@ -2959,7 +2959,6 @@
     if (inv) openInvoiceEmailModal(inv);
   };
   $('#btnCloseInvoiceEmail').onclick = closeInvoiceEmailModal;
-  $('#btnCloseInvoiceEmailX').onclick = closeInvoiceEmailModal;
   $('#btnSendInvoiceEmail').onclick = () => withBusy($('#btnSendInvoiceEmail'), FiscalAdminI18n.t('invoice.email.sending'), async () => {
     const inv = activeInvoiceEmailDoc;
     if (!inv) return;
@@ -7256,7 +7255,6 @@
     if (ex) openSaftEmailModal(ex);
   });
   $('#btnCloseSaftEmail').onclick = closeSaftEmailModal;
-  $('#btnCloseSaftEmailX').onclick = closeSaftEmailModal;
   $('#btnSendSaftEmail').onclick = () => withBusy($('#btnSendSaftEmail'), FiscalAdminI18n.t('settings.saft.email_sending'), async () => {
     const ex = activeSaftEmailExport;
     if (!ex) return;
@@ -7913,6 +7911,8 @@
       case 'operatorFormModal': closeOperatorFormModal(); break;
       case 'operatorResetPinModal': closeOperatorResetPinModal(); break;
       case 'productPicker': closeProductWorkbench(); break;
+      case 'invoiceEmailModal': closeInvoiceEmailModal(); break;
+      case 'saftEmailModal': closeSaftEmailModal(); break;
       default: break;
     }
   }
