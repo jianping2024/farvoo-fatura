@@ -1,84 +1,59 @@
-# 点餐侧经 bill_sync 开票（auto_issue）
+# 餐厅结账票据开票（CheckoutInvoiceTicket 第 2 版）
 
 > **状态：定稿**  
-> **权威：是**（Farvoo「打印发票」→ Agent 出税票；本仓实现以本文 + `IssueFromBillDraft` 为准）  
-> **对应实现：** `service.IngestBillSyncJob` / `ProcessBillSyncJob`；`billsync.PullAndIngest`；Admin 手动路径仍为 `POST /local/v1/bill-drafts/{id}/issue`  
-> **挂单契约（Restaurant）：** restaurant-ordering `docs/technical/farvoo-fiscal-bill-sync-api.zh.md`  
-> **本机工作台：** [`fiscal-bill-draft-workbench.zh.md`](fiscal-bill-draft-workbench.zh.md)
+> **权威：是**（本仓接收与开票规则）；票据字段以 restaurant-ordering `apps/web/src/lib/checkout-invoice-ticket.ts` 的类型为准，设计背景见该仓 `docs/technical/checkout-invoice-ticket-plan.zh.md`  
+> **对应实现：** `billsync.ParseJob` / `Ticket.Sale`；`service.ProcessBillSyncJob`；`billsync.Puller`
 
 ---
 
 ## 1. 一句话
 
-Farvoo 结账「打印发票」复用云端 `bill_sync_jobs` 管道；Agent 拉取后若载荷 `auto_issue=true`，在写入收银账单草稿后**自动** `IssueFromBillDraft` 并出纸；若已开过票则 Farvoo 挂 `reprint_document_id`，Agent **仅**调已有 `ReprintDocument`（不重签）。ack 成功带回 `invoice_no` + `document_id`（云端副本，供下次重打）。浏览器**不**直连 Local `/issue` 或 `/reprint`。
-
----
+一次收款 = 一份票据 = 最多一张发票。餐厅算好每行的原价、优惠和实付，发票程序**只核对，不改数**；对不上就拒绝并写明原因。
 
 ## 2. 流程
 
 ```text
-首次：Farvoo 组装载荷（含 auto_issue + 购方/付款/document_type）
-  → 云端 bill_sync_jobs pending
-  → Agent PullAndIngest → service.IngestBillSyncJob
-       → UpsertBillDraftOpen（+ products）
-       → auto_issue → IssueFromBillDraft → 出纸
-  → ack succeeded { invoice_no, document_id }
-
-重打：Farvoo 组装载荷（仅 reprint_document_id；同一 bill_sync 管道）
-  → Agent IngestBillSyncJob → ReprintDocument（已有路径）→ 出纸
-  → ack succeeded { invoice_no, document_id }
+餐厅云端 bill_sync_jobs
+  → Puller 拉取 → ProcessBillSyncJob
+       ├─ 有 reprint_document_id → ReprintDocument（不出新号）
+       ├─ contract_version ≠ 2  → 拒绝 unsupported_contract
+       ├─ 该 ticket_id 已开过   → 返回原票，不看新内容，也不再开
+       └─ 核对 → IssueDocument → 出纸 → 更新商品资料
+  → ack succeeded { invoice_no, document_id } 或 failed { error_code, error_message }
 ```
 
-无 `auto_issue`（或 `false`）且无 `reprint_document_id`：行为与旧同步关台相同——只落草稿，店员在 Admin 手动签发。
+本机不存草稿：被拒绝的票据不留任何记录，修好后重发即可。
 
----
+## 3. 核对规则（`Ticket.Sale`）
 
-## 3. 载荷字段（相对 bill-sync 快照扩展）
+| 项 | 规则 |
+|----|------|
+| 单据类型 | 必须写明 `FT` 或 `FS`，发票程序不推断 |
+| `item_code`、`vat_rate`、名称 | 缺了就拒绝，一次列出所有缺资料的菜 |
+| 税率 | 整数百分比（`13.00`）；`6.50` 这类拒绝，不四舍五入 |
+| 数量 | 大于 0，最多 4 位小数 |
+| 每行 | 原价 − 优惠 = 实付，三者都不能为负 |
+| 数量 × 单价 | 与原价相差不超过 `0.00005 × 单价 + 0.20` |
+| 合计 | 原价、优惠、实付三个合计都等于各行之和；实付合计必须大于 0 |
+| 付款 | 每笔大于 0，加起来等于实付合计 |
 
-| 字段 | 必填（auto_issue） | 说明 |
-|------|-------------------|------|
-| `auto_issue` | ✓（为 true） | 否则仅 ingest |
-| `document_type` | ✓ | **`FT` \| `FS`**。**由 Farvoo 显式传入**（产品约定：现金→`FS`，其它付款→`FT`）。Agent **按入队字段签发，禁止**再按 `payment_method` 推导类型 |
-| `customer_nif` | 否 | 空 → 既有 `ApplyCustomerOverride` 散客 `999999990` |
-| `customer_name` | 否 | 配合 NIF；空 NIF 时忽略 |
-| `payment_method` | 否 | 空 → `CASH`（既有 `ApplyPaymentOverride`） |
-| `issue_mode` | 否 | `whole_table` \| `person`；空则由 `scope_type` 推导 |
-| `issue_scope_id` / `scope_id` | person 时 ✓ | 按人开票的稳定 UUID |
+容差的依据：数量只保留 4 位小数，误差最多 0.00005 份；分到每人的分币尾差按餐厅真实算法模拟 6000 张账单，最大 14.7 分（60 座），所以取 20 分。
 
-### 模式定法
+税按实付金额计算，只在 `compliance.PriceLine` 一处算。
 
-| `scope_type` + auto_issue | 行为 |
-|---------------------------|------|
-| `whole_table` | `IssueFromBillDraft` `mode=whole_table` |
-| `split` + person scope | ingest 已从 `splits` 种 allocation；`mode=person` 对该 `scope_id` 签发。同一 sale 后续人：复用**未删** open 草稿（不覆盖 allocation），不再走 `already_invoiced` 挡死 |
+## 4. 防止重复开票
 
-Admin 手动签发路径不变；与 auto_issue 共用 `IssueFromBillDraft`。
+- 按 `ticket_id` 查已开的票，重发返回原票（全额退款后也一样）。
+- 数据库唯一索引 `idx_invoices_ticket_sale` 兜底。
 
----
-
-## 4. Agent 本机默认（无 Admin 会话）
+## 5. 本机默认（无人登录时）
 
 | 项 | 定法 |
 |----|------|
-| 操作员 | `ListOperatorsForLogin` 第一名（角色序） |
-| 打印档口 | `taxpayer_settings.local_default_station_id`（未设 → ack `station_required`） |
+| 操作员 | `ListOperatorsForLogin` 第一名；没有 → `operator_required` |
+| 打印档口 | `taxpayer_settings.local_default_station_id`；未设 → `station_required` |
 | 终端 | `LoopbackFiscalTerminalID` |
 
----
+## 6. 错误码
 
-## 5. Ack
-
-| status | 字段 |
-|--------|------|
-| `succeeded` | 可选 `invoice_no`（auto_issue 成功或幂等命中时） |
-| `failed` | `error_code` / `error_message`（含 `document_type required for auto_issue`、`already_invoiced`、`station_required` 等） |
-
-Restaurant 云端 ack 路由可先忽略未知字段；`invoice_no` 落库属 Farvoo 侧后续刀。
-
----
-
-## 6. 非目标
-
-- Farvoo 浏览器直 POST Agent Local API  
-- Agent 按付款方式推导 `document_type`（已否决；由 Farvoo 传入）  
-- 删除 Admin 收银账单手动签发  
+`unsupported_contract`、`validation_failed`、`empty_item_code`、`invalid_vat_rate`、`item_code_conflict`、`saft_text_invalid`、`station_required`、`operator_required`、`persist_failed`，以及开票本身的错误码（如系列未激活）。

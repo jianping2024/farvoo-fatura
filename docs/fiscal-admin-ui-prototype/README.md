@@ -18,7 +18,7 @@
 
 | 界面用语（唯一） | 含义 | 内部（勿上 UI） | 旧称（仅文档别名） |
 |------------------|------|-----------------|-------------------|
-| **账单** | 侧栏 + hub 入口（同步待开桌账） | `bill_sync_drafts` / `/local/v1/bill-drafts` | 收银账单；处理收银账单；待开票账单 |
+| ~~账单~~ | 已删除（2026-12-25）：餐厅结账票据直接开票，本机没有账单页 | — | — |
 | **开票** | 本机手建四步流；页标题 | 手动 snapshot / `order-new` | 手工开票；新建开票；订单 |
 | **＋ 开票** | hub 入口条进入四步流（唯一带「＋」） | `#ctaNewOrder` | ＋ 手工开票；＋ 新建开票 |
 | **进入开票** | 从账单开始签发 | 原「转订单」 | 转订单 |
@@ -55,7 +55,7 @@
 | 项 | 定法（2026-11-03 起） |
 |----|------|
 | Admin 店员侧 | **静默**：不订阅 SSE 做角标 / toast / hub 刷新（与去掉「账单」入口一致）。 |
-| 后端 | `bill_sync_drafts` / ingest / `/local/v1/bill-drafts*` **暂不拆除**，待同步恢复。 |
+| 后端 | 已删除（2026-12-25）：餐厅结账票据直接开票，不再恢复账单页。见 [`fiscal-order-side-invoice-via-sync.zh.md`](../fiscal-order-side-invoice-via-sync.zh.md)。 |
 | 恢复后 | 通道仍为 Agent **SSE** `bill_drafts_changed`；侧栏角标 = open 条数；open 增加时轻 toast。细则见 [`fiscal-bill-draft-workbench.zh.md`](../fiscal-bill-draft-workbench.zh.md) §7.1。 |
 
 ## 打开
@@ -95,7 +95,7 @@ open docs/fiscal-admin-ui-prototype/index.html
 | 原型（业务） | 实现（内部） | 里程碑 |
 |--------------|--------------|--------|
 | 开票 | 销售快照 / 手动聚合 | M2.6 |
-| 账单 | `bill_sync_drafts` + bill-sync ingest | M2.5（API）/ M2.6（UI） |
+| ~~账单~~ | 已删除（2026-12-25） | — |
 | 签发发票 | `IssueDocument` → FT | M0+ |
 | 手工签发 | `POST /local/v1/fiscal-documents/manual` | M2.6a ✓ |
 | 商品 | `fiscal_products` LOCAL | M2.6a ✓ |

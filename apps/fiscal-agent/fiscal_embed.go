@@ -26,27 +26,17 @@ var (
 	embeddedFiscalEnv at.Env // AT env the running DB is stamped with
 )
 
-// fiscalBillSyncPuller returns a Puller bound to the embedded fiscal DB, or nil.
+// fiscalBillSyncPuller returns a Puller bound to the embedded fiscal service, or nil.
 func fiscalBillSyncPuller(cfg *config) *billsync.Puller {
 	embeddedFiscalMu.Lock()
 	defer embeddedFiscalMu.Unlock()
-	if embeddedFiscal == nil || embeddedFiscal.DB == nil || cfg == nil {
+	if embeddedFiscal == nil || embeddedFiscal.Service == nil || cfg == nil {
 		return nil
 	}
 	if strings.TrimSpace(cfg.APIBase) == "" || strings.TrimSpace(cfg.AgentJWT) == "" {
 		return nil
 	}
-	svc := embeddedFiscal.Service
-	return &billsync.Puller{
-		APIBase: cfg.APIBase, JWT: cfg.AgentJWT, DB: embeddedFiscal.DB,
-		ProcessJob: func(ctx context.Context, job billsync.CloudJob) (string, string, error) {
-			if svc == nil {
-				_, err := billsync.IngestCloudJob(embeddedFiscal.DB, job)
-				return "", "", err
-			}
-			return svc.ProcessBillSyncJob(ctx, job)
-		},
-	}
+	return &billsync.Puller{APIBase: cfg.APIBase, JWT: cfg.AgentJWT, ProcessJob: embeddedFiscal.Service.ProcessBillSyncJob}
 }
 
 // applyFiscalRuntimeFromConfig installs process env used by fiscal packages

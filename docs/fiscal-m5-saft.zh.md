@@ -34,8 +34,8 @@
 | 行金额口径 | 行 `line_net`（**未含税**，2 位）；Portaria 302/2016 4.1.4.20.6/7 |
 | 行借贷方向 | **NC → `DebitAmount`**；FT/FS/FR/ND、PF、GR/GT → `CreditAmount`（唯一规则 `saft.lineIsDebit`） |
 | NC References | 来自 `invoice_line_references`，XSD 位置在 `TaxPointDate` 与 `Description` 之间 |
-| SettlementAmount | 不输出（系统无行折扣） |
-| UnitPrice | 行 `unit_price_net`，6 位（`compliance.UnitPriceDecimals`，开票时 `LineFromGross` 唯一写入）；2026-11 之前的历史行为 2 位 |
+| SettlementAmount | 有优惠的行输出本行优惠（**不含税**）= 优惠前净额 − 行金额，所以「行金额 + 优惠 = 不含税原价」；无优惠不输出。`UnitPrice` 已是优惠后的净价，不重复扣。唯一决定处 `saft.settlementAmount`。依据：Portaria 302/2016 的 4.1.4.19.18 没写明含不含税，同一行的 `UnitPrice`、`DebitAmount`、`CreditAmount` 都写明不含税，故同口径（2026-12-25 用户决定，会计待确认） |
+| UnitPrice | 行 `unit_price_net`，6 位（`compliance.UnitPriceDecimals`，开票时 `compliance.PriceLine` 唯一写入）；2026-11 之前的历史行为 2 位 |
 | 控制合计 | SalesInvoices / WorkingDocuments `TotalDebit`/`TotalCredit` = Σ 对应侧行金额（PF 排除 `A`） |
 | 0% 税率行 | 必须带 `TaxExemptionReason` + `TaxExemptionCode`；缺失 → `INVALID` |
 | validation_status | `VALID` / `INVALID` = **builder 层检查**（成品 XML 每个元素可编码 Windows-1252——`saft.encodingErrors`，错误写明单据号 + 元素 + 原文；0% 行缺免税原因；ProductDescription < 2 字符）。**不是** XSD 校验：Agent 端无 XSD 1.1 引擎，XSD 结构由 CI 门禁 `scripts/fiscal-saft-xsd-check.sh` 覆盖全票种样本保证 |
@@ -62,7 +62,7 @@
 
 NC/ND/RG 沿用原单的客户与商品行，不重复校验。
 
-**错误出口（唯一）**：HTTP `400 {error: "saft_text_invalid", field, part, min, max}`（`api.writeSAFTTextErr`）；bill sync ack code `saft_text_invalid`（`billsync.CodeSAFTTextInvalid`，ingest 在存草稿前拒绝整单）。Admin：`FiscalUI.formatError` 生成三语提示（订单行带「第 n 行」与「请在商品资料里填写「葡语名称」」）；`focusSAFTTextField` 按 field 标红并聚焦对应输入框或订单行。
+**错误出口（唯一）**：HTTP `400 {error: "saft_text_invalid", field, part, min, max}`（`api.writeSAFTTextErr`）；bill sync ack code `saft_text_invalid`（`billsync.CodeSAFTTextInvalid`，开票前拒绝整张票据）。Admin：`FiscalUI.formatError` 生成三语提示（订单行带「第 n 行」与「请在商品资料里填写「葡语名称」」）；`focusSAFTTextField` 按 field 标红并聚焦对应输入框或订单行。
 
 **发版前扫描**：`go run ./cmd/saft-text-scan <fiscal.db>`（同一规则，只读）列出需先修的主档（fix）与已签单据中的不合格文本（signed）。
 

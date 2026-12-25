@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"strings"
 
-	"farvoo-fiscal-agent/internal/fiscal/billsync"
 	"farvoo-fiscal-agent/internal/fiscal/domain"
 	"farvoo-fiscal-agent/internal/fiscal/store"
 )
@@ -50,11 +49,6 @@ func (s *FiscalService) IssueDebitNote(ctx context.Context, req domain.DebitNote
 	for _, ln := range req.Lines {
 		if ln.OriginalLineNumber < 1 {
 			return nil, coded(ErrCodeValidationFailed, "original_line_number required")
-		}
-		if q := strings.TrimSpace(ln.Quantity); q != "" {
-			if _, err := billsync.ParseQtyString(q); err != nil {
-				return nil, coded(ErrCodeValidationFailed, err.Error())
-			}
 		}
 	}
 
@@ -107,7 +101,7 @@ func (s *FiscalService) IssueDebitNote(ctx context.Context, req domain.DebitNote
 		return nil, coded(ErrCodeClockRollback, "system clock is earlier than last issued document")
 	}
 	if err != nil {
-		if strings.Contains(err.Error(), "no debit lines") {
+		if errors.Is(err, store.ErrCorrectiveInput) || strings.Contains(err.Error(), "no debit lines") {
 			return nil, coded(ErrCodeValidationFailed, err.Error())
 		}
 		return nil, coded("issue_failed", err.Error())

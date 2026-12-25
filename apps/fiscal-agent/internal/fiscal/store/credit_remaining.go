@@ -28,9 +28,9 @@ type creditLineQuerier interface {
 	Query(query string, args ...any) (*sql.Rows, error)
 }
 
-// loadCreditedGrossByLine aggregates credited gross per original line id using exact decimals.
-func loadCreditedGrossByLine(q creditLineQuerier, originalInvoiceID string) (map[string]decimal.Decimal, error) {
-	rows, err := q.Query(`SELECT r.original_line_id, il.line_gross
+// loadCreditedByLine sums what NCs already credited, per original line id. Never nil.
+func loadCreditedByLine(q creditLineQuerier, originalInvoiceID string) (map[string]lineShare, error) {
+	rows, err := q.Query(`SELECT r.original_line_id, il.quantity, il.line_gross, il.discount_amount
 		FROM invoice_line_references r
 		JOIN invoice_lines il ON il.id = r.credit_line_id
 		JOIN invoices i ON i.id = il.invoice_id
@@ -39,20 +39,18 @@ func loadCreditedGrossByLine(q creditLineQuerier, originalInvoiceID string) (map
 		return nil, err
 	}
 	defer rows.Close()
-	out := map[string]decimal.Decimal{}
+	out := map[string]lineShare{}
 	for rows.Next() {
-		var id, lineGross string
-		if err := rows.Scan(&id, &lineGross); err != nil {
+		var id, qty, gross, discount string
+		if err := rows.Scan(&id, &qty, &gross, &discount); err != nil {
 			return nil, err
 		}
-		g, err := compliance.ParseDecimal(lineGross)
+		s, err := parseLineShare(qty, gross, discount)
 		if err != nil {
 			return nil, err
 		}
-		out[id] = out[id].Add(g)
-	}
-	for id, sum := range out {
-		out[id] = sum.Round(2)
+		sum := out[id]
+		out[id] = lineShare{sum.Quantity.Add(s.Quantity), sum.Gross.Add(s.Gross), sum.Discount.Add(s.Discount)}
 	}
 	return out, rows.Err()
 }
@@ -72,7 +70,7 @@ func (d *DB) CreditRemainingForInvoice(invoiceID string) (*CreditInvoiceRemainin
 		remainingTot = decimal.Zero
 	}
 
-	creditedByLine, err := loadCreditedGrossByLine(d.SQL, invoiceID)
+	creditedByLine, err := loadCreditedByLine(d.SQL, invoiceID)
 	if err != nil {
 		return nil, err
 	}
@@ -97,8 +95,7 @@ func (d *DB) CreditRemainingForInvoice(invoiceID string) (*CreditInvoiceRemainin
 			l.Description = desc
 		}
 		origGross, _ := compliance.ParseDecimal(l.LineGross)
-		creditedLine := creditedByLine[l.LineID]
-		rem := origGross.Sub(creditedLine)
+		rem := origGross.Sub(creditedByLine[l.LineID].Gross)
 		if rem.IsNegative() {
 			rem = decimal.Zero
 		}

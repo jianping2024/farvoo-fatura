@@ -1,5 +1,6 @@
 # M4 餐馆联调 UAT — 白云饭店（cloud）
 
+> ⚠️ **历史记录**：测的是旧的草稿/分单流程，2026-12-25 已删除；现行流程见 [`fiscal-order-side-invoice-via-sync.zh.md`](fiscal-order-side-invoice-via-sync.zh.md)。  
 > **状态：已通过**（联调执行记录）  
 > **权威：否** — 手测清单；产品路径见 restaurant-ordering [`farvoo-fiscal-bill-sync-api.zh.md`](../../restaurant-ordering/docs/technical/farvoo-fiscal-bill-sync-api.zh.md)；Agent 见 [`fiscal-bill-draft-workbench.zh.md`](fiscal-bill-draft-workbench.zh.md)  
 > **环境：** Farvoo **cloud** · 门店 **白云饭店**  

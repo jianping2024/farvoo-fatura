@@ -9,19 +9,16 @@ import (
 	"net/http"
 	"strings"
 
-	"farvoo-fiscal-agent/internal/fiscal/store"
+	"farvoo-fiscal-agent/internal/fiscal/domain"
 )
 
 // Puller fetches pending bill syncs and acks — ONLY cloud HTTP client for bill sync.
 type Puller struct {
 	APIBase string
 	JWT     string
-	DB      *store.DB
 	Client  *http.Client
-	// ProcessJob, when set, is the ONLY ingest(+optional auto_issue|reprint) path (service.ProcessBillSyncJob).
-	// When nil, falls back to IngestCloudJob(p.DB) without auto_issue.
-	// Returns invoice_no + document_id for Farvoo ack (cloud issue copy / reprint key).
-	ProcessJob func(ctx context.Context, job CloudJob) (invoiceNo, documentID string, err error)
+	// ProcessJob issues or reprints one job (service.ProcessBillSyncJob); its document is acked back.
+	ProcessJob func(ctx context.Context, job CloudJob) (*domain.IssueResult, error)
 }
 
 func (p *Puller) client() *http.Client {
@@ -31,9 +28,9 @@ func (p *Puller) client() *http.Client {
 	return http.DefaultClient
 }
 
-// PullAndIngest is the ONLY compensation/doorbell entry: GET pending → ingest(+auto_issue) → ack.
+// PullAndIngest is the ONLY compensation/doorbell entry: GET pending → issue or reprint → ack.
 func (p *Puller) PullAndIngest(ctx context.Context) (processed int, err error) {
-	if p == nil || (p.DB == nil && p.ProcessJob == nil) {
+	if p == nil || p.ProcessJob == nil {
 		return 0, fmt.Errorf("billsync: puller not configured")
 	}
 	jobs, err := p.fetchPending(ctx)
@@ -75,21 +72,15 @@ func (p *Puller) fetchPending(ctx context.Context) ([]CloudJob, error) {
 }
 
 func (p *Puller) ingestAndAck(ctx context.Context, job CloudJob) error {
-	var invoiceNo, documentID string
-	var err error
-	if p.ProcessJob != nil {
-		invoiceNo, documentID, err = p.ProcessJob(ctx, job)
-	} else {
-		_, err = IngestCloudJob(p.DB, job)
-	}
+	res, err := p.ProcessJob(ctx, job)
 	if err != nil {
-		code, msg := "persist_failed", err.Error()
+		code, msg := CodePersistFailed, err.Error()
 		if ie := AsIngestError(err); ie != nil {
 			code, msg = ie.Code, ie.Message
 		}
 		return p.ack(ctx, job.ID, "failed", code, msg, "", "")
 	}
-	return p.ack(ctx, job.ID, "succeeded", "", "", invoiceNo, documentID)
+	return p.ack(ctx, job.ID, "succeeded", "", "", res.InvoiceNo, res.DocumentID)
 }
 
 func (p *Puller) ack(ctx context.Context, jobID, status, errCode, errMsg, invoiceNo, documentID string) error {

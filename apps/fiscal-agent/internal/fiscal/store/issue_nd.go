@@ -2,13 +2,10 @@ package store
 
 import (
 	"context"
-	"crypto/sha256"
 	"database/sql"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"sort"
 	"strings"
 	"time"
 
@@ -18,7 +15,6 @@ import (
 	"farvoo-fiscal-agent/internal/fiscal/software"
 
 	"github.com/google/uuid"
-	"github.com/shopspring/decimal"
 )
 
 // ErrDebitNotAllowed indicates the original invoice cannot be debited.
@@ -53,8 +49,7 @@ func (d *DB) IssueND(ctx context.Context, signer Signer, p IssueNDParams) (*Issu
 		p.NowUTC = time.Now().UTC()
 	}
 	payloadHash := debitPayloadHash(p)
-	mode, fingerprint := debitModeFingerprint(p)
-	businessKey := debitBusinessKey(p.StoreID, p.OriginalInvoiceID, mode, fingerprint)
+	businessKey := correctiveBusinessKey(p.StoreID, "debit", p.OriginalInvoiceID, p.RequestID, p.DebitFull)
 
 	tx, err := d.SQL.Begin()
 	if err != nil {
@@ -84,7 +79,7 @@ func (d *DB) IssueND(ctx context.Context, signer Signer, p IssueNDParams) (*Issu
 		return nil, err
 	}
 
-	ndLines, ndGross, ndNet, ndTax, buckets, err := buildNDLines(origLines, p)
+	ndLines, total, err := buildCorrectiveLines(origLines, nil, p.DebitFull, p.Lines)
 	if err != nil {
 		return nil, err
 	}
@@ -93,7 +88,7 @@ func (d *DB) IssueND(ctx context.Context, signer Signer, p IssueNDParams) (*Issu
 	}
 
 	debitedTot, _ := compliance.ParseDecimal(orig.DebitedGross)
-	newDebited := debitedTot.Add(ndGross)
+	newDebited := debitedTot.Add(total.Gross)
 
 	var tz, nif, legalName, businessName, addr, city, postal, taxRegion string
 	cert := software.CertificateNumber
@@ -134,9 +129,9 @@ func (d *DB) IssueND(ctx context.Context, signer Signer, p IssueNDParams) (*Issu
 	seq := lastNumber + 1
 	invoiceNo := compliance.FormatInvoiceNo("ND", seriesCode, seq)
 	atcud := compliance.FormatATCUD(validationCode, seq)
-	grossStr := compliance.Money2(ndGross)
-	netStr := compliance.Money2(ndNet)
-	taxStr := compliance.Money2(ndTax)
+	grossStr := compliance.Money2(total.Gross)
+	netStr := compliance.Money2(total.Net)
+	taxStr := compliance.Money2(total.Tax)
 
 	signPayload := compliance.BuildSignPayload(invoiceDate, systemEntry, invoiceNo, grossStr, lastHash)
 	hashB64, hashControl, keyVersion, err := signer.Sign(signPayload)
@@ -158,7 +153,7 @@ func (d *DB) IssueND(ctx context.Context, signer Signer, p IssueNDParams) (*Issu
 		InvoiceDate:            localNow,
 		InvoiceNo:              invoiceNo,
 		ATCUD:                  atcud,
-		Buckets:                buckets,
+		Buckets:                total.Buckets,
 		TaxPayable:             taxStr,
 		GrossTotal:             grossStr,
 		HashBase64:             hashB64,
@@ -197,8 +192,8 @@ func (d *DB) IssueND(ctx context.Context, signer Signer, p IssueNDParams) (*Issu
 		CustomerTaxID:             cust.TaxID,
 		CustomerName:              cust.CompanyName,
 		CustomerCountry:           cust.Country,
-		Lines:                     toPrintLines(ncLinesToPrepared(ndLines)),
-		Buckets:                   buckets,
+		Lines:                     toPrintLines(correctivePrintLines(ndLines)),
+		Buckets:                   total.Buckets,
 		NetTotal:                  netStr,
 		TaxPayable:                taxStr,
 		GrossTotal:                grossStr,
@@ -251,29 +246,15 @@ func (d *DB) IssueND(ctx context.Context, signer Signer, p IssueNDParams) (*Issu
 		return nil, fmt.Errorf("store: insert ND invoice: %w", err)
 	}
 
-	lineNoToOrig := map[int]origLineRow{}
-	for _, ol := range origLines {
-		lineNoToOrig[ol.LineNumber] = ol
-	}
-
 	for _, ln := range ndLines {
-		lineID := uuid.NewString()
-		ol := lineNoToOrig[ln.OrigLineNumber]
-		_, err = tx.Exec(`INSERT INTO invoice_lines (
-			id, invoice_id, line_number, product_code, product_description, display_name,
-			quantity, unit_of_measure, unit_price_gross, unit_price_net, line_gross, line_net, line_tax,
-			vat_rate, tax_type, tax_country_region, tax_code, tax_exemption_code, tax_exemption_reason, product_type
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'IVA', ?, ?, NULL, NULL, ?)`,
-			lineID, docID, ln.LineNumber, ln.ProductCode, ln.ProductDescription, nullStr(ln.DisplayName),
-			ln.Quantity, ln.UnitOfMeasure, ln.UnitPriceGross, ln.UnitPriceNet, ln.LineGross, ln.LineNet, ln.LineTax,
-			ln.VATRate, taxRegion, ln.TaxCode, ln.ProductType)
+		lineID, err := insertInvoiceLine(tx, docID, taxRegion, ln.preparedLine)
 		if err != nil {
-			return nil, fmt.Errorf("store: insert ND line: %w", err)
+			return nil, err
 		}
 		_, err = tx.Exec(`INSERT INTO invoice_line_references (
 			id, credit_line_id, original_invoice_id, original_invoice_no, original_line_id, original_line_number, reason
 		) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-			uuid.NewString(), lineID, p.OriginalInvoiceID, orig.InvoiceNo, ol.ID, ol.LineNumber, p.Reason)
+			uuid.NewString(), lineID, p.OriginalInvoiceID, orig.InvoiceNo, ln.Orig.ID, ln.Orig.LineNumber, p.Reason)
 		if err != nil {
 			return nil, fmt.Errorf("store: insert line reference: %w", err)
 		}
@@ -356,91 +337,6 @@ func validateDebitOriginal(orig *origInvoiceRow) error {
 	return nil
 }
 
-// buildNDLines is the ONLY ND line builder (correction delta; no cap vs original line/gross).
-func buildNDLines(origLines []origLineRow, p IssueNDParams) (
-	[]ncPreparedLine, decimal.Decimal, decimal.Decimal, decimal.Decimal, []compliance.TaxBucket, error,
-) {
-	lineByNo := map[int]origLineRow{}
-	for _, ol := range origLines {
-		lineByNo[ol.LineNumber] = ol
-	}
-
-	var inputs []CreditLineInput
-	if p.DebitFull {
-		for _, ol := range origLines {
-			inputs = append(inputs, CreditLineInput{
-				OriginalLineNumber: ol.LineNumber,
-				LineGross:          ol.LineGross,
-			})
-		}
-	} else {
-		inputs = p.Lines
-	}
-
-	bucketMap := map[string]*compliance.TaxBucket{}
-	var lines []ncPreparedLine
-	var grossTot, netTot, taxTot decimal.Decimal
-	lineNo := 0
-
-	for _, in := range inputs {
-		ol, ok := lineByNo[in.OriginalLineNumber]
-		if !ok {
-			return nil, decimal.Zero, decimal.Zero, decimal.Zero, nil, fmt.Errorf("store: unknown line %d", in.OriginalLineNumber)
-		}
-		grossStr := strings.TrimSpace(in.LineGross)
-		qtyStr := strings.TrimSpace(in.Quantity)
-		if grossStr == "" && qtyStr == "" {
-			return nil, decimal.Zero, decimal.Zero, decimal.Zero, nil, ErrDebitAmountExceeded
-		}
-		// No remaining ceiling: use a large sentinel only so creditLineFromInput can fill from qty.
-		origGross, _ := compliance.ParseDecimal(ol.LineGross)
-		sentinel := origGross
-		if strings.TrimSpace(in.LineGross) != "" {
-			g, err := compliance.ParseDecimal(in.LineGross)
-			if err != nil {
-				return nil, decimal.Zero, decimal.Zero, decimal.Zero, nil, err
-			}
-			if g.LessThanOrEqual(decimal.Zero) {
-				return nil, decimal.Zero, decimal.Zero, decimal.Zero, nil, ErrDebitAmountExceeded
-			}
-			sentinel = g
-		}
-		ln, err := creditLineFromInput(ol, sentinel, in)
-		if err != nil {
-			return nil, decimal.Zero, decimal.Zero, decimal.Zero, nil, err
-		}
-		debitGross, _ := compliance.ParseDecimal(ln.LineGross)
-		if debitGross.LessThanOrEqual(decimal.Zero) {
-			return nil, decimal.Zero, decimal.Zero, decimal.Zero, nil, ErrDebitAmountExceeded
-		}
-
-		lineNo++
-		ln.LineNumber = lineNo
-		lines = append(lines, ncPreparedLine{preparedLine: ln, OrigLineNumber: ol.LineNumber})
-		g, _ := compliance.ParseDecimal(ln.LineGross)
-		n, _ := compliance.ParseDecimal(ln.LineNet)
-		t, _ := compliance.ParseDecimal(ln.LineTax)
-		grossTot = grossTot.Add(g)
-		netTot = netTot.Add(n)
-		taxTot = taxTot.Add(t)
-		rate := ln.VATRate
-		if b, ok := bucketMap[rate]; ok {
-			bb, _ := compliance.ParseDecimal(b.TaxBase)
-			bt, _ := compliance.ParseDecimal(b.TaxAmount)
-			b.TaxBase = compliance.Money2(bb.Add(n))
-			b.TaxAmount = compliance.Money2(bt.Add(t))
-		} else {
-			bucketMap[rate] = &compliance.TaxBucket{Rate: rate, TaxBase: ln.LineNet, TaxAmount: ln.LineTax}
-		}
-	}
-
-	var buckets []compliance.TaxBucket
-	for _, b := range bucketMap {
-		buckets = append(buckets, *b)
-	}
-	return lines, grossTot.Round(2), netTot.Round(2), taxTot.Round(2), buckets, nil
-}
-
 func debitPayloadHash(p IssueNDParams) string {
 	type lineHash struct {
 		OriginalLineNumber int    `json:"original_line_number"`
@@ -468,31 +364,3 @@ func debitPayloadHash(p IssueNDParams) string {
 	}
 	return hashJSON(body)
 }
-
-func debitModeFingerprint(p IssueNDParams) (mode, fingerprint string) {
-	if p.DebitFull {
-		return "full", "full"
-	}
-	type lineFP struct {
-		OriginalLineNumber int    `json:"original_line_number"`
-		Quantity           string `json:"quantity,omitempty"`
-		LineGross          string `json:"line_gross,omitempty"`
-	}
-	var fps []lineFP
-	for _, ln := range p.Lines {
-		fps = append(fps, lineFP{
-			OriginalLineNumber: ln.OriginalLineNumber,
-			Quantity:           strings.TrimSpace(ln.Quantity),
-			LineGross:          strings.TrimSpace(ln.LineGross),
-		})
-	}
-	sort.Slice(fps, func(i, j int) bool { return fps[i].OriginalLineNumber < fps[j].OriginalLineNumber })
-	b, _ := json.Marshal(fps)
-	sum := sha256.Sum256(b)
-	return "partial", hex.EncodeToString(sum[:])
-}
-
-func debitBusinessKey(storeID, originalID, mode, fingerprint string) string {
-	return fmt.Sprintf("%s|debit|%s|%s|%s", storeID, originalID, mode, fingerprint)
-}
-

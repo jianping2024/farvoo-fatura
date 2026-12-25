@@ -123,13 +123,13 @@ func (d *DB) IssueGR(ctx context.Context, signer Signer, p IssueGRParams) (*Issu
 	invoiceNo := compliance.FormatInvoiceNo("GR", seriesCode, seq)
 	atcud := compliance.FormatATCUD(validationCode, seq)
 
-	lines, buckets, gross, net, tax, err := buildLines(p.Snapshot.Lines, taxRegion)
+	lines, total, err := buildLines(p.Snapshot.Lines)
 	if err != nil {
 		return nil, err
 	}
-	grossStr := compliance.Money2(gross)
-	netStr := compliance.Money2(net)
-	taxStr := compliance.Money2(tax)
+	grossStr := compliance.Money2(total.Gross)
+	netStr := compliance.Money2(total.Net)
+	taxStr := compliance.Money2(total.Tax)
 
 	signPayload := compliance.BuildSignPayload(invoiceDate, systemEntry, invoiceNo, grossStr, lastHash)
 	hashB64, hashControl, keyVersion, err := signer.Sign(signPayload)
@@ -154,7 +154,7 @@ func (d *DB) IssueGR(ctx context.Context, signer Signer, p IssueGRParams) (*Issu
 		InvoiceDate:            localNow,
 		InvoiceNo:              invoiceNo,
 		ATCUD:                  atcud,
-		Buckets:                buckets,
+		Buckets:                total.Buckets,
 		TaxPayable:             taxStr,
 		GrossTotal:             grossStr,
 		HashBase64:             hashB64,
@@ -189,7 +189,7 @@ func (d *DB) IssueGR(ctx context.Context, signer Signer, p IssueGRParams) (*Issu
 		CustomerName:              cust.CompanyName,
 		CustomerCountry:           cust.Country,
 		Lines:                     toPrintLines(lines),
-		Buckets:                   buckets,
+		Buckets:                   total.Buckets,
 		NetTotal:                  netStr,
 		TaxPayable:                taxStr,
 		GrossTotal:                grossStr,
@@ -258,17 +258,8 @@ func (d *DB) IssueGR(ctx context.Context, signer Signer, p IssueGRParams) (*Issu
 	}
 
 	for _, ln := range lines {
-		lineID := uuid.NewString()
-		_, err = tx.Exec(`INSERT INTO invoice_lines (
-			id, invoice_id, line_number, product_code, product_description, display_name,
-			quantity, unit_of_measure, unit_price_gross, unit_price_net, line_gross, line_net, line_tax,
-			vat_rate, tax_type, tax_country_region, tax_code, tax_exemption_code, tax_exemption_reason, product_type
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'IVA', ?, ?, NULL, NULL, ?)`,
-			lineID, docID, ln.LineNumber, ln.ProductCode, ln.ProductDescription, nullStr(ln.DisplayName),
-			ln.Quantity, ln.UnitOfMeasure, ln.UnitPriceGross, ln.UnitPriceNet, ln.LineGross, ln.LineNet, ln.LineTax,
-			ln.VATRate, taxRegion, ln.TaxCode, ln.ProductType)
-		if err != nil {
-			return nil, fmt.Errorf("store: insert GR line: %w", err)
+		if _, err := insertInvoiceLine(tx, docID, taxRegion, ln); err != nil {
+			return nil, err
 		}
 	}
 

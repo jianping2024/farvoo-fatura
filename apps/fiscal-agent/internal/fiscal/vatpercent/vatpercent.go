@@ -29,6 +29,24 @@ func Normalize(raw string) (string, error) {
 	return strconv.FormatFloat(f, 'f', 2, 64), nil
 }
 
+// ToDecimal is the ONLY percent → stored decimal rate step ("23.00" → "0.23").
+func ToDecimal(percent string) (string, error) {
+	norm, err := Normalize(percent)
+	if err != nil {
+		return "", err
+	}
+	f, err := strconv.ParseFloat(norm, 64)
+	if err != nil {
+		return "", err
+	}
+	// A fractional percent (6.50) has no two-decimal rate; rounding it would change the tax.
+	rate := strconv.FormatFloat(f/100, 'f', 2, 64)
+	if back, err := FromDecimal(rate); err != nil || back != norm {
+		return "", fmt.Errorf("IVA 税率「%s」必须是整数百分数，例如 13 或 23.00", percent)
+	}
+	return rate, nil
+}
+
 // FromDecimal is the ONLY converter from a stored decimal rate ("0.23", invoice_lines.vat_rate)
 // to canonical percent ("23.00"), the inverse of the percent → decimal step on issue.
 func FromDecimal(rate string) (string, error) {

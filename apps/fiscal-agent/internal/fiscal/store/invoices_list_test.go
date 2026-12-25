@@ -46,7 +46,7 @@ func TestListInvoicesIncludesHashCustomerAndSource(t *testing.T) {
 		NowUTC:     time.Date(2026, 8, 27, 18, 0, 0, 0, time.UTC),
 		Snapshot: domain.SaleSnapshot{
 			SourceSystem: "farvoo", SourceSaleID: "sale-list-1", ScopeType: "session", ScopeID: "s1", FiscalPurpose: "sale",
-			DisplayMeta: map[string]string{"table_display_name": "12", "split_name": "Ana"},
+			DisplayMeta: map[string]string{"table_display_name": "12"},
 			Lines: []domain.SaleLine{{
 				ProductCode: "P1", DisplayName: "Prato", SaftName: "Prato", Quantity: "1",
 				UnitPriceGross: "10.00", VATRate: "0.23", ProductType: "P", UnitOfMeasure: "UN",
@@ -80,8 +80,8 @@ func TestListInvoicesIncludesHashCustomerAndSource(t *testing.T) {
 	if it.CustomerTaxID != "502757191" || it.CustomerName != "Acme Lda" {
 		t.Fatalf("customer snapshot: tax=%q name=%q", it.CustomerTaxID, it.CustomerName)
 	}
-	if it.TableDisplayName != "12" || it.SplitName != "Ana" {
-		t.Fatalf("order source: table=%q split=%q", it.TableDisplayName, it.SplitName)
+	if it.TableDisplayName != "12" {
+		t.Fatalf("order source: table=%q", it.TableDisplayName)
 	}
 	if it.PaymentMethod != "CASH" {
 		t.Fatalf("payment_method: got %q want CASH", it.PaymentMethod)

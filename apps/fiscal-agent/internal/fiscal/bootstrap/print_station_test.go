@@ -2,7 +2,6 @@ package bootstrap_test
 
 import (
 	"context"
-	"errors"
 	"path/filepath"
 	"sync/atomic"
 	"testing"
@@ -10,7 +9,6 @@ import (
 
 	"farvoo-fiscal-agent/internal/fiscal/bootstrap"
 	"farvoo-fiscal-agent/internal/fiscal/domain"
-	"farvoo-fiscal-agent/internal/fiscal/service"
 	"farvoo-fiscal-agent/internal/fiscal/worker"
 )
 
@@ -64,29 +62,4 @@ func TestPrintBytesFn_UsesStationMapping(t *testing.T) {
 		time.Sleep(50 * time.Millisecond)
 	}
 	t.Fatal("PrintBytesFn not called")
-}
-
-func TestIssueFromBillDraft_RequiresStationID(t *testing.T) {
-	dir := t.TempDir()
-	pem := filepath.Join("..", "testdata", "dev_signing_key.pem")
-	rt, err := bootstrap.StartCore(bootstrap.Options{
-		DBPath: filepath.Join(dir, "f.db"), DataDir: filepath.Join(dir, "sec"),
-		StoreID: "store-demo-001", Seed: true, SigningKeyPEMPath: pem,
-		PrintSink: &worker.MemorySink{},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer rt.Close()
-	_, err = rt.Service.IssueFromBillDraft(context.Background(), service.IssueBillDraftInput{
-		DraftID: "x", OperatorID: "op-demo-cashier",
-		FiscalTerminalID: domain.LoopbackFiscalTerminalID, FiscalTerminalLabel: "127.0.0.1", Mode: "whole_table",
-	})
-	if err == nil {
-		t.Fatal("expected validation_failed for empty station_id")
-	}
-	var ce *service.CodedError
-	if !errors.As(err, &ce) || ce.Code != "validation_failed" {
-		t.Fatalf("got %v", err)
-	}
 }

@@ -2,7 +2,6 @@ package service
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -59,7 +58,7 @@ func codedField(code, msg, field, part string) error {
 
 // ErrCodeSAFTTextInvalid: a free-text field would not survive SAF-T (Windows-1252 / XSD length).
 // The error stays a *domain.SAFTTextError (field, reason, limits); api.writeCoded and
-// mapAutoIssueErr turn it into this code.
+// mapBillSyncErr turn it into this code.
 const ErrCodeSAFTTextInvalid = billsync.CodeSAFTTextInvalid
 
 // validateSaleText is the ONLY new-sale SAF-T text step (FT/FS/FR, PF, GR, GT): before signing,
@@ -566,12 +565,16 @@ func (s *FiscalService) IssueDocument(ctx context.Context, req domain.IssueReque
 		}
 		return nil, err
 	}
+	return issueResult(rec), nil
+}
+
+func issueResult(rec *store.IssueRecord) *domain.IssueResult {
 	return &domain.IssueResult{
 		DocumentID: rec.DocumentID, InvoiceNo: rec.InvoiceNo, ATCUD: rec.ATCUD,
 		DocumentType: rec.DocumentType, DocumentStatus: rec.DocumentStatus,
 		PrintJobID: rec.PrintJobID, PrintStatus: rec.PrintStatus,
 		IssuedAt: rec.IssuedAt, IdempotentHit: rec.IdempotentHit,
-	}, nil
+	}
 }
 
 // GetByRequestID looks up a prior issue.
@@ -583,12 +586,8 @@ func (s *FiscalService) GetByRequestID(storeID, requestID string) (*domain.Issue
 	if err != nil {
 		return nil, err
 	}
-	return &domain.IssueResult{
-		DocumentID: rec.DocumentID, InvoiceNo: rec.InvoiceNo, ATCUD: rec.ATCUD,
-		DocumentType: rec.DocumentType, DocumentStatus: rec.DocumentStatus,
-		PrintJobID: rec.PrintJobID, PrintStatus: rec.PrintStatus,
-		IssuedAt: rec.IssuedAt, IdempotentHit: true,
-	}, nil
+	rec.IdempotentHit = true
+	return issueResult(rec), nil
 }
 
 // GetPrintJob proxies store.
@@ -596,286 +595,5 @@ func (s *FiscalService) GetPrintJob(id string) (*store.PrintJobView, error) {
 	return s.db.GetPrintJob(id)
 }
 
-// ListBillDrafts returns local bill sync drafts (read model).
-func (s *FiscalService) ListBillDrafts(limit int) ([]store.BillSyncDraft, error) {
-	return s.db.ListBillDrafts(limit)
-}
-
-// IssueBillDraftInput is the ONLY input shape for IssueFromBillDraft.
-type IssueBillDraftInput struct {
-	DraftID             string
-	DocumentType        string // empty → domain.DefaultSaleDocumentType (FS)
-	OperatorID          string
-	Mode                string // whole_table | person; empty → whole_table
-	ScopeID             string
-	StationID           string // required: station_printers key for ORIGINAL print
-	FiscalTerminalID    string
-	FiscalTerminalLabel string
-	CustomerNIF         string
-	CustomerName        string
-	PaymentMethod       string // empty → CASH via ApplyPaymentOverride
-	PaymentLines        []billsync.PaymentLine
-	Tendered            string // CASH only; empty → no tendered/change
-	AllocationRevision  *int64 // person: required OCC; must match draft.allocation_revision
-}
-
-// BillDraftDetail is GET /bill-drafts/{id} read model.
-type BillDraftDetail struct {
-	Draft               store.BillSyncDraft  `json:"draft"`
-	Payload             billsync.Snapshot    `json:"payload"`
-	Allocation          billsync.Allocation  `json:"allocation"`
-	AllocationRevision  int64                `json:"allocation_revision"`
-	IssuedScopes        []store.SignedSaleScope `json:"issued_scopes"`
-	Remaining           map[string]string    `json:"remaining,omitempty"` // line_key → qty label
-}
-
-// GetBillDraftDetail loads one draft + payload + allocation + issued scopes (tax DB).
-func (s *FiscalService) GetBillDraftDetail(draftID string) (*BillDraftDetail, error) {
-	if s == nil || s.db == nil {
-		return nil, fmt.Errorf("fiscal: service not configured")
-	}
-	draft, err := s.db.GetBillDraftByID(strings.TrimSpace(draftID))
-	if err != nil {
-		return nil, err
-	}
-	var snap billsync.Snapshot
-	if err := json.Unmarshal([]byte(draft.PayloadJSON), &snap); err != nil {
-		return nil, fmt.Errorf("fiscal: draft payload: %w", err)
-	}
-	if strings.TrimSpace(snap.SourceSaleID) == "" {
-		snap.SourceSaleID = draft.SourceSaleID
-	}
-	if err := billsync.FreezeSourceLines(&snap); err != nil && len(snap.SourceLines) == 0 {
-		return nil, err
-	}
-	alloc, err := billsync.ParseAllocationJSON(draft.AllocationJSON)
-	if err != nil {
-		return nil, err
-	}
-	scopes, err := s.db.ListSignedSaleScopesForSale(s.storeID, snap.SourceSystem, draft.SourceSaleID)
-	if err != nil {
-		return nil, err
-	}
-	remMap := map[string]string{}
-	if rem, err := billsync.RemainingPool(snap, alloc); err == nil {
-		for k, q := range rem {
-			remMap[k] = billsync.FormatRational(q)
-		}
-	}
-	return &BillDraftDetail{
-		Draft: *draft, Payload: snap, Allocation: alloc,
-		AllocationRevision: draft.AllocationRevision,
-		IssuedScopes: scopes, Remaining: remMap,
-	}, nil
-}
-
-// DiscardBillDrafts is the ONLY user discard entry: hard-delete drafts for the sale; never deletes invoices.
-func (s *FiscalService) DiscardBillDrafts(draftID string) error {
-	if s == nil || s.db == nil {
-		return fmt.Errorf("fiscal: service not configured")
-	}
-	draft, err := s.db.GetBillDraftByID(strings.TrimSpace(draftID))
-	if err != nil {
-		return err
-	}
-	return s.db.DeleteBillDraftsBySale(draft.SourceSaleID)
-}
-
-// IssueFromBillDraft is the ONLY entry that issues FT from a bill_sync_drafts row.
-// whole_table → DraftToSaleSnapshot; person → DraftPersonFromAllocation (ONLY person builder).
-func (s *FiscalService) IssueFromBillDraft(ctx context.Context, in IssueBillDraftInput) (*domain.IssueResult, error) {
-	if s == nil || s.db == nil {
-		return nil, fmt.Errorf("fiscal: service not configured")
-	}
-	draftID := strings.TrimSpace(in.DraftID)
-	operatorID := strings.TrimSpace(in.OperatorID)
-	mode := strings.TrimSpace(in.Mode)
-	if mode == "" {
-		mode = "whole_table"
-	}
-	if draftID == "" {
-		return nil, fmt.Errorf("fiscal: draft id required")
-	}
-	if operatorID == "" {
-		return nil, fmt.Errorf("fiscal: operator_id required")
-	}
-	stationID := strings.TrimSpace(in.StationID)
-	if stationID == "" {
-		return nil, coded("validation_failed", "station_id required")
-	}
-	if mode != "whole_table" && mode != "person" {
-		return nil, coded("validation_failed", fmt.Sprintf("mode %q invalid", mode))
-	}
-
-	draft, err := s.db.GetBillDraftByID(draftID)
-	if err != nil {
-		return nil, err
-	}
-	if draft.Status != store.BillDraftOpen {
-		return nil, coded("draft_not_open", fmt.Sprintf("draft status %q is not open", draft.Status))
-	}
-	var snap billsync.Snapshot
-	if err := json.Unmarshal([]byte(draft.PayloadJSON), &snap); err != nil {
-		return nil, fmt.Errorf("fiscal: draft payload: %w", err)
-	}
-	if strings.TrimSpace(snap.SourceSaleID) == "" {
-		snap.SourceSaleID = draft.SourceSaleID
-	}
-	if strings.TrimSpace(snap.RequestID) == "" {
-		snap.RequestID = draft.RequestID
-	}
-	if strings.TrimSpace(snap.SourceSystem) == "" {
-		snap.SourceSystem = "farvoo"
-	}
-	if err := billsync.FreezeSourceLines(&snap); err != nil && len(snap.SourceLines) == 0 {
-		return nil, err
-	}
-
-	payloadType := strings.TrimSpace(snap.ScopeType)
-
-	existing, err := s.db.ListSignedSaleScopesForSale(s.storeID, snap.SourceSystem, draft.SourceSaleID)
-	if err != nil {
-		return nil, err
-	}
-	if err := checkScopeMutex(mode, existing); err != nil {
-		return nil, err
-	}
-
-	// Already-issued scope → return original (NIF changes must not conflict).
-	if hit := findIssuedScope(mode, strings.TrimSpace(in.ScopeID), draft.SourceSaleID, existing); hit != nil {
-		rec, err := s.db.GetIssueRecordByID(hit.DocumentID)
-		if err != nil {
-			return nil, err
-		}
-		return &domain.IssueResult{
-			DocumentID: rec.DocumentID, InvoiceNo: rec.InvoiceNo, ATCUD: rec.ATCUD,
-			DocumentType: rec.DocumentType, DocumentStatus: rec.DocumentStatus,
-			PrintJobID: rec.PrintJobID, PrintStatus: rec.PrintStatus,
-			IssuedAt: rec.IssuedAt, IdempotentHit: true,
-		}, nil
-	}
-
-	alloc, err := billsync.ParseAllocationJSON(draft.AllocationJSON)
-	if err != nil {
-		return nil, err
-	}
-
-	switch mode {
-	case "whole_table":
-		if payloadType != "whole_table" {
-			return nil, coded("validation_failed", fmt.Sprintf("mode=whole_table requires payload whole_table (got %q)", payloadType))
-		}
-		if len(alloc.People) > 0 {
-			return nil, coded("validation_failed", "cannot whole_table issue after local allocation; use person issue")
-		}
-	case "person":
-		if in.AllocationRevision == nil {
-			return nil, coded("validation_failed", "allocation_revision required for person issue")
-		}
-		if *in.AllocationRevision != draft.AllocationRevision {
-			return nil, coded("allocation_conflict", "allocation was updated elsewhere; refresh and retry")
-		}
-		if len(alloc.People) == 0 {
-			return nil, coded("validation_failed", "mode=person requires local allocation")
-		}
-	}
-
-	var sale domain.SaleSnapshot
-	var reqID string
-	switch mode {
-	case "whole_table":
-		sale, err = billsync.DraftToSaleSnapshot(snap)
-		reqID = "draft-issue:" + draft.ID + ":whole_table"
-	case "person":
-		sale, err = billsync.DraftPersonFromAllocation(snap, alloc, in.ScopeID)
-		reqID = "draft-issue:" + draft.ID + ":person:" + strings.TrimSpace(in.ScopeID)
-	}
-	if err != nil {
-		return nil, err
-	}
-	if err := billsync.ApplyCustomerOverride(&sale, in.CustomerNIF, in.CustomerName); err != nil {
-		return nil, err
-	}
-	if err := billsync.ApplyPaymentOverride(&sale, in.PaymentMethod, in.PaymentLines); err != nil {
-		return nil, err
-	}
-	if err := domain.ApplyCashTenderToSale(&sale, in.Tendered); err != nil {
-		return nil, coded("validation_failed", err.Error())
-	}
-
-	docType, err := ResolveBillSyncDocumentType(in.DocumentType)
-	if err != nil {
-		return nil, err
-	}
-
-	res, err := s.IssueDocument(ctx, domain.IssueRequest{
-		StoreID: s.storeID, RequestID: reqID, OperatorID: operatorID, StationID: stationID,
-		FiscalTerminalID: in.FiscalTerminalID, FiscalTerminalLabel: in.FiscalTerminalLabel,
-		Snapshot: sale,
-	}, docType)
-	if err != nil {
-		return nil, err
-	}
-
-	shouldDelete := mode == "whole_table"
-	if mode == "person" {
-		after, err := s.db.ListSignedSaleScopesForSale(s.storeID, snap.SourceSystem, draft.SourceSaleID)
-		if err != nil {
-			return nil, err
-		}
-		refs := make([]billsync.IssuedScopeRef, 0, len(after))
-		for _, sc := range after {
-			refs = append(refs, billsync.IssuedScopeRef{ScopeType: sc.ScopeType, ScopeID: sc.ScopeID})
-		}
-		peopleDone := billsync.AllAllocationPeopleIssued(alloc, refs)
-		poolEmpty, err := billsync.PoolEmpty(snap, alloc)
-		if err != nil {
-			return nil, err
-		}
-		shouldDelete = peopleDone && poolEmpty
-	}
-	if shouldDelete {
-		if err := s.db.DeleteBillDraftsBySale(draft.SourceSaleID); err != nil {
-			res.CleanupPending = true
-			return res, nil
-		}
-	}
-	return res, nil
-}
-
-func checkScopeMutex(mode string, existing []store.SignedSaleScope) error {
-	hasWhole, hasPerson := false, false
-	for _, sc := range existing {
-		switch strings.TrimSpace(sc.ScopeType) {
-		case "whole_table":
-			hasWhole = true
-		case "person":
-			hasPerson = true
-		}
-	}
-	if mode == "person" && hasWhole {
-		return coded("scope_mutex", "whole_table sale document already exists for this sale")
-	}
-	if mode == "whole_table" && hasPerson {
-		return coded("scope_mutex", "person sale document already exists for this sale")
-	}
-	return nil
-}
-
-func findIssuedScope(mode, scopeID, saleID string, existing []store.SignedSaleScope) *store.SignedSaleScope {
-	wantType := "whole_table"
-	wantID := saleID
-	if mode == "person" {
-		wantType = "person"
-		wantID = scopeID
-	}
-	for i := range existing {
-		if strings.TrimSpace(existing[i].ScopeType) == wantType && strings.TrimSpace(existing[i].ScopeID) == wantID {
-			return &existing[i]
-		}
-	}
-	return nil
-}
-
-// DB exposes store for bill-sync puller wiring (read/ingest only via billsync package).
+// DB exposes the store to the API handlers.
 func (s *FiscalService) DB() *store.DB { return s.db }

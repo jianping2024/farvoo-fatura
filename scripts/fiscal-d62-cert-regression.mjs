@@ -9,7 +9,6 @@ import { spawn } from 'node:child_process';
 import { mkdirSync, rmSync, existsSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { randomUUID } from 'node:crypto';
 import {
   ensureAdminSession, envWithCookie, loginOperator, DEFAULT_PIN, setFiscalProfileViaDb,
 } from './fiscal-session-helper.mjs';
@@ -379,39 +378,16 @@ async function main() {
     fail('C5.4', String(e).slice(0, 80));
   }
 
-  // --- C6 bill sync ---
-  try {
-    await run('go', ['test', './internal/fiscal/billsync/', '-run', 'TestIngest_AlreadyInvoicedViaTaxDB', '-count=1'], {
-      cwd: agent, env: { ...process.env, PATH: `/opt/homebrew/bin:${process.env.PATH}` },
-    });
-    pass('C6.1', 'go test TestIngest_AlreadyInvoicedViaTaxDB (+ fiscal-bill-sync-regression)');
-  } catch (e) {
-    fail('C6.1', String(e).slice(0, 160));
-  }
-
-  try {
-    const draftId = randomUUID();
-    const saleId = `sale-draft-fs-${Date.now()}`;
-    const now = new Date().toISOString();
-    const payload = JSON.stringify({
-      request_id: `req-${saleId}`, source_system: 'farvoo', source_sale_id: saleId,
-      scope_type: 'whole_table', gross_total: '10.00', table_display_name: 'T1',
-      lines: [{
-        item_code: 'DEMO1', name: 'Água 500ml', qty: '1',
-        unit_price_gross: '10.00', line_gross: '10.00', vat_rate: '23.00',
-      }],
-    });
-    await run('sqlite3', [dbPath, `
-      INSERT INTO bill_sync_drafts(id, request_id, source_sale_id, payload_json, allocation_json, allocation_revision, status, cloud_job_id, created_at, updated_at)
-      VALUES ('${draftId}', 'req-${saleId}', '${saleId}', '${payload.replace(/'/g, "''")}', '{}', 0, 'open', 'job-d62', '${now}', '${now}');
-    `]);
-    const issued = await uatJson('req', 'POST', `/local/v1/bill-drafts/${draftId}/issue`, '--body', JSON.stringify({
-      station_id: 'st-uat', operator_id: 'op-demo-cashier', mode: 'whole_table',
-    }));
-    const docType = issued.document_type || issued.DocumentType;
-    (docType === 'FS' ? pass : fail)('C6.2', `document_type=${docType}`);
-  } catch (e) {
-    fail('C6.2', String(e).slice(0, 160));
+  // --- C6 checkout tickets ---
+  for (const [id, test] of [['C6.1', 'TestTicketResendReturnsOriginal'], ['C6.2', 'TestTicketFSLimitUsesPaidTotal']]) {
+    try {
+      const out = await run('go', ['test', './internal/fiscal/service/', '-run', `^${test}$`, '-count=1', '-v'], {
+        cwd: agent, env: { ...process.env, PATH: `/opt/homebrew/bin:${process.env.PATH}` },
+      });
+      (out.includes(`--- PASS: ${test}`) ? pass : fail)(id, `go test ${test}`);
+    } catch (e) {
+      fail(id, String(e).slice(0, 160));
+    }
   }
 
   // --- C7 ops (D6.3 / D6.4) ---

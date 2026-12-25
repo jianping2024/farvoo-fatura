@@ -61,7 +61,7 @@ func TestAdminI18nBundlesAlignedAndUnique(t *testing.T) {
 			t.Fatalf("pt missing key %s", k)
 		}
 	}
-	for _, prefix := range []string{"col.", "doc.", "buyer.", "action.", "login.", "home.", "orders.", "bills.", "split.", "invoice.", "adjust.", "products.", "customers."} {
+	for _, prefix := range []string{"col.", "doc.", "buyer.", "action.", "login.", "home.", "orders.", "invoice.", "adjust.", "products.", "customers."} {
 		found := false
 		for _, k := range zh {
 			if strings.HasPrefix(k, prefix) {
@@ -99,17 +99,11 @@ func TestAdminI18nBundlesAlignedAndUnique(t *testing.T) {
 		}
 	}
 	for _, s := range []string{
-		"'nav.bills': '账单'",
 		"'home.cta.new_order': '＋ 开票'",
-		"'home.stat.bills_cta': '账单'",
 		"'orders.new': '开票'",
-		"'nav.bills': 'Bills'",
 		"'home.cta.new_order': '+ Issue'",
-		"'home.stat.bills_cta': 'Bills'",
 		"'orders.new': 'Issue'",
-		"'nav.bills': 'Contas'",
 		"'home.cta.new_order': '+ Emitir'",
-		"'home.stat.bills_cta': 'Contas'",
 		"'orders.new': 'Emitir'",
 	} {
 		if n := strings.Count(src, s); n != 1 {
@@ -164,8 +158,8 @@ func TestAdminSettingsI18nUniqueWriters(t *testing.T) {
 	if strings.Contains(html, "LIST_PAGE_INFO_ROWS") {
 		t.Fatal("LIST_PAGE_INFO_ROWS must not remain")
 	}
-	if n := strings.Count(html, "getLabels: listPagerLabels"); n != 5 {
-		t.Fatalf("all 5 pagination bars must use listPagerLabels, got %d", n)
+	if n := strings.Count(html, "getLabels: listPagerLabels"); n != 4 {
+		t.Fatalf("all 4 pagination bars must use listPagerLabels, got %d", n)
 	}
 	if n := strings.Count(html, "getLabels: listDateRangeLabels"); n != 2 {
 		t.Fatalf("invoice + SAF-T date filters must each use listDateRangeLabels, got %d", n)
@@ -191,8 +185,8 @@ func TestAdminSettingsI18nUniqueWriters(t *testing.T) {
 	// Full-screen pages must be wired (spot checks).
 	for _, key := range []string{
 		"brand.name", "login.enter", "home.cta.new_order", "col.doc_no", "doc.FT",
-		"buyer.nif", "action.reprint", "orders.new", "bills.action.select",
-		"split.issue_person", "invoice.detail.title", "adjust.title",
+		"buyer.nif", "action.reprint", "orders.new",
+		"invoice.detail.title", "adjust.title",
 		"products.new", "customers.new", "nav.invoices",
 	} {
 		if !strings.Contains(html, `data-i18n="`+key+`"`) && !strings.Contains(html, "FiscalAdminI18n.t('"+key+"')") && !strings.Contains(html, "FiscalAdminI18n.fmt('"+key+"'") {
@@ -213,15 +207,13 @@ func TestAdminI18nResidualGapsClosed(t *testing.T) {
 	html := adminHTML
 	i18n := string(fiscalUIAdminI18nJS)
 	// Multi-attr refresh buttons must keep space-separated data-i18n-attr (apply splits).
-	if n := strings.Count(html, `data-i18n-attr="aria-label title"`); n != 8 {
-		t.Fatalf("expected 8 aria-label title refresh buttons, got %d", n)
+	if n := strings.Count(html, `data-i18n-attr="aria-label title"`); n != 7 {
+		t.Fatalf("expected 7 aria-label title refresh buttons, got %d", n)
 	}
 	if strings.Contains(html, `收银台 1</option>`) || strings.Contains(html, `收银台 2</option>`) || strings.Contains(html, `收银台 3</option>`) {
 		t.Fatal("orderRegister must not hardcode 收银台 options; refreshLocalizedSelects owns labels")
 	}
-	if strings.Contains(html, `分单开票 · 桌`) {
-		t.Fatal("splitTitle must not hardcode Chinese shell")
-	}
+
 	if !strings.Contains(html, `id="invoiceTerminalFilter"`) || !strings.Contains(html, `data-i18n="home.stat.terminal" data-i18n-attr="aria-label"`) {
 		t.Fatal("invoiceTerminalFilter must wire aria-label via home.stat.terminal")
 	}
@@ -235,7 +227,7 @@ func TestAdminI18nResidualGapsClosed(t *testing.T) {
 		t.Fatal("sync_hint must be set from applySettingsStatusUI")
 	}
 	for _, key := range []string{
-		"orders.source.table", "orders.source.table_person", "orders.source.sale",
+		"orders.source.table", "orders.source.sale",
 		"invoice.doc_status.SIGNED", "invoice.print_status.PRINTED",
 		"invoice.doc_status.N", "invoice.doc_status.A", "invoice.doc_status.F",
 	} {
@@ -256,7 +248,7 @@ func TestAdminI18nResidualGapsClosed(t *testing.T) {
 		t.Fatalf("formatInvoicePrintStatus once, got %d", n)
 	}
 	if strings.Contains(html, "inv.order_label") || strings.Contains(html, ".order_label") {
-		t.Fatal("Admin must not read order_label; use table_display_name/split_name via formatInvoiceOrderCell")
+		t.Fatal("Admin must not read order_label; use table_display_name via formatInvoiceOrderCell")
 	}
 	if strings.Contains(html, `invoiceDetailRow(FiscalAdminI18n.t('col.source'), inv.`) {
 		t.Fatal("detail source must use formatInvoiceOrderCell, not raw inv fields")

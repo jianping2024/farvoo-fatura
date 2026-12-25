@@ -1,13 +1,12 @@
 #!/usr/bin/env node
 /**
- * Soft FT/FS suggestion + split payment_method regression (no skip).
- * Covers: unique Admin helpers, draft issue payment override, manual still issues.
+ * Soft FT/FS suggestion regression (no skip).
+ * Covers: unique Admin helpers, manual still issues.
  */
 import { spawn } from 'node:child_process';
 import { mkdirSync, rmSync, existsSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { randomUUID } from 'node:crypto';
 import {
   DEFAULT_PIN, ensureAdminSession, envWithCookie, fiscalAgentTestEnv,
 } from './fiscal-session-helper.mjs';
@@ -149,77 +148,13 @@ async function main() {
       ['bindSaleDocTypeSuggestion once', (html.match(/function bindSaleDocTypeSuggestion/g) || []).length === 1],
       ['DEFAULT_SALE_DOC FS once', (html.match(/const DEFAULT_SALE_DOC = 'FS'/g) || []).length === 1],
       ['fmtVatPercent once', (html.match(/function fmtVatPercent/g) || []).length === 1],
-      ['lineFromGrossPreview once', (html.match(/function lineFromGrossPreview/g) || []).length === 1],
+      ['orderLineMoney once', (html.match(/function orderLineMoney/g) || []).length === 1],
       ['orderMoneyBreakdown once', (html.match(/function orderMoneyBreakdown/g) || []).length === 1],
-      ['splitPay present', html.includes('id="splitPay"')],
       ['order bind', html.includes("bindSaleDocTypeSuggestion($('#docType'")],
-      ['split bind', html.includes("bindSaleDocTypeSuggestion($('#splitDocType'")],
     ];
     for (const [name, ok] of checks) record(`admin-html ${name}`, ok);
   } catch (e) {
     record('admin-html', false, String(e).slice(0, 120));
-  }
-
-  try {
-    const draftId = randomUUID();
-    const saleId = `sale-pay-${Date.now()}`;
-    const now = new Date().toISOString();
-    const payload = JSON.stringify({
-      request_id: `req-${saleId}`, source_system: 'farvoo', source_sale_id: saleId,
-      scope_type: 'whole_table', gross_total: '10.00', table_display_name: 'T-SUG',
-      lines: [{
-        item_code: 'SUG1', name: 'Suggest Item', qty: '1',
-        unit_price_gross: '10.00', line_gross: '10.00', vat_rate: '23.00',
-      }],
-    });
-    await run('sqlite3', [dbPath, `
-      INSERT INTO bill_sync_drafts(id, request_id, source_sale_id, payload_json, allocation_json, allocation_revision, status, cloud_job_id, created_at, updated_at)
-      VALUES ('${draftId}', 'req-${saleId}', '${saleId}', '${payload.replace(/'/g, "''")}', '{}', 0, 'open', 'job-sug', '${now}', '${now}');
-    `]);
-    const issued = await uatJson('req', 'POST', `/local/v1/bill-drafts/${draftId}/issue`, '--body', JSON.stringify({
-      station_id: 'st-uat',
-      mode: 'whole_table',
-      document_type: 'FT',
-      customer_nif: '502757191',
-      customer_name: 'Acme Lda',
-      payment_method: 'CARD',
-    }));
-    const docId = issued.document_id || issued.DocumentID || '';
-    const docType = issued.document_type || issued.DocumentType;
-    record('draft-issue FT+CARD', docType === 'FT' && !!docId, `type=${docType} id=${docId.slice(0, 8)}`);
-    const pay = (await run('sqlite3', [dbPath,
-      `SELECT method FROM invoice_payments WHERE invoice_id='${docId}';`])).trim();
-    record('draft payment_method CARD', pay === 'CARD', pay || 'missing');
-  } catch (e) {
-    record('draft-issue FT+CARD', false, String(e).slice(0, 200));
-    record('draft payment_method CARD', false, String(e).slice(0, 120));
-  }
-
-  try {
-    const draftId = randomUUID();
-    const saleId = `sale-cash-${Date.now()}`;
-    const now = new Date().toISOString();
-    const payload = JSON.stringify({
-      request_id: `req-${saleId}`, source_system: 'farvoo', source_sale_id: saleId,
-      scope_type: 'whole_table', gross_total: '10.00',
-      lines: [{
-        item_code: 'SUG1', name: 'Suggest Item', qty: '1',
-        unit_price_gross: '10.00', line_gross: '10.00', vat_rate: '23.00',
-      }],
-    });
-    await run('sqlite3', [dbPath, `
-      INSERT INTO bill_sync_drafts(id, request_id, source_sale_id, payload_json, allocation_json, allocation_revision, status, cloud_job_id, created_at, updated_at)
-      VALUES ('${draftId}', 'req-${saleId}', '${saleId}', '${payload.replace(/'/g, "''")}', '{}', 0, 'open', 'job-sug2', '${now}', '${now}');
-    `]);
-    const issued = await uatJson('req', 'POST', `/local/v1/bill-drafts/${draftId}/issue`, '--body', JSON.stringify({
-      station_id: 'st-uat', mode: 'whole_table', document_type: 'FS',
-    }));
-    const docId = issued.document_id || issued.DocumentID || '';
-    const pay = (await run('sqlite3', [dbPath,
-      `SELECT method FROM invoice_payments WHERE invoice_id='${docId}';`])).trim();
-    record('draft default payment CASH', pay === 'CASH', pay || 'missing');
-  } catch (e) {
-    record('draft default payment CASH', false, String(e).slice(0, 160));
   }
 
   try {

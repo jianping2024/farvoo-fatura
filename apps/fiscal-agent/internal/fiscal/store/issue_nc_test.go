@@ -265,8 +265,8 @@ func TestIssueNCAllowedDocTypes(t *testing.T) {
 			}
 			_, err = db.SQL.Exec(`INSERT INTO invoice_lines (
 				id, invoice_id, line_number, product_code, product_description, quantity, unit_of_measure,
-				unit_price_gross, unit_price_net, line_gross, line_net, line_tax, vat_rate, tax_type, tax_country_region, tax_code, product_type
-			) VALUES (?, ?, 1, 'X', 'Item', '1', 'UN', '10.00', '8.13', '10.00', '8.13', '1.87', '0.23', 'IVA', 'PT', 'NOR', 'P')`,
+				unit_price_gross, line_before_discount, discount_amount, unit_price_net, line_gross, line_net, line_tax, vat_rate, tax_type, tax_country_region, tax_code, product_type
+			) VALUES (?, ?, 1, 'X', 'Item', '1', 'UN', '10.00', '10.00', '0.00', '8.13', '10.00', '8.13', '1.87', '0.23', 'IVA', 'PT', 'NOR', 'P')`,
 				"line-"+docType, id)
 			if err != nil {
 				t.Fatal(err)

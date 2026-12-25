@@ -2,7 +2,6 @@ package store
 
 import (
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"math"
 	"strings"
@@ -31,7 +30,6 @@ type InvoiceListItem struct {
 	CustomerName     string `json:"customer_name,omitempty"`
 	SourceSaleID     string `json:"source_sale_id,omitempty"`
 	TableDisplayName string `json:"table_display_name,omitempty"`
-	SplitName        string `json:"split_name,omitempty"`
 	PaymentMethod    string `json:"payment_method,omitempty"` // first invoice_payments.method
 	EmailSentCount   int    `json:"email_sent_count,omitempty"`
 	LastEmailStatus  string `json:"last_email_status,omitempty"`
@@ -67,7 +65,6 @@ type InvoiceDetail struct {
 	TaxPayable          string                `json:"tax_payable"`
 	SourceSaleID        string                `json:"source_sale_id,omitempty"`
 	TableDisplayName    string                `json:"table_display_name,omitempty"`
-	SplitName           string                `json:"split_name,omitempty"`
 	PaymentMethod       string                `json:"payment_method,omitempty"` // first invoice_payments.method
 	CreditedGrossTotal  string                `json:"credited_gross_total,omitempty"`
 	RemainingGrossTotal string                `json:"remaining_gross_total,omitempty"`
@@ -244,7 +241,7 @@ func (d *DB) GetInvoiceDetail(invoiceID string) (*InvoiceDetail, error) {
 	if err != nil {
 		return nil, err
 	}
-	table, split := orderSourceFromMeta(displayMeta)
+	table := tableNameFromMeta(displayMeta)
 	return &InvoiceDetail{
 		IssueRecord:      *rec,
 		GrossTotal:       gross,
@@ -252,21 +249,8 @@ func (d *DB) GetInvoiceDetail(invoiceID string) (*InvoiceDetail, error) {
 		TaxPayable:       tax,
 		SourceSaleID:     sourceID,
 		TableDisplayName: table,
-		SplitName:        split,
 		PaymentMethod:    pay,
 	}, nil
-}
-
-// orderSourceFromMeta is the ONLY parser for list/detail table + split fields (Admin formats labels).
-func orderSourceFromMeta(displayMetaJSON string) (table, split string) {
-	var meta struct {
-		TableDisplayName string `json:"table_display_name"`
-		SplitName        string `json:"split_name"`
-	}
-	if displayMetaJSON != "" && json.Unmarshal([]byte(displayMetaJSON), &meta) == nil {
-		return meta.TableDisplayName, meta.SplitName
-	}
-	return "", ""
 }
 
 func escapeLike(s string) string {
@@ -313,7 +297,7 @@ func scanInvoiceListItems(rows *sql.Rows) ([]InvoiceListItem, error) {
 			return nil, err
 		}
 		it.IssuedAt = it.SystemEntryDate
-		it.TableDisplayName, it.SplitName = orderSourceFromMeta(displayMeta)
+		it.TableDisplayName = tableNameFromMeta(displayMeta)
 		items = append(items, it)
 	}
 	return items, rows.Err()

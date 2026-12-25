@@ -190,6 +190,12 @@ func (d *DB) IssueRG(ctx context.Context, signer Signer, p IssueRGParams) (*Issu
 	idemID := uuid.NewString()
 	nowRFC := p.NowUTC.Format(time.RFC3339)
 
+	line := preparedLine{
+		LineNumber: 1, ProductCode: "RG-PAY", ProductDescription: "Recibo", DisplayName: "Recibo",
+		Quantity: "1", UnitOfMeasure: "UN", UnitPriceGross: grossStr, LineBeforeDiscount: grossStr, DiscountAmount: "0.00",
+		UnitPriceNet: netStr, LineGross: grossStr, LineNet: netStr, LineTax: taxStr, VATRate: "0.00",
+		TaxCode: "NS", TaxExemptionCode: "M99", TaxExemptionReason: "Não sujeito — recibo", ProductType: "S",
+	}
 	tableName := tableNameFromMeta(orig.DisplayMetaJSON)
 	printPayload, payloadHashPrint, err := fiscalprint.BuildPayload(fiscalprint.BuildInput{
 		DocumentID:                docID,
@@ -206,22 +212,7 @@ func (d *DB) IssueRG(ctx context.Context, signer Signer, p IssueRGParams) (*Issu
 		CustomerTaxID:             cust.TaxID,
 		CustomerName:              cust.CompanyName,
 		CustomerCountry:           cust.Country,
-		Lines: []fiscalprint.LineAmounts{{
-			LineNumber:         1,
-			ProductCode:        "RG-PAY",
-			ProductDescription: "Recibo",
-			DisplayName:        "Recibo",
-			Quantity:           "1",
-			UnitOfMeasure:      "UN",
-			UnitPriceGross:     grossStr,
-			UnitPriceNet:       netStr,
-			LineGross:          grossStr,
-			LineNet:            netStr,
-			LineTax:            taxStr,
-			VATRate:            "0.00",
-			TaxCode:            "NS",
-			ProductType:        "S",
-		}},
+		Lines:                     toPrintLines([]preparedLine{line}),
 		Buckets:                   buckets,
 		NetTotal:                  netStr,
 		TaxPayable:                taxStr,
@@ -274,15 +265,8 @@ func (d *DB) IssueRG(ctx context.Context, signer Signer, p IssueRGParams) (*Issu
 		return nil, fmt.Errorf("store: insert RG invoice: %w", err)
 	}
 
-	lineID := uuid.NewString()
-	_, err = tx.Exec(`INSERT INTO invoice_lines (
-		id, invoice_id, line_number, product_code, product_description, display_name,
-		quantity, unit_of_measure, unit_price_gross, unit_price_net, line_gross, line_net, line_tax,
-		vat_rate, tax_type, tax_country_region, tax_code, tax_exemption_code, tax_exemption_reason, product_type
-	) VALUES (?, ?, 1, 'RG-PAY', 'Recibo', 'Recibo', '1', 'UN', ?, ?, ?, ?, ?, '0.00', 'IVA', ?, 'NS', 'M99', 'Não sujeito — recibo', 'S')`,
-		lineID, docID, grossStr, netStr, grossStr, netStr, taxStr, taxRegion)
-	if err != nil {
-		return nil, fmt.Errorf("store: insert RG line: %w", err)
+	if _, err := insertInvoiceLine(tx, docID, taxRegion, line); err != nil {
+		return nil, err
 	}
 
 	_, err = tx.Exec(`INSERT INTO invoice_receipt_references (

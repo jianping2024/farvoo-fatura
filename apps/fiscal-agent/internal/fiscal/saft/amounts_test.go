@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/xml"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"strings"
 	"testing"
@@ -134,12 +136,13 @@ func TestBuildLineAmountsNetAndSided(t *testing.T) {
 		t.Fatalf("MovementOfGoods lines/qty %d/%s want %d/%s", af.MovementOfGoods.Lines, af.MovementOfGoods.Quantity, wantLines, wantQty)
 	}
 
+	settled := map[string][]string{} // document → "SettlementAmount UnitPrice" of discounted lines
 	checkLines := func(label, docType string, lines []saftLine, tot docTotals) decimal.Decimal {
 		t.Helper()
 		sum := decimal.Zero
 		for i, ln := range lines {
 			if ln.SettlementAmount != nil {
-				t.Fatalf("%s line %d: SettlementAmount without a discount", label, i+1)
+				settled[label] = append(settled[label], *ln.SettlementAmount+" "+ln.UnitPrice)
 			}
 			wantDebit := docType == "NC"
 			if (ln.DebitAmount != nil) != wantDebit || (ln.CreditAmount != nil) == wantDebit {
@@ -200,9 +203,22 @@ func TestBuildLineAmountsNetAndSided(t *testing.T) {
 	for _, m := range af.MovementOfGoods.Docs {
 		checkLines("movement", "GT", m.Lines, m.Totals)
 	}
+	// Only discounted lines carry SettlementAmount, without VAT like the other line amounts, so that
+	// line amount + SettlementAmount = the list price without VAT:
+	//   FT 22.00 − 2.00 at 13%: 19.47 − 17.70 = 1.77; each NC 11.00 − 1.00: 9.73 − 8.85 = 0.88.
+	// UnitPrice is already discounted: 17.699115 / 2 = 8.849558.
+	want := map[string][]string{
+		"FT FT2026DEMO01/3": {"1.77 8.849558"},
+		"NC NC2026DEMO01/2": {"0.88 8.849558"},
+		"NC NC2026DEMO01/3": {"0.88 8.849558"},
+	}
+	if !reflect.DeepEqual(settled, want) {
+		t.Fatalf("SettlementAmount %v want %v", settled, want)
+	}
 }
 
-// buildFixture issues real FT/NC through the store (amounts from compliance.LineFromGross) and
+// buildFixture issues real FT/NC through the store (amounts from compliance.PriceLine), an FT with
+// a discount credited one portion at a time, and
 // adds PF, GR, GT, RG and a 0% exempt FT built from those lines, so every SAF-T section is present.
 func buildFixture(t *testing.T) *saft.BuildResult {
 	t.Helper()
@@ -244,6 +260,32 @@ func buildFixture(t *testing.T) *saft.BuildResult {
 		Reason: "Devolucao", CreditFull: true, NowUTC: time.Date(2026, 8, 20, 16, 0, 0, 0, time.UTC),
 	}); err != nil {
 		t.Fatal(err)
+	}
+	disc, err := db.IssueFT(context.Background(), sig, store.IssueParams{
+		StoreID: "store-demo-001", RequestID: "ft-saft-discount", DocType: domain.DocumentFT,
+		OperatorID: "op-demo-cashier", FiscalTerminalID: domain.LoopbackFiscalTerminalID, FiscalTerminalLabel: "127.0.0.1",
+		NowUTC: time.Date(2026, 8, 20, 16, 5, 0, 0, time.UTC),
+		Snapshot: domain.SaleSnapshot{
+			SourceSystem: "farvoo", SourceSaleID: "sale-saft-disc", ScopeType: "ticket", ScopeID: "t1", FiscalPurpose: "sale",
+			Lines: []domain.SaleLine{
+				{ProductCode: "M1", DisplayName: "Menu", SaftName: "Menu", Quantity: "2.00", UnitPriceGross: "11.00", LineBeforeDiscount: "22.00", DiscountAmount: "2.00", VATRate: "0.13", ProductType: "P", UnitOfMeasure: "UN"},
+				{ProductCode: "M2", DisplayName: "Sopa", SaftName: "Sopa", Quantity: "0.3333", UnitPriceGross: "10.00", LineBeforeDiscount: "3.34", DiscountAmount: "0.00", VATRate: "0.13", ProductType: "P", UnitOfMeasure: "UN"},
+			},
+			Payments: []domain.PaymentInput{{Method: "CASH", Amount: "23.34"}},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 2; i++ {
+		if _, err := db.IssueNC(context.Background(), sig, store.IssueNCParams{
+			StoreID: "store-demo-001", RequestID: fmt.Sprintf("nc-saft-disc-%d", i), OriginalInvoiceID: disc.DocumentID,
+			OperatorID: "op-demo-cashier", FiscalTerminalID: domain.LoopbackFiscalTerminalID, FiscalTerminalLabel: "127.0.0.1",
+			Reason: "Devolucao", Lines: []store.CreditLineInput{{OriginalLineNumber: 1, Quantity: "1"}},
+			NowUTC: time.Date(2026, 8, 20, 16, 10+i, 0, 0, time.UTC),
+		}); err != nil {
+			t.Fatal(err)
+		}
 	}
 	taxpayer, err := db.GetTaxpayerSettings("store-demo-001")
 	if err != nil {

@@ -1,7 +1,7 @@
 # Fiscal Agent SQLite Schema（P0）速查
 
 > **完整字段与规则**：[`docs/fiscal-sqlite-schema.zh.md`](../../../../../../docs/fiscal-sqlite-schema.zh.md)  
-> **DDL**：[`migrations/001_init.sql`](migrations/001_init.sql)、[`migrations/002_bill_sync_drafts.sql`](migrations/002_bill_sync_drafts.sql)、[`migrations/003_print_job_station.sql`](migrations/003_print_job_station.sql)
+> **DDL**：[`migrations/001_init.sql`](migrations/001_init.sql)、[`migrations/003_print_job_station.sql`](migrations/003_print_job_station.sql)
 
 ## 原则
 
@@ -25,7 +25,6 @@ series, invoices, invoice_lines, invoice_customer_snapshots,
 idempotency_keys, local_print_jobs, print_attempts, audit_log
 saft_exports
 sync_outbox（DDL 保留；P0 不写入，见 schema §1.1）
-bill_sync_drafts
 fiscal_meta（at_env 印记：一库只绑一个 AT 环境，见 at_env_stamp.go）
 ```
 
@@ -38,11 +37,9 @@ idempotency → series 占号 → invoice(+lines/snapshot/payments) → ORIGINAL
 
 **NC 冲销唯一路径：** `service.IssueCreditNote` → `store.IssueNC`（API `POST /local/v1/fiscal-documents/{id}/credit-notes`）。原票仅 UPDATE `credited_gross_total`/`document_status`；禁止经 `IssueFT` 开 NC。
 
-**账单同步唯一写路径：** `billsync.PullAndIngest` → `service.ProcessBillSyncJob` / `IngestBillSyncJob`（无 `auto_issue` 时等价 `IngestCloudJob`）→ `UpsertBillDraftOpen` + `UpsertFiscalProductByCode`；`auto_issue=true` 时同路径再调 `IssueFromBillDraft`；载荷含 `reprint_document_id` 时仅调已有 `ReprintDocument`（不重签）。Realtime/Polling 只门铃/补偿，禁止第二套 HTTP/WS。
+**餐厅票据唯一路径：** `billsync.Puller` → `service.ProcessBillSyncJob` → `IssueDocument`（本机不存草稿；按 `ticket_id` 去重，`idx_invoices_ticket_sale` 兜底）；含 `reprint_document_id` 时仅调 `ReprintDocument`。规则见 [`fiscal-order-side-invoice-via-sync.zh.md`](../../../../../docs/fiscal-order-side-invoice-via-sync.zh.md)。
 
-**Admin 账单提示唯一推送：** `UpsertBillDraftOpen` / `DeleteBillDraftsBySale` → `DB.OnBillDraftsChanged` → `uievents.Hub.NotifyBillDraftsChanged` → `GET /local/v1/events`（SSE）。禁止浏览器空转轮询主路径。UAT 门铃入口：`POST /local/v1/dev/bill-sync/pull`（`FISCAL_ALLOW_DEV_KEY=1`）→ 同进程 `PullAndIngest`（禁止另起进程写库冒充推送）。界面用语「账单」见原型 README 方案 A。
-
-**草稿开票唯一路径：** `billsync.DraftToSaleSnapshot`（整桌）/ `billsync.DraftPersonFromAllocation`（按人）→ `ApplyCustomerOverride` → `service.IssueFromBillDraft` → `IssueDocument`/`IssueFT` →（到期时）`DeleteBillDraftsBySale`。Farvoo `auto_issue` 与 Admin 手动签发共用该入口。丢弃仅 `DiscardBillDrafts` → `DeleteBillDraftsBySale`。再同步靠 `HasSignedSaleForSale` / `ListSignedSaleScopesForSale`（FT+FS）。本机分单：`service.SaveBillDraftAllocation` → `store.SaveBillDraftAllocation`（OCC）。`DraftPartToSaleSnapshot` 仅为 splits→allocation 适配器，不得作为 issue 主路径。
+**行金额唯一算法：** `compliance.PriceLine`（原价 − 优惠 = 实付，税按实付）；NC/ND 按比例仅 `store/corrective_lines.go`。
 
 **备份唯一路径：** `store.BackupFiscalDB`（`VACUUM INTO`）← `service.BackupFiscalDB` / `POST /local/v1/setup/backup`。
 
@@ -50,7 +47,7 @@ idempotency → series 占号 → invoice(+lines/snapshot/payments) → ORIGINAL
 
 **换机本机停用唯一路径：** `service.PrepareMachineSwap` →（可选 backup）→ `ClearLocalActivation` ← `POST /local/v1/setup/prepare-swap`。新机激活仍走 `ActivateFromCloud` / `ActivateFiscal`。
 
-**REMOTE 商品同步唯一写路径：** `IngestCloudJob` → `UpsertFiscalProductByCode`（不覆盖 LOCAL）。
+**REMOTE 商品同步唯一写路径：** `ProcessBillSyncJob`（开票成功后）→ `UpsertFiscalProductByCode`（不覆盖 LOCAL）。
 
 **LOCAL 商品唯一写路径：** `UpsertLocalFiscalProduct`（API `POST /local/v1/products`）。
 
@@ -68,7 +65,6 @@ idempotency → series 占号 → invoice(+lines/snapshot/payments) → ORIGINAL
 | Series (NC) | `series` | 仅 `IssueNC` 更新 NC 系列 `last_number`/`last_hash` |
 | Invoice（签后不可变） | `invoices` + lines/snapshot/payments | FT：`IssueFT` INSERT；NC：`IssueNC` INSERT + 原票两列 UPDATE |
 | Fiscal Print Job | `local_print_jobs` + `print_attempts` | 签发插入（含 `station_id`）；`worker.Worker` 认领；物理出纸仅注入 `PrintBytesFn`→`printToTarget` |
-| Bill sync draft | `bill_sync_drafts` | 写入仅 `UpsertBillDraftOpen`；allocation 仅 `SaveBillDraftAllocation`；开票后清仅 `DeleteBillDraftsBySale` |
 | 序号字符串 | — | 仅 `compliance.FormatSequence` / `FormatInvoiceNo` / `FormatATCUD` |
 | Hash 输入 | — | 仅 `compliance.BuildSignPayload` |
 | QR | — | 仅 `compliance.BuildQR` |

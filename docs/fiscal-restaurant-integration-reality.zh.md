@@ -6,16 +6,11 @@
 ## 1. 结论（统一口径）
 
 1. **`restaurant-ordering` 目前不直连本地 `/local/v1/fiscal-documents`。**
-2. **「打印发票」和「重打发票」目前唯一在跑的通道是云端 `bill_sync_jobs` 队列：**
-   - `auto_issue: true` → 自动开票并出纸；
-   - `reprint_document_id` → 仅重打已签发单据，不重签。
-3. **「纯草稿同步（不开票）」和「Agent 本机按菜分单工作台（`allocation`）」在 `restaurant-ordering` 侧已不再使用：**
-   - `POST /api/restaurants/[slug]/bill-syncs` 会直接拒绝既没有 `auto_issue: true` 也没有 `reprint_document_id` 的请求（返回 `400 auto_issue_or_reprint_required`）。
-4. **后续任何清理都必须遵守：**
-   - **不能删**：`bill_sync_jobs` 拉取/ack、`billsync.Puller`、`auto_issue`、`reprint_document_id` 及其背后的 `IssueFromBillDraft`（除非 `restaurant-ordering` 先完成改接本地 HTTP API 并上线验证）。
-   - **可以安全删**：只服务于“本机手工按菜分单”的 UI 与接口（`admin/index.html` 的 `view-bill-split`、`PUT /local/v1/bill-drafts/{id}/allocation` 及对应分单编辑逻辑）。
+2. **「打印发票」和「重打发票」唯一的通道是云端 `bill_sync_jobs` 队列。** 发票程序只认 `contract_version: 2` 的结账票据，或 `reprint_document_id`（仅重打，不重签）。规则见 [`fiscal-order-side-invoice-via-sync.zh.md`](fiscal-order-side-invoice-via-sync.zh.md)。
+3. **本机账单草稿和按菜分单已删除（2026-12-25）。**
+4. ⚠️ **餐厅端仍在发旧格式**（`auto_issue`）。餐厅端改发第 2 版之前，新版发票程序会以 `unsupported_contract` 拒绝全部开票，**不能给店里装**。
 
-## 2. 实际调用链路
+## 2. 实际调用链路（餐厅端为现状，待改发第 2 版）
 
 ```text
 Restaurant 前端（结账 / 订单历史 / 已收款列表）
@@ -28,9 +23,9 @@ Restaurant 前端（结账 / 订单历史 / 已收款列表）
 Fiscal Agent（本机）
   └─ Realtime 订阅 bill_sync_jobs + Polling 兜底（pullBillSyncsOnce）
        ├─ GET/POST /api/print-agent/pending-bill-syncs（agentjwt 拉取）
-       ├─ billsync.PullAndIngest → service.IngestBillSyncJob
+       ├─ billsync.Puller → service.ProcessBillSyncJob
        │    ├─ reprint_document_id → ReprintDocument（不出新号）
-       │    └─ auto_issue=true → UpsertBillDraftOpen → IssueFromBillDraft → 出纸
+       │    └─ contract_version=2 → 核对 → IssueDocument → 出纸
        └─ POST /api/print-agent/bill-syncs/[id]/ack（回传 invoice_no + document_id）
 ```
 
@@ -45,5 +40,4 @@ Fiscal Agent（本机）
 
 ### `farvoo-fatura`（`apps/fiscal-agent`）
 - `bill_sync_pull.go`、`fiscal_embed.go`、`realtime.go`、`polling.go`（拉取入口）
-- `internal/fiscal/billsync/ingest.go`、`internal/fiscal/service/bill_sync_auto_issue.go`（消费与自动开票/重打）
-- `internal/fiscal/store/bill_drafts.go`（`auto_issue` 流程目前仍落 `bill_sync_drafts` 再调 `IssueFromBillDraft`）
+- `internal/fiscal/billsync/ticket.go`、`internal/fiscal/service/bill_sync.go`（核对、开票、重打）

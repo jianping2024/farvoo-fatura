@@ -4,13 +4,10 @@ import (
 	"fmt"
 	"strings"
 
-	"farvoo-fiscal-agent/internal/fiscal/billsync"
 	"farvoo-fiscal-agent/internal/fiscal/compliance"
 	"farvoo-fiscal-agent/internal/fiscal/domain"
 	"farvoo-fiscal-agent/internal/fiscal/store"
 	"farvoo-fiscal-agent/internal/fiscal/vatpercent"
-
-	"github.com/shopspring/decimal"
 )
 
 // ManualLineInput is one manual FT line: catalog code and/or temp fields.
@@ -21,6 +18,9 @@ type ManualLineInput struct {
 	UnitPriceGross string `json:"unit_price_gross"`
 	VATRatePercent string `json:"vat_rate_percent"`
 	Quantity       string `json:"quantity"`
+	// Only for lines taken over from an issued PF / GR; empty = quantity × price, no discount.
+	LineBeforeDiscount string `json:"line_before_discount"`
+	DiscountAmount     string `json:"discount_amount"`
 }
 
 // ManualIssueInput is the ONLY API input for manual FT/FS/FR/PF/GR/GT (before snapshot build).
@@ -59,7 +59,6 @@ func BuildManualSaleSnapshot(db *store.DB, in ManualIssueInput) (domain.SaleSnap
 		return domain.SaleSnapshot{}, fmt.Errorf("catalog: lines required")
 	}
 	outLines := make([]domain.SaleLine, 0, len(in.Lines))
-	var gross decimal.Decimal
 	for i, ln := range in.Lines {
 		code := strings.TrimSpace(ln.ProductCode)
 		qty := strings.TrimSpace(ln.Quantity)
@@ -93,7 +92,7 @@ func BuildManualSaleSnapshot(db *store.DB, in ManualIssueInput) (domain.SaleSnap
 		if err != nil {
 			return domain.SaleSnapshot{}, fmt.Errorf("catalog: lines[%d]: %w", i, err)
 		}
-		dec, err := billsync.PercentVATToDecimal(norm)
+		dec, err := vatpercent.ToDecimal(norm)
 		if err != nil {
 			return domain.SaleSnapshot{}, fmt.Errorf("catalog: lines[%d]: %w", i, err)
 		}
@@ -106,18 +105,16 @@ func BuildManualSaleSnapshot(db *store.DB, in ManualIssueInput) (domain.SaleSnap
 			VATRate:        dec,
 			ProductType:    "P",
 			UnitOfMeasure:  "UN",
+
+			LineBeforeDiscount: strings.TrimSpace(ln.LineBeforeDiscount),
+			DiscountAmount:     strings.TrimSpace(ln.DiscountAmount),
 		})
-		lg, _, _, _, err := compliance.LineFromGross(qty, price, dec)
-		if err != nil {
-			return domain.SaleSnapshot{}, fmt.Errorf("catalog: lines[%d]: %w", i, err)
-		}
-		gDec, err := compliance.ParseDecimal(lg)
-		if err != nil {
-			return domain.SaleSnapshot{}, fmt.Errorf("catalog: lines[%d]: %w", i, err)
-		}
-		gross = gross.Add(gDec)
 	}
-	total := compliance.Money2(gross)
+	_, sum, err := domain.SaleMoney(outLines)
+	if err != nil {
+		return domain.SaleSnapshot{}, fmt.Errorf("catalog: %w", err)
+	}
+	total := compliance.Money2(sum.Gross)
 	pay := domain.NormalizePaymentMethod(in.PaymentMethod)
 	if !domain.IsKnownPaymentMethod(pay) {
 		return domain.SaleSnapshot{}, fmt.Errorf("catalog: unknown payment_method %q", pay)
@@ -139,7 +136,7 @@ func BuildManualSaleSnapshot(db *store.DB, in ManualIssueInput) (domain.SaleSnap
 	if t := strings.TrimSpace(in.TableDisplayName); t != "" {
 		sale.DisplayMeta = map[string]string{"table_display_name": t}
 	}
-	if err := billsync.ApplyCustomerOverride(&sale, in.CustomerNIF, in.CustomerName); err != nil {
+	if err := domain.ApplyBuyer(&sale, in.CustomerNIF, in.CustomerName); err != nil {
 		return domain.SaleSnapshot{}, err
 	}
 	return sale, nil

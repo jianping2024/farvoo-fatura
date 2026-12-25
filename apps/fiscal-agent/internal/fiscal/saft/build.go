@@ -189,7 +189,8 @@ func writeLineAmount(b *strings.Builder, docType string, ln store.SAFTLine) {
 	}
 }
 
-// writeLineTax writes Tax plus the exemption pair the XSD requires when TaxPercentage is 0.
+// writeLineTax writes Tax, the exemption pair the XSD requires when TaxPercentage is 0, and
+// the line discount: the closing elements of every sales, working and movement line.
 func writeLineTax(b *strings.Builder, ln store.SAFTLine) {
 	b.WriteString(`<Tax>`)
 	writeElem(b, "TaxType", ln.TaxType)
@@ -201,6 +202,37 @@ func writeLineTax(b *strings.Builder, ln store.SAFTLine) {
 		writeElem(b, "TaxExemptionReason", ln.TaxExemptionReason)
 		writeElem(b, "TaxExemptionCode", ln.TaxExemptionCode)
 	}
+	if s := settlementAmount(ln); s != "" {
+		writeElem(b, "SettlementAmount", s)
+	}
+}
+
+// settlementAmount is the ONLY decision on SettlementAmount: the line discount without VAT, like
+// the other line amounts, so line amount + SettlementAmount = list price without VAT. Omitted when
+// the line has no discount, or one that is below a cent without VAT. Portaria 302/2016 4.1.4.19.18
+// does not say with or without VAT; see docs/fiscal-m5-saft.zh.md.
+func settlementAmount(ln store.SAFTLine) string {
+	discount, err := compliance.ParseDecimal(ln.DiscountAmount)
+	if err != nil || !discount.IsPositive() {
+		return ""
+	}
+	paid, err := compliance.ParseDecimal(ln.LineGross)
+	if err != nil {
+		return ""
+	}
+	paidNet, err := compliance.ParseDecimal(ln.LineNet)
+	if err != nil {
+		return ""
+	}
+	list, err := compliance.LineFromPaid(decimal.NewFromInt(1), paid.Add(discount), decimal.Zero, ln.VATRate)
+	if err != nil {
+		return ""
+	}
+	net := list.Net.Sub(paidNet)
+	if !net.IsPositive() {
+		return ""
+	}
+	return compliance.Money2(net)
 }
 
 func isZeroRate(vatRate string) bool {

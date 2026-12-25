@@ -135,13 +135,13 @@ func (d *DB) IssueFT(ctx context.Context, signer Signer, p IssueParams) (*IssueR
 	invoiceNo := compliance.FormatInvoiceNo(string(p.DocType), seriesCode, seq)
 	atcud := compliance.FormatATCUD(validationCode, seq)
 
-	lines, buckets, gross, net, tax, err := buildLines(p.Snapshot.Lines, taxRegion)
+	lines, total, err := buildLines(p.Snapshot.Lines)
 	if err != nil {
 		return nil, err
 	}
-	grossStr := compliance.Money2(gross)
-	netStr := compliance.Money2(net)
-	taxStr := compliance.Money2(tax)
+	grossStr := compliance.Money2(total.Gross)
+	netStr := compliance.Money2(total.Net)
+	taxStr := compliance.Money2(total.Tax)
 
 	payments := p.Snapshot.Payments
 	if len(payments) == 0 {
@@ -155,7 +155,7 @@ func (d *DB) IssueFT(ctx context.Context, signer Signer, p IssueParams) (*IssueR
 			}
 			paySum = paySum.Add(amt)
 		}
-		if !paySum.Round(2).Equal(gross.Round(2)) {
+		if !paySum.Round(2).Equal(total.Gross) {
 			return nil, fmt.Errorf("store: payment total %s does not match gross_total %s", compliance.Money2(paySum), grossStr)
 		}
 	}
@@ -180,7 +180,7 @@ func (d *DB) IssueFT(ctx context.Context, signer Signer, p IssueParams) (*IssueR
 		InvoiceDate:            localNow,
 		InvoiceNo:              invoiceNo,
 		ATCUD:                  atcud,
-		Buckets:                buckets,
+		Buckets:                total.Buckets,
 		TaxPayable:             taxStr,
 		GrossTotal:             grossStr,
 		HashBase64:             hashB64,
@@ -215,7 +215,7 @@ func (d *DB) IssueFT(ctx context.Context, signer Signer, p IssueParams) (*IssueR
 		CustomerName:              cust.CompanyName,
 		CustomerCountry:           cust.Country,
 		Lines:                     toPrintLines(lines),
-		Buckets:                   buckets,
+		Buckets:                   total.Buckets,
 		NetTotal:                  netStr,
 		TaxPayable:                taxStr,
 		GrossTotal:                grossStr,
@@ -263,17 +263,8 @@ func (d *DB) IssueFT(ctx context.Context, signer Signer, p IssueParams) (*IssueR
 	}
 
 	for _, ln := range lines {
-		lineID := uuid.NewString()
-		_, err = tx.Exec(`INSERT INTO invoice_lines (
-			id, invoice_id, line_number, product_code, product_description, display_name,
-			quantity, unit_of_measure, unit_price_gross, unit_price_net, line_gross, line_net, line_tax,
-			vat_rate, tax_type, tax_country_region, tax_code, tax_exemption_code, tax_exemption_reason, product_type
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'IVA', ?, ?, NULL, NULL, ?)`,
-			lineID, docID, ln.LineNumber, ln.ProductCode, ln.ProductDescription, nullStr(ln.DisplayName),
-			ln.Quantity, ln.UnitOfMeasure, ln.UnitPriceGross, ln.UnitPriceNet, ln.LineGross, ln.LineNet, ln.LineTax,
-			ln.VATRate, taxRegion, ln.TaxCode, ln.ProductType)
-		if err != nil {
-			return nil, fmt.Errorf("store: insert line: %w", err)
+		if _, err := insertInvoiceLine(tx, docID, taxRegion, ln); err != nil {
+			return nil, err
 		}
 	}
 
@@ -340,90 +331,6 @@ func (d *DB) IssueFT(ctx context.Context, signer Signer, p IssueParams) (*IssueR
 		QRContent:      qr,
 		IdempotentHit:  false,
 	}, nil
-}
-
-type preparedLine struct {
-	LineNumber         int
-	ProductCode        string
-	ProductDescription string
-	DisplayName        string
-	Quantity           string
-	UnitOfMeasure      string
-	UnitPriceGross     string
-	UnitPriceNet       string
-	LineGross          string
-	LineNet            string
-	LineTax            string
-	VATRate            string
-	TaxCode            string
-	ProductType        string
-}
-
-func toPrintLines(lines []preparedLine) []fiscalprint.LineAmounts {
-	out := make([]fiscalprint.LineAmounts, 0, len(lines))
-	for _, ln := range lines {
-		out = append(out, fiscalprint.LineAmounts{
-			LineNumber: ln.LineNumber, ProductCode: ln.ProductCode, ProductDescription: ln.ProductDescription,
-			DisplayName: ln.DisplayName, Quantity: ln.Quantity, UnitOfMeasure: ln.UnitOfMeasure,
-			UnitPriceGross: ln.UnitPriceGross, UnitPriceNet: ln.UnitPriceNet,
-			LineGross: ln.LineGross, LineNet: ln.LineNet, LineTax: ln.LineTax,
-			VATRate: ln.VATRate, TaxCode: ln.TaxCode, ProductType: ln.ProductType,
-		})
-	}
-	return out
-}
-
-func buildLines(in []domain.SaleLine, _ string) ([]preparedLine, []compliance.TaxBucket, decimal.Decimal, decimal.Decimal, decimal.Decimal, error) {
-	if len(in) == 0 {
-		return nil, nil, decimal.Zero, decimal.Zero, decimal.Zero, fmt.Errorf("store: no lines")
-	}
-	bucketMap := map[string]*compliance.TaxBucket{}
-	var lines []preparedLine
-	var grossTot, netTot, taxTot decimal.Decimal
-	for i, sl := range in {
-		lg, ln, lt, un, err := compliance.LineFromGross(sl.Quantity, sl.UnitPriceGross, sl.VATRate)
-		if err != nil {
-			return nil, nil, decimal.Zero, decimal.Zero, decimal.Zero, err
-		}
-		saftName := sl.EffectiveSaftName()
-		uom := sl.UnitOfMeasure
-		if uom == "" {
-			uom = "UN"
-		}
-		pt := sl.ProductType
-		if pt == "" {
-			pt = "P"
-		}
-		code := sl.ProductCode
-		if code == "" {
-			code = fmt.Sprintf("LINE%d", i+1)
-		}
-		rate := sl.VATRate
-		lines = append(lines, preparedLine{
-			LineNumber: i + 1, ProductCode: code, ProductDescription: saftName, DisplayName: sl.DisplayName,
-			Quantity: sl.Quantity, UnitOfMeasure: uom, UnitPriceGross: sl.UnitPriceGross, UnitPriceNet: un,
-			LineGross: lg, LineNet: ln, LineTax: lt, VATRate: rate, TaxCode: compliance.TaxCodeForRate(rate), ProductType: pt,
-		})
-		g, _ := compliance.ParseDecimal(lg)
-		n, _ := compliance.ParseDecimal(ln)
-		t, _ := compliance.ParseDecimal(lt)
-		grossTot = grossTot.Add(g)
-		netTot = netTot.Add(n)
-		taxTot = taxTot.Add(t)
-		if b, ok := bucketMap[rate]; ok {
-			bb, _ := compliance.ParseDecimal(b.TaxBase)
-			bt, _ := compliance.ParseDecimal(b.TaxAmount)
-			b.TaxBase = compliance.Money2(bb.Add(n))
-			b.TaxAmount = compliance.Money2(bt.Add(t))
-		} else {
-			bucketMap[rate] = &compliance.TaxBucket{Rate: rate, TaxBase: ln, TaxAmount: lt}
-		}
-	}
-	var buckets []compliance.TaxBucket
-	for _, b := range bucketMap {
-		buckets = append(buckets, *b)
-	}
-	return lines, buckets, grossTot.Round(2), netTot.Round(2), taxTot.Round(2), nil
 }
 
 func normalizeCustomer(c domain.CustomerInput) domain.CustomerInput {

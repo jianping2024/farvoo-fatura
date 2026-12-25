@@ -93,7 +93,7 @@ GT ──(通常无)──► （可无销售票）
 | FT-08 | 正 | — | 散客开 FT（NIF 空） | **允许**（消费者 NIF 可选，CIVA art. 36）；SAF-T 用 `999999990` |
 | FT-09 | UI | FS 已选 | 填有效 NIF 或改非现金 | 自动升 FT；已选 FT 时清空 NIF / 改现金**不**降回 FS；FR/PF/GR/GT 不受影响 |
 
-**回归锚点（已有）：** `fiscal-local-regression.mjs`、`fiscal-manual-ft-regression.mjs`、`fiscal-bill-sync-regression.mjs`、`fiscal-reprint-regression.mjs`。
+**回归锚点（已有）：** `fiscal-local-regression.mjs`、`fiscal-manual-ft-regression.mjs`、`go test ./internal/fiscal/service -run Ticket`、`fiscal-reprint-regression.mjs`。
 
 ---
 

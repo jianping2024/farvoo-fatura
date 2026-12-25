@@ -1,7 +1,10 @@
 # 收银账单 → 分单开票（整桌 / 按人）
 
-> **状态：定稿**（实现已落地，见 Agent `IssueFromBillDraft` / 正式 Admin）  
-> **权威：是**（本仓「从同步账单开票 / 分单补票」以本文为准；**库表/API 内部名不变**）  
+> ⚠️ **已作废（2026-12-25）**：本机账单草稿、分单和「账单」页已删除，本文只留作历史。  
+> 现行做法见 [`fiscal-order-side-invoice-via-sync.zh.md`](fiscal-order-side-invoice-via-sync.zh.md)：餐厅算好每张票，发票程序只核对并开票。
+
+> **状态：作废**（实现已落地，见 Agent `IssueFromBillDraft` / 正式 Admin）  
+> **权威：否**（原：是）（本仓「从同步账单开票 / 分单补票」以本文为准；**库表/API 内部名不变**）  
 > **对应实现：** 已落地（`mode`/`scope_id`/NIF/`discard`/详情已开标记）；开票员 PIN 见 **M3.2** [`fiscal-m3-2-operators.zh.md`](fiscal-m3-2-operators.zh.md)  
 > **写作规范：** [`design-doc-standards.zh.md`](design-doc-standards.zh.md)  
 > **库表权威：** [`fiscal-sqlite-schema.zh.md`](fiscal-sqlite-schema.zh.md) §6.21  

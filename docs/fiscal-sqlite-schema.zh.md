@@ -33,7 +33,7 @@
 | 票库权威 | **全部**已签单据（FT、NC 及后续 FS/FR 等）以**本机 SQLite** 为唯一权威；查票、重打、冲销、Hash 链、累计冲销额 **只读本地** |
 | 云同步已签发票 | **不做**；`IssueFT`、`IssueNC` 及任何签发路径 **禁止 INSERT** `sync_outbox` |
 | 对外合规出口 | **M5**：按自然月（门店 `timezone` 边界，D5.1 拍板）从本地库生成 SAF-T(PT) 1.04_01；归档 `saft_exports`；**须含**该月内所有本地已签类型（含 NC） |
-| 云 → 本机（非票库） | `bill_sync_drafts`（待开票账单）、Ops **签名钥** provision、打印助手配对等；**不是**已签发票副本 |
+| 云 → 本机（非票库） | Ops **签名钥** provision、打印助手配对等；**不是**已签发票副本 |
 | 云 / Dashboard 看票 | **不要求**；云端无 FT/NC 副本为**产品预期**，不以「云上看不到票」为缺陷 |
 | `sync_outbox` 表 | DDL **保留**；P0 **零写入**；禁止在新里程碑中实现「向云推票副本」 unless 产品另开里程碑并改本文 |
 
@@ -181,9 +181,6 @@
 
 预留（P0 不写入）
   sync_outbox
-
-账单同步草稿（云端 bill_sync_jobs → 本地；未开票）
-  bill_sync_drafts
 ```
 
 ---
@@ -200,7 +197,6 @@ idempotency_keys ──► invoices
 invoices 1───N local_print_jobs 1───N print_attempts
 operators.id = invoices.source_id
 fiscal_products.product_code ◄── invoice_lines.product_code（历史行靠快照，不强制 FK）
-bill_sync_drafts ──(upsert by item_code)──► fiscal_products
 ```
 
 ---
@@ -224,7 +220,6 @@ bill_sync_drafts ──(upsert by item_code)──► fiscal_products
 | `signing_keys.status` | `ACTIVE` `RETIRED` `COMPROMISED` |
 | `sync_outbox.status` | `PENDING` `SENT` `FAILED` |
 | `saft validation_status` | `PENDING` `VALID` `INVALID` |
-| `bill_sync_drafts.status` | `open` `discarded`（开票成功后**硬删**该 `source_sale_id` 全部行，不保留 `invoiced`） |
 
 ---
 
@@ -493,8 +488,10 @@ bill_sync_drafts ──(upsert by item_code)──► fiscal_products
 | quantity | TEXT | 是 | |
 | unit_of_measure | TEXT | 是 | 默认 UN |
 | unit_price_gross | TEXT | 是 | |
-| unit_price_net | TEXT | 是 | |
-| line_gross | TEXT | 是 | |
+| line_before_discount | TEXT | 是 | 优惠前金额（含税） |
+| discount_amount | TEXT | 是 | 本行优惠（含税）；无优惠为 `0.00` |
+| unit_price_net | TEXT | 是 | 按实付金额算的不含税单价 |
+| line_gross | TEXT | 是 | 实付（含税）= 优惠前 − 优惠；税按它计算 |
 | line_net | TEXT | 是 | |
 | line_tax | TEXT | 是 | |
 | vat_rate | TEXT | 是 | |
@@ -689,38 +686,11 @@ MVP 不进 SAF-T `DocumentTotals/Payment`。`tendered` / `change_due` 为收银�
 
 **备选 / 以后：** 若产品要求云侧票证只读副本，须单独立项改 §1.1 定法后再写本表；默认 **never**。
 
-### 6.21 `bill_sync_drafts`（账单同步草稿）
+### 6.21 `bill_sync_drafts`（已删除）
 
-Farvoo `bill_sync_jobs` 经 Agent 唯一路径 `billsync.PullAndIngest` → `service.IngestBillSyncJob`（草稿：`IngestCloudJob` → `UpsertBillDraftOpen`）写入。载荷 `auto_issue=true` 时同路径再调 `IssueFromBillDraft` 并在 ack 带回 `invoice_no`；否则不同时开票（Admin 手动签发仍可用）。
+迁移 022 删除此表：餐厅结账票据核对后直接开票，本机不存草稿。规则见 [`fiscal-order-side-invoice-via-sync.zh.md`](fiscal-order-side-invoice-via-sync.zh.md)。
 
-| 列 | 类型 | 必填 | 说明 |
-|----|------|------|------|
-| id | TEXT PK | 是 | UUID |
-| request_id | TEXT | 是 | 幂等键；UNIQUE |
-| source_sale_id | TEXT | 是 | Farvoo sale id |
-| payload_json | TEXT | 是 | 完整 Snapshot JSON（含入库冻结的 `source_lines`） |
-| allocation_json | TEXT | 是 | 本机按菜分单；默认 `{}`；见分单 UX |
-| allocation_revision | INTEGER | 是 | OCC 版本；种子入库为 0（whole）或 1（split）；`SaveBillDraftAllocation` 递增 |
-| status | TEXT | 是 | 仅 `open` / `discarded`（覆盖时旧 open→discarded） |
-| cloud_job_id | TEXT | 否 | Farvoo job id |
-| last_error | TEXT | 否 | |
-| created_at | TEXT | 是 | UTC |
-| updated_at | TEXT | 是 | UTC |
-
-**唯一写路径：**
-
-| 动作 | 唯一入口 |
-|------|----------|
-| 入站/覆盖草稿 | `store.UpsertBillDraftOpen`（可带 allocation 种子） |
-| 本机分单保存 | `store.SaveBillDraftAllocation`（OCC；唯一更新 allocation） |
-| 开票成功清临时数据 | `store.DeleteBillDraftsBySale`（硬删该 `source_sale_id` 全部行） |
-| 商品 upsert | `UpsertFiscalProductByCode`（`vat_rate` 百分数串如 `"13.00"`） |
-
-**再同步挡重（P0）：** 查税务库是否已有同 `source_system`+`source_sale_id` 的已签 FT/FS（`store.HasSignedSaleForSale`），有则 ingest ack `already_invoiced`。**不以**草稿行状态为准（开票后草稿已删）。
-
-**整桌从草稿开 FT：** `billsync.DraftToSaleSnapshot`（唯一映射）→ `service.IssueFromBillDraft` → `IssueDocument`/`IssueFT` → `DeleteBillDraftsBySale`。`fiscal_products` 不删。
-
-**按人 / 工作台：** 清草稿与互斥、每人 NIF（开票时写入本票客户快照，不进草稿表列）见 [`fiscal-bill-draft-workbench.zh.md`](fiscal-bill-draft-workbench.zh.md)（整桌立刻删；按人开完或 discard 才删；签票成功不因删草稿失败回滚）。
+同一迁移还加了唯一索引 `idx_invoices_ticket_sale`：同一份结账票据（`scope_type='ticket'`）最多开一张发票。
 
 ## 7. 签发事务写序（必须）
 

@@ -81,10 +81,14 @@ type SaleLine struct {
 	DisplayName    string `json:"display_name"`
 	SaftName       string `json:"saft_name"`
 	Quantity       string `json:"quantity"`
-	UnitPriceGross string `json:"unit_price_gross"`
+	UnitPriceGross string `json:"unit_price_gross"` // list price, before discount
 	VATRate        string `json:"vat_rate"`
 	ProductType    string `json:"product_type"`
 	UnitOfMeasure  string `json:"unit_of_measure"`
+
+	// Empty LineBeforeDiscount = Quantity × UnitPriceGross; empty DiscountAmount = no discount.
+	LineBeforeDiscount string `json:"line_before_discount,omitempty"`
+	DiscountAmount     string `json:"discount_amount,omitempty"`
 }
 
 // CustomerInput is the buyer at issue time.
@@ -252,5 +256,4 @@ type IssueResult struct {
 	PrintStatus     PrintStatus    `json:"PrintStatus"`
 	IssuedAt        time.Time      `json:"IssuedAt"`
 	IdempotentHit   bool           `json:"IdempotentHit"`
-	CleanupPending  bool           `json:"cleanup_pending,omitempty"`
 }

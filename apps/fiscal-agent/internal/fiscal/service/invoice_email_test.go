@@ -76,9 +76,9 @@ func seedTestInvoiceForEmail(t *testing.T, db *store.DB, docID, docType, invoice
 	}
 	_, err = db.SQL.Exec(`INSERT INTO invoice_lines (
 		id, invoice_id, line_number, product_code, product_description, display_name,
-		quantity, unit_of_measure, unit_price_gross, unit_price_net, line_gross, line_net, line_tax,
+		quantity, unit_of_measure, unit_price_gross, line_before_discount, discount_amount, unit_price_net, line_gross, line_net, line_tax,
 		vat_rate, tax_code
-	) VALUES ('line-'||?, ?, 1, 'P1', 'Prato do Dia', 'Prato do Dia', '1', 'UN', '12.30', '10.00', '12.30', '10.00', '2.30', '23', 'NOR')`,
+	) VALUES ('line-'||?, ?, 1, 'P1', 'Prato do Dia', 'Prato do Dia', '1', 'UN', '12.30', '12.30', '0.00', '10.00', '12.30', '10.00', '2.30', '23', 'NOR')`,
 		docID, docID)
 	if err != nil {
 		t.Fatal(err)
