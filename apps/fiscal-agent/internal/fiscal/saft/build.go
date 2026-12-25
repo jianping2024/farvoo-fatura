@@ -207,16 +207,32 @@ func writeLineTax(b *strings.Builder, ln store.SAFTLine) {
 	}
 }
 
-// settlementAmount is the ONLY decision on SettlementAmount: the line discount, VAT included,
-// and nothing on a line without discount. UnitPrice and Credit/DebitAmount are already net of it
-// (Portaria 302/2016 4.1.4.19). Whether it should exclude VAT is an open accountant question
-// (checkout-invoice-ticket-plan §13); change it here only.
+// settlementAmount is the ONLY decision on SettlementAmount: the line discount without VAT, like
+// the other line amounts, so line amount + SettlementAmount = list price without VAT. Omitted when
+// the line has no discount, or one that is below a cent without VAT. Portaria 302/2016 4.1.4.19.18
+// does not say with or without VAT; see docs/fiscal-m5-saft.zh.md.
 func settlementAmount(ln store.SAFTLine) string {
-	d, err := compliance.ParseDecimal(ln.DiscountAmount)
-	if err != nil || !d.IsPositive() {
+	discount, err := compliance.ParseDecimal(ln.DiscountAmount)
+	if err != nil || !discount.IsPositive() {
 		return ""
 	}
-	return compliance.Money2(d)
+	paid, err := compliance.ParseDecimal(ln.LineGross)
+	if err != nil {
+		return ""
+	}
+	paidNet, err := compliance.ParseDecimal(ln.LineNet)
+	if err != nil {
+		return ""
+	}
+	list, err := compliance.LineFromPaid(decimal.NewFromInt(1), paid.Add(discount), decimal.Zero, ln.VATRate)
+	if err != nil {
+		return ""
+	}
+	net := list.Net.Sub(paidNet)
+	if !net.IsPositive() {
+		return ""
+	}
+	return compliance.Money2(net)
 }
 
 func isZeroRate(vatRate string) bool {

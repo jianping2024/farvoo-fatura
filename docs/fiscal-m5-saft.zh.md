@@ -34,7 +34,7 @@
 | 行金额口径 | 行 `line_net`（**未含税**，2 位）；Portaria 302/2016 4.1.4.20.6/7 |
 | 行借贷方向 | **NC → `DebitAmount`**；FT/FS/FR/ND、PF、GR/GT → `CreditAmount`（唯一规则 `saft.lineIsDebit`） |
 | NC References | 来自 `invoice_line_references`，XSD 位置在 `TaxPointDate` 与 `Description` 之间 |
-| SettlementAmount | 有优惠的行输出本行优惠（含税），无优惠不输出；`UnitPrice` 已是优惠后的净价，不重复扣。唯一决定处 `saft.settlementAmount`；含税还是不含税待会计确认 |
+| SettlementAmount | 有优惠的行输出本行优惠（**不含税**）= 优惠前净额 − 行金额，所以「行金额 + 优惠 = 不含税原价」；无优惠不输出。`UnitPrice` 已是优惠后的净价，不重复扣。唯一决定处 `saft.settlementAmount`。依据：Portaria 302/2016 的 4.1.4.19.18 没写明含不含税，同一行的 `UnitPrice`、`DebitAmount`、`CreditAmount` 都写明不含税，故同口径（2026-12-25 用户决定，会计待确认） |
 | UnitPrice | 行 `unit_price_net`，6 位（`compliance.UnitPriceDecimals`，开票时 `compliance.PriceLine` 唯一写入）；2026-11 之前的历史行为 2 位 |
 | 控制合计 | SalesInvoices / WorkingDocuments `TotalDebit`/`TotalCredit` = Σ 对应侧行金额（PF 排除 `A`） |
 | 0% 税率行 | 必须带 `TaxExemptionReason` + `TaxExemptionCode`；缺失 → `INVALID` |

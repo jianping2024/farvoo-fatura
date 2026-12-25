@@ -203,12 +203,14 @@ func TestBuildLineAmountsNetAndSided(t *testing.T) {
 	for _, m := range af.MovementOfGoods.Docs {
 		checkLines("movement", "GT", m.Lines, m.Totals)
 	}
-	// Only discounted lines carry SettlementAmount (VAT included); UnitPrice is net and already
-	// discounted: 20.00 paid for 2 at 13% → 8.849558 each. The undiscounted second line has none.
+	// Only discounted lines carry SettlementAmount, without VAT like the other line amounts, so that
+	// line amount + SettlementAmount = the list price without VAT:
+	//   FT 22.00 − 2.00 at 13%: 19.47 − 17.70 = 1.77; each NC 11.00 − 1.00: 9.73 − 8.85 = 0.88.
+	// UnitPrice is already discounted: 17.699115 / 2 = 8.849558.
 	want := map[string][]string{
-		"FT FT2026DEMO01/3": {"2.00 8.849558"},
-		"NC NC2026DEMO01/2": {"1.00 8.849558"},
-		"NC NC2026DEMO01/3": {"1.00 8.849558"},
+		"FT FT2026DEMO01/3": {"1.77 8.849558"},
+		"NC NC2026DEMO01/2": {"0.88 8.849558"},
+		"NC NC2026DEMO01/3": {"0.88 8.849558"},
 	}
 	if !reflect.DeepEqual(settled, want) {
 		t.Fatalf("SettlementAmount %v want %v", settled, want)
