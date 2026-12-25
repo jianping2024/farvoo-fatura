@@ -2,6 +2,14 @@
 
 Each release section starts with `## X.Y.Z`. The release workflow reads the matching section and appends standard install instructions.
 
+## 0.5.80
+
+**打印模板仅限管理员可见与操作 + 结账单 v2 开票与 SAF-T 结算额修正**
+
+- **打印模板权限收紧**：全部 `/local/v1/setup/print-templates/*` 接口统一收紧为 `authAdmin`；Admin 界面对应入口与面板改用 `settings-admin-only` 与 `canManageProvisioning()`，仅管理员可见与修改，店主与收银员不可见。
+- **结账单 v2 开票与重试幂等**：支持从 checkout ticket v2 开具发票；按 `request_id` 区分收据与手动开单，避免重试幂等混淆。
+- **SAF-T 结算额修正**：SAF-T `SettlementAmount` 改为不含税口径。
+
 ## 0.5.79
 
 **新增 80mm 发票打印模板编辑模式（单机本地保存，保存即生效）**
