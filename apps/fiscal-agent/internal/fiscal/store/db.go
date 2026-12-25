@@ -64,6 +64,12 @@ func (d *DB) Migrate() error {
 	if err != nil {
 		return err
 	}
+	fkDisabled := false
+	defer func() {
+		if fkDisabled {
+			_, _ = d.SQL.Exec(`PRAGMA foreign_keys = ON`)
+		}
+	}()
 	for _, e := range entries {
 		if e.IsDir() || !strings.HasSuffix(e.Name(), ".sql") {
 			continue
@@ -75,6 +81,12 @@ func (d *DB) Migrate() error {
 		}
 		if exists > 0 {
 			continue
+		}
+		if !fkDisabled {
+			if _, err := d.SQL.Exec(`PRAGMA foreign_keys = OFF`); err != nil {
+				return fmt.Errorf("store: disable foreign_keys for migrate: %w", err)
+			}
+			fkDisabled = true
 		}
 		body, err := migrationFS.ReadFile("migrations/" + e.Name())
 		if err != nil {
@@ -96,5 +108,28 @@ func (d *DB) Migrate() error {
 			return err
 		}
 	}
+	if fkDisabled {
+		if err := d.checkForeignKeys(); err != nil {
+			return err
+		}
+	}
 	return nil
+}
+
+func (d *DB) checkForeignKeys() error {
+	rows, err := d.SQL.Query(`PRAGMA foreign_key_check`)
+	if err != nil {
+		return fmt.Errorf("store: foreign_key_check: %w", err)
+	}
+	defer rows.Close()
+	if rows.Next() {
+		var table, parent string
+		var rowID int64
+		var fkID int
+		if err := rows.Scan(&table, &rowID, &parent, &fkID); err != nil {
+			return fmt.Errorf("store: foreign_key_check violation: %w", err)
+		}
+		return fmt.Errorf("store: foreign_key_check violation: table=%s rowid=%d parent=%s fkid=%d", table, rowID, parent, fkID)
+	}
+	return rows.Err()
 }

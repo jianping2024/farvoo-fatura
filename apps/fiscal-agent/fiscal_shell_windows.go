@@ -46,7 +46,11 @@ func (rt *trayRuntime) openFiscalShellFromTray() {
 	if s, _, done := rt.snapshot(); done {
 		sess = s
 	}
-	ensureFiscalStarted(rt.ctx, sess)
+	if err := ensureFiscalStarted(rt.ctx, sess); err != nil {
+		loc := loadAgentUILocale()
+		messageBoxOK(uiT(loc, "about_title"), fmt.Sprintf("Fiscal UI not ready:\n%s", err.Error()))
+		return
+	}
 	base := fiscalAdminBaseURL()
 	if err := waitFiscalHTTPReady(base); err != nil {
 		log.Println("fiscal shell: not ready:", err)

@@ -333,7 +333,7 @@ func wantsFiscalStandalone(args []string) bool {
 }
 
 // ensureFiscalStarted is called from agent run loops; ignores duplicate start.
-func ensureFiscalStarted(ctx context.Context, sess *agentSession) {
+func ensureFiscalStarted(ctx context.Context, sess *agentSession) error {
 	_ = ctx
 	var cfg *config
 	if sess != nil {
@@ -341,5 +341,7 @@ func ensureFiscalStarted(ctx context.Context, sess *agentSession) {
 	}
 	if err := startEmbeddedFiscal(cfg); err != nil {
 		log.Printf("fiscal: embed failed: %v", err)
+		return err
 	}
+	return nil
 }
