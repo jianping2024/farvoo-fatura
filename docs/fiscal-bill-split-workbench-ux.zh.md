@@ -1,7 +1,10 @@
 # 收银账单 · 按菜分单工作台（UX / 产品方案）
 
-> **状态：定稿**  
-> **权威：是**（本仓「Agent 本机按菜分单 + 分人开票」交互与产品规则以本文为准；库表/同步契约仍以既有权威文为准）  
+> ⚠️ **已作废（2026-12-25）**：本机账单草稿、分单和「账单」页已删除，本文只留作历史。  
+> 现行做法见 [`fiscal-order-side-invoice-via-sync.zh.md`](fiscal-order-side-invoice-via-sync.zh.md)：餐厅算好每张票，发票程序只核对并开票。
+
+> **状态：作废**  
+> **权威：否**（原：是）（本仓「Agent 本机按菜分单 + 分人开票」交互与产品规则以本文为准；库表/同步契约仍以既有权威文为准）  
 > **对应实现：** `004_bill_draft_allocation.sql` + `billsync` allocation/rational + Admin `view-bill-split`；清草稿/whole→person 见 workbench  
 > **关联：** [`fiscal-bill-draft-workbench.zh.md`](fiscal-bill-draft-workbench.zh.md)（开票 API / 互斥 / 清草稿）；Restaurant `bill-split-by-item`（数量有理数规则对齐）
 

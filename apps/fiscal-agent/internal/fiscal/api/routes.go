@@ -1,7 +1,6 @@
 package api
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,7 +13,6 @@ import (
 	"farvoo-fiscal-agent/internal/fiscal/domain"
 	"farvoo-fiscal-agent/internal/fiscal/service"
 	"farvoo-fiscal-agent/internal/fiscal/store"
-	"farvoo-fiscal-agent/internal/fiscal/uievents"
 )
 
 // HandlerDeps groups dependencies for HTTP handlers.
@@ -25,7 +23,6 @@ type HandlerDeps struct {
 	Sessions          *SessionManager
 	StationPrintersFn func() map[string]string // live Agent station_printers; may be nil
 	StationMetaFn     func() []StationMeta     // cloud print_stations; may be nil
-	UIEvents          *uievents.Hub            // Admin SSE; may be nil in unit tests
 	UILocaleGet       func() string            // live ui_locale; nil → zh
 	UILocaleSet       func(string) error       // persist ui_locale; required for PUT
 	LanAccessGet      func() (LanAccessSnapshot, error)
@@ -290,26 +287,7 @@ func registerFiscalRoutes(mux *http.ServeMux, deps HandlerDeps) {
 	mux.HandleFunc("GET /local/v1/printers", g(func(w http.ResponseWriter, r *http.Request) {
 		handleListPrinters(w, r, deps)
 	}))
-	mux.HandleFunc("GET /local/v1/bill-drafts", g(func(w http.ResponseWriter, r *http.Request) {
-		handleListBillDrafts(w, r, deps)
-	}))
-	mux.HandleFunc("GET /local/v1/bill-drafts/{id}", g(func(w http.ResponseWriter, r *http.Request) {
-		handleGetBillDraft(w, r, deps)
-	}))
-	mux.HandleFunc("POST /local/v1/bill-drafts/{id}/issue", g(func(w http.ResponseWriter, r *http.Request) {
-		handleIssueBillDraft(w, r, deps)
-	}))
-	mux.HandleFunc("POST /local/v1/bill-drafts/{id}/discard", g(func(w http.ResponseWriter, r *http.Request) {
-		handleDiscardBillDraft(w, r, deps)
-	}))
-	mux.HandleFunc("GET /local/v1/events", g(func(w http.ResponseWriter, r *http.Request) {
-		if deps.UIEvents == nil {
-			writeErr(w, http.StatusServiceUnavailable, "events_unavailable", "UI events hub not configured")
-			return
-		}
-		deps.UIEvents.ServeSSE(w, r)
-	}))
-	// Dev/UAT only: run the SAME PullAndIngest path in-process so SSE Hub sees draft writers.
+	// Dev/UAT only: run the SAME PullAndIngest path as the doorbell, in-process.
 	mux.HandleFunc("POST /local/v1/dev/bill-sync/pull", func(w http.ResponseWriter, r *http.Request) {
 		handleDevBillSyncPull(w, r, deps)
 	})
@@ -332,12 +310,8 @@ func handleDevBillSyncPull(w http.ResponseWriter, r *http.Request, deps HandlerD
 		writeErr(w, http.StatusBadRequest, "farvoo_env_missing", "FARVOO_API and FARVOO_JWT required")
 		return
 	}
-	svc := deps.Fiscal
 	n, err := (&billsync.Puller{
-		APIBase: apiBase, JWT: jwt, DB: svc.DB(),
-		ProcessJob: func(ctx context.Context, job billsync.CloudJob) (string, string, error) {
-			return svc.ProcessBillSyncJob(ctx, job)
-		},
+		APIBase: apiBase, JWT: jwt, ProcessJob: deps.Fiscal.ProcessBillSyncJob,
 	}).PullAndIngest(r.Context())
 	if err != nil {
 		writeErr(w, http.StatusBadGateway, "bill_sync_pull_failed", err.Error())
@@ -848,130 +822,6 @@ func handleGetPrintJob(w http.ResponseWriter, r *http.Request, deps HandlerDeps)
 	writeJSON(w, http.StatusOK, job)
 }
 
-func handleListBillDrafts(w http.ResponseWriter, r *http.Request, deps HandlerDeps) {
-	if deps.Fiscal == nil {
-		writeErr(w, http.StatusServiceUnavailable, "fiscal_unavailable", "fiscal service not configured")
-		return
-	}
-	list, err := deps.Fiscal.ListBillDrafts(50)
-	if err != nil {
-		writeErr(w, http.StatusInternalServerError, "list_failed", err.Error())
-		return
-	}
-	type row struct {
-		ID               string `json:"id"`
-		RequestID        string `json:"request_id"`
-		SourceSaleID     string `json:"source_sale_id"`
-		Status           string `json:"status"`
-		CloudJobID       string `json:"cloud_job_id,omitempty"`
-		UpdatedAt        string `json:"updated_at"`
-		TableDisplayName string `json:"table_display_name,omitempty"`
-		ScopeType        string `json:"scope_type,omitempty"`
-		GrossTotal       string `json:"gross_total,omitempty"`
-	}
-	out := make([]row, 0, len(list))
-	for _, d := range list {
-		var meta struct {
-			TableDisplayName string `json:"table_display_name"`
-			ScopeType        string `json:"scope_type"`
-		}
-		_ = json.Unmarshal([]byte(d.PayloadJSON), &meta)
-		out = append(out, row{
-			ID: d.ID, RequestID: d.RequestID, SourceSaleID: d.SourceSaleID,
-			Status: d.Status, CloudJobID: d.CloudJobID, UpdatedAt: d.UpdatedAt,
-			TableDisplayName: meta.TableDisplayName, ScopeType: meta.ScopeType,
-			GrossTotal: billsync.ListGrossTotalFromPayload(d.PayloadJSON),
-		})
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"drafts": out})
-}
-
-func handleGetBillDraft(w http.ResponseWriter, r *http.Request, deps HandlerDeps) {
-	if deps.Fiscal == nil {
-		writeErr(w, http.StatusServiceUnavailable, "fiscal_unavailable", "fiscal service not configured")
-		return
-	}
-	detail, err := deps.Fiscal.GetBillDraftDetail(r.PathValue("id"))
-	if err != nil {
-		if errors.Is(err, store.ErrNotFound) {
-			writeErr(w, http.StatusNotFound, "draft_not_found", err.Error())
-			return
-		}
-		writeErr(w, http.StatusInternalServerError, "get_failed", err.Error())
-		return
-	}
-	writeJSON(w, http.StatusOK, detail)
-}
-
-func handleDiscardBillDraft(w http.ResponseWriter, r *http.Request, deps HandlerDeps) {
-	if deps.Fiscal == nil {
-		writeErr(w, http.StatusServiceUnavailable, "fiscal_unavailable", "fiscal service not configured")
-		return
-	}
-	if err := deps.Fiscal.DiscardBillDrafts(r.PathValue("id")); err != nil {
-		if errors.Is(err, store.ErrNotFound) {
-			writeErr(w, http.StatusNotFound, "draft_not_found", err.Error())
-			return
-		}
-		writeErr(w, http.StatusInternalServerError, "discard_failed", err.Error())
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
-}
-
-func handleIssueBillDraft(w http.ResponseWriter, r *http.Request, deps HandlerDeps) {
-	if deps.Fiscal == nil {
-		writeErr(w, http.StatusServiceUnavailable, "fiscal_unavailable", "fiscal service not configured")
-		return
-	}
-	draftID := r.PathValue("id")
-	var body struct {
-		OperatorID         string `json:"operator_id"`
-		DocumentType       string `json:"document_type"`
-		Mode               string `json:"mode"`
-		ScopeID            string `json:"scope_id"`
-		StationID          string `json:"station_id"`
-		CustomerNIF        string `json:"customer_nif"`
-		CustomerName       string `json:"customer_name"`
-		PaymentMethod      string `json:"payment_method"`
-		Tendered           string `json:"tendered"`
-		AllocationRevision *int64 `json:"allocation_revision"`
-	}
-	_ = json.NewDecoder(r.Body).Decode(&body)
-	opID, ok := RequireOperatorID(w, r)
-	if !ok {
-		return
-	}
-	body.OperatorID = opID
-	if body.Mode == "" {
-		body.Mode = "whole_table"
-	}
-	termID, termLabel, err := resolveIssueFiscalTerminal(r, deps)
-	if err != nil {
-		writeIssueTerminalErr(w, err)
-		return
-	}
-	res, err := deps.Fiscal.IssueFromBillDraft(r.Context(), service.IssueBillDraftInput{
-		DraftID: draftID, DocumentType: body.DocumentType, OperatorID: body.OperatorID, Mode: body.Mode, ScopeID: body.ScopeID,
-		StationID: body.StationID, FiscalTerminalID: termID, FiscalTerminalLabel: termLabel,
-		CustomerNIF: body.CustomerNIF, CustomerName: body.CustomerName,
-		PaymentMethod: body.PaymentMethod, Tendered: body.Tendered, AllocationRevision: body.AllocationRevision,
-	})
-	if err != nil {
-		if errors.Is(err, store.ErrNotFound) {
-			writeErr(w, http.StatusNotFound, "draft_not_found", err.Error())
-			return
-		}
-		if ie := billsync.AsIngestError(err); ie != nil {
-			writeErr(w, http.StatusBadRequest, ie.Code, ie.Message)
-			return
-		}
-		writeCoded(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, res)
-}
-
 func writeCoded(w http.ResponseWriter, err error) {
 	if writeSAFTTextErr(w, err) {
 		return
@@ -997,8 +847,6 @@ func writeCoded(w http.ResponseWriter, err error) {
 			service.ErrCodeCreditNotAllowed, service.ErrCodeCreditAmountExceeded, service.ErrCodeIdempotencyConflict,
 			service.ErrCodeReceiptNotAllowed, service.ErrCodeReceiptAmountExceeded,
 			service.ErrCodeNoInvoices, service.ErrCodeReprintNotAllowed, service.ErrCodeClockRollback:
-			status = http.StatusConflict
-		case "scope_mutex", "allocation_conflict", "draft_not_open", "already_invoiced":
 			status = http.StatusConflict
 		case service.ErrCodeSAFTIntegrityError:
 			status = http.StatusConflict

@@ -232,10 +232,6 @@ func TestSoleLANAuthWritings(t *testing.T) {
 			t.Fatalf("forbidden leftover pattern %q", needle)
 		}
 	}
-	// SSE must go through guardAuto (g(...)), not bare HandleFunc.
-	if !strings.Contains(src, `mux.HandleFunc("GET /local/v1/events", g(func`) {
-		t.Fatal("GET /local/v1/events must use guardAuto g(...)")
-	}
 	// SAFT must not trust body operator_id.
 	saft, err := os.ReadFile("saft_handlers.go")
 	if err != nil {

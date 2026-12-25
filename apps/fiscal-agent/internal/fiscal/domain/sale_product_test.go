@@ -16,9 +16,11 @@ func TestParseSaleDocumentType_AllowsFR(t *testing.T) {
 	}
 }
 
-func TestParseBillSyncDocumentType_RejectsFR(t *testing.T) {
-	if _, err := ParseBillSyncDocumentType("FR"); err == nil {
-		t.Fatal("expected FR reject on bill sync")
+func TestParseBillSyncDocumentType_OnlyExplicitFTorFS(t *testing.T) {
+	for _, bad := range []string{"FR", "", "NC", "ft"} {
+		if _, err := ParseBillSyncDocumentType(bad); err == nil {
+			t.Fatalf("%q must be rejected on a restaurant ticket", bad)
+		}
 	}
 	dt, err := ParseBillSyncDocumentType("FT")
 	if err != nil || dt != DocumentFT {
@@ -29,9 +31,6 @@ func TestParseBillSyncDocumentType_RejectsFR(t *testing.T) {
 func TestIsAdjustableOriginal_IncludesFR(t *testing.T) {
 	if !IsAdjustableOriginalDocumentType(DocumentFR) {
 		t.Fatal("FR must be adjustable")
-	}
-	if IsSaleScopeDocumentType(DocumentFR) {
-		t.Fatal("FR must not be bill-sync scope")
 	}
 }
 

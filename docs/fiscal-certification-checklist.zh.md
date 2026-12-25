@@ -23,7 +23,6 @@
 - `scripts/fiscal-m6-product-regression.mjs` — 产品规则
 - `scripts/fiscal-m3-regression.mjs` — NC 部分冲销
 - `scripts/fiscal-m5-regression.mjs` — SAF-T
-- `scripts/fiscal-bill-sync-regression.mjs` — 账单同步挡重
 - `scripts/fiscal-reprint-regression.mjs` — 重打 Hash 不变
 - `scripts/fiscal-d63-d64-regression.mjs` — 备份 / 完整性 / 换机停用
 - `scripts/fiscal-series-register-regression.mjs` — 系列注册幂等 / 拒重复
@@ -82,8 +81,8 @@
 
 | # | 检查项 | 通过标准 | 分类 | 验证方式 |
 |---|--------|----------|------|----------|
-| C6.1 | 再同步挡重 | 已签 FT/FS → `already_invoiced` | 自动 | d62 `go test …AlreadyInvoiced…`；完整链路 `fiscal-bill-sync-regression.mjs` |
-| C6.2 | 分单默认 FS | `IssueFromBillDraft` 省略类型 → FS | 自动 | d62 插草稿后 issue |
+| C6.1 | 重发挡重 | 同一份结账票据再发 → 返回原票，不开第二张 | 自动 | d62 `go test TestTicketResendReturnsOriginal` |
+| C6.2 | FS 限额按实付 | 实付 €100.00 可开 FS，€100.01 拒绝 | 自动 | d62 `go test TestTicketFSLimitUsesPaidTotal` |
 
 ## 7. 运维（D6.3 / D6.4）
 
@@ -108,7 +107,7 @@
 
 逐步操作见 [`fiscal-m6-manual-uat.zh.md`](fiscal-m6-manual-uat.zh.md)。摘要：
 
-1. **C2.2-UI** — Admin 手工开票类型可见 FT / FS / FR（账单分单仍仅 FT / FS） — **通过**（2026-09-02 时为 FT/FS；FR 产品化后需复核下拉）
+1. **C2.2-UI** — Admin 手工开票类型可见 FT / FS / FR（餐厅票据仅 FT / FS） — **通过**（2026-09-02 时为 FT/FS；FR 产品化后需复核下拉）
 2. **C2.6-scan** — 扫枪能读出纸 QR — **通过**
 3. **C5.3-hw** — 真热敏 ORIGINAL 出纸含 ATCUD — **通过**
 4. **C7.2-hw** —（可选）真机换机：备份 → 新 PC 换库 → 校验 → 运营同步授权  

@@ -292,7 +292,12 @@ func RenderESCPOSWithTemplate(p *Payload, tpl *TemplateConfig) []byte {
 				if name == "" {
 					name = strings.TrimSpace(ln.Description)
 				}
-				w(formatItemLine(ln.Quantity, ln.UnitPriceGross, ln.VATRate, name, ln.LineGross, receiptWidth))
+				if ln.DiscountAmount == "" {
+					w(formatItemLine(ln.Quantity, ln.UnitPriceGross, ln.VATRate, name, ln.LineGross, receiptWidth))
+					continue
+				}
+				w(formatItemLine(ln.Quantity, ln.UnitPriceGross, ln.VATRate, name, ln.LineBeforeDiscount, receiptWidth))
+				w(moneyRow(L.Discount, "-"+ln.DiscountAmount, receiptWidth))
 			}
 		case "totals_subtotal_tax":
 			align(0)

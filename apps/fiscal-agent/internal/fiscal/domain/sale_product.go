@@ -21,16 +21,6 @@ func IsSaleDocumentType(dt DocumentType) bool {
 	return false
 }
 
-// IsSaleScopeDocumentType reports FT/FS used for bill-sync scope mutex (not FR).
-func IsSaleScopeDocumentType(dt DocumentType) bool {
-	switch dt {
-	case DocumentFT, DocumentFS:
-		return true
-	default:
-		return false
-	}
-}
-
 // IsAdjustableOriginalDocumentType reports originals eligible for NC/ND in product (FT + FS + FR).
 func IsAdjustableOriginalDocumentType(dt DocumentType) bool {
 	return IsSaleDocumentType(dt)
@@ -111,15 +101,13 @@ func ParseSaleDocumentType(s string) (DocumentType, error) {
 	return dt, nil
 }
 
-// ParseBillSyncDocumentType resolves bill-draft issue type; empty → DefaultSaleDocumentType.
-// Product rule: bill sync stays FT/FS only (FR is manual/API sale path).
+// ParseBillSyncDocumentType reads a restaurant ticket's type: FT or FS, always explicit
+// (FR stays on the manual/API sale path).
 func ParseBillSyncDocumentType(s string) (DocumentType, error) {
-	dt := DocumentType(strings.ToUpper(strings.TrimSpace(s)))
-	if dt == "" {
-		return DefaultSaleDocumentType, nil
+	switch dt := DocumentType(s); dt {
+	case DocumentFT, DocumentFS:
+		return dt, nil
+	default:
+		return "", fmt.Errorf("document_type %q must be FT or FS", s)
 	}
-	if !IsSaleScopeDocumentType(dt) {
-		return "", fmt.Errorf("document_type must be FT or FS")
-	}
-	return dt, nil
 }

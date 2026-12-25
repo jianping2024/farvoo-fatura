@@ -69,7 +69,7 @@ func (d *DB) PrepareTransport(storeID, docType string, snap domain.SaleSnapshot)
 	p.InvoiceNo = compliance.FormatInvoiceNo(docType, seriesCode, p.Seq)
 	p.ATCUD = compliance.FormatATCUD(validationCode, p.Seq)
 
-	lines, _, _, _, _, err := buildLines(snap.Lines, taxRegion)
+	lines, _, err := buildLines(snap.Lines)
 	if err != nil {
 		return nil, err
 	}

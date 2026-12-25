@@ -2,13 +2,10 @@ package store
 
 import (
 	"context"
-	"crypto/sha256"
 	"database/sql"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"sort"
 	"strings"
 	"time"
 
@@ -18,7 +15,6 @@ import (
 	"farvoo-fiscal-agent/internal/fiscal/software"
 
 	"github.com/google/uuid"
-	"github.com/shopspring/decimal"
 )
 
 // ErrCreditNotAllowed indicates the original invoice cannot be credited.
@@ -63,8 +59,8 @@ type origInvoiceRow struct {
 type origLineRow struct {
 	ID, ProductCode, ProductDescription, DisplayName string
 	LineNumber                                        int
-	Quantity, UnitOfMeasure, UnitPriceGross, UnitPriceNet string
-	LineGross, LineNet, LineTax, VATRate, TaxCode, ProductType string
+	Quantity, UnitOfMeasure, UnitPriceGross           string
+	LineGross, DiscountAmount, VATRate, TaxCode, TaxExemptionCode, TaxExemptionReason, ProductType string
 }
 
 type origCustomerRow struct {
@@ -78,8 +74,7 @@ func (d *DB) IssueNC(ctx context.Context, signer Signer, p IssueNCParams) (*Issu
 		p.NowUTC = time.Now().UTC()
 	}
 	payloadHash := creditPayloadHash(p)
-	mode, fingerprint := creditModeFingerprint(p)
-	businessKey := creditBusinessKey(p.StoreID, p.OriginalInvoiceID, mode, fingerprint)
+	businessKey := correctiveBusinessKey(p.StoreID, "credit", p.OriginalInvoiceID, p.RequestID, p.CreditFull)
 
 	tx, err := d.SQL.Begin()
 	if err != nil {
@@ -108,12 +103,12 @@ func (d *DB) IssueNC(ctx context.Context, signer Signer, p IssueNCParams) (*Issu
 	if err != nil {
 		return nil, err
 	}
-	creditedByLine, err := loadCreditedGrossByLine(tx, p.OriginalInvoiceID)
+	creditedByLine, err := loadCreditedByLine(tx, p.OriginalInvoiceID)
 	if err != nil {
 		return nil, err
 	}
 
-	ncLines, ncGross, ncNet, ncTax, buckets, err := buildNCLines(origLines, creditedByLine, p)
+	ncLines, total, err := buildCorrectiveLines(origLines, creditedByLine, p.CreditFull, p.Lines)
 	if err != nil {
 		return nil, err
 	}
@@ -123,7 +118,7 @@ func (d *DB) IssueNC(ctx context.Context, signer Signer, p IssueNCParams) (*Issu
 
 	origGross, _ := compliance.ParseDecimal(orig.GrossTotal)
 	creditedTot, _ := compliance.ParseDecimal(orig.CreditedGross)
-	newCredited := creditedTot.Add(ncGross)
+	newCredited := creditedTot.Add(total.Gross)
 	if newCredited.GreaterThan(origGross) {
 		return nil, ErrCreditAmountExceeded
 	}
@@ -167,9 +162,9 @@ func (d *DB) IssueNC(ctx context.Context, signer Signer, p IssueNCParams) (*Issu
 	seq := lastNumber + 1
 	invoiceNo := compliance.FormatInvoiceNo("NC", seriesCode, seq)
 	atcud := compliance.FormatATCUD(validationCode, seq)
-	grossStr := compliance.Money2(ncGross)
-	netStr := compliance.Money2(ncNet)
-	taxStr := compliance.Money2(ncTax)
+	grossStr := compliance.Money2(total.Gross)
+	netStr := compliance.Money2(total.Net)
+	taxStr := compliance.Money2(total.Tax)
 
 	signPayload := compliance.BuildSignPayload(invoiceDate, systemEntry, invoiceNo, grossStr, lastHash)
 	hashB64, hashControl, keyVersion, err := signer.Sign(signPayload)
@@ -191,7 +186,7 @@ func (d *DB) IssueNC(ctx context.Context, signer Signer, p IssueNCParams) (*Issu
 		InvoiceDate:            localNow,
 		InvoiceNo:              invoiceNo,
 		ATCUD:                  atcud,
-		Buckets:                buckets,
+		Buckets:                total.Buckets,
 		TaxPayable:             taxStr,
 		GrossTotal:             grossStr,
 		HashBase64:             hashB64,
@@ -230,8 +225,8 @@ func (d *DB) IssueNC(ctx context.Context, signer Signer, p IssueNCParams) (*Issu
 		CustomerTaxID:             cust.TaxID,
 		CustomerName:              cust.CompanyName,
 		CustomerCountry:           cust.Country,
-		Lines:                     toPrintLines(ncLinesToPrepared(ncLines)),
-		Buckets:                   buckets,
+		Lines:                     toPrintLines(correctivePrintLines(ncLines)),
+		Buckets:                   total.Buckets,
 		NetTotal:                  netStr,
 		TaxPayable:                taxStr,
 		GrossTotal:                grossStr,
@@ -284,29 +279,15 @@ func (d *DB) IssueNC(ctx context.Context, signer Signer, p IssueNCParams) (*Issu
 		return nil, fmt.Errorf("store: insert NC invoice: %w", err)
 	}
 
-	lineNoToOrig := map[int]origLineRow{}
-	for _, ol := range origLines {
-		lineNoToOrig[ol.LineNumber] = ol
-	}
-
 	for _, ln := range ncLines {
-		lineID := uuid.NewString()
-		ol := lineNoToOrig[ln.OrigLineNumber]
-		_, err = tx.Exec(`INSERT INTO invoice_lines (
-			id, invoice_id, line_number, product_code, product_description, display_name,
-			quantity, unit_of_measure, unit_price_gross, unit_price_net, line_gross, line_net, line_tax,
-			vat_rate, tax_type, tax_country_region, tax_code, tax_exemption_code, tax_exemption_reason, product_type
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'IVA', ?, ?, NULL, NULL, ?)`,
-			lineID, docID, ln.LineNumber, ln.ProductCode, ln.ProductDescription, nullStr(ln.DisplayName),
-			ln.Quantity, ln.UnitOfMeasure, ln.UnitPriceGross, ln.UnitPriceNet, ln.LineGross, ln.LineNet, ln.LineTax,
-			ln.VATRate, taxRegion, ln.TaxCode, ln.ProductType)
+		lineID, err := insertInvoiceLine(tx, docID, taxRegion, ln.preparedLine)
 		if err != nil {
-			return nil, fmt.Errorf("store: insert NC line: %w", err)
+			return nil, err
 		}
 		_, err = tx.Exec(`INSERT INTO invoice_line_references (
 			id, credit_line_id, original_invoice_id, original_invoice_no, original_line_id, original_line_number, reason
 		) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-			uuid.NewString(), lineID, p.OriginalInvoiceID, orig.InvoiceNo, ol.ID, ol.LineNumber, p.Reason)
+			uuid.NewString(), lineID, p.OriginalInvoiceID, orig.InvoiceNo, ln.Orig.ID, ln.Orig.LineNumber, p.Reason)
 		if err != nil {
 			return nil, fmt.Errorf("store: insert line reference: %w", err)
 		}
@@ -377,19 +358,6 @@ func (d *DB) IssueNC(ctx context.Context, signer Signer, p IssueNCParams) (*Issu
 	}, nil
 }
 
-type ncPreparedLine struct {
-	preparedLine
-	OrigLineNumber int
-}
-
-func ncLinesToPrepared(in []ncPreparedLine) []preparedLine {
-	out := make([]preparedLine, len(in))
-	for i, ln := range in {
-		out[i] = ln.preparedLine
-	}
-	return out
-}
-
 func validateCreditOriginal(orig *origInvoiceRow) error {
 	switch orig.DocType {
 	case string(domain.DocumentFT), string(domain.DocumentFS), string(domain.DocumentFR):
@@ -429,8 +397,8 @@ func loadOriginalInvoice(tx *sql.Tx, storeID, invoiceID string) (*origInvoiceRow
 
 func loadOriginalLines(tx *sql.Tx, invoiceID string) ([]origLineRow, error) {
 	rows, err := tx.Query(`SELECT id, line_number, product_code, product_description, COALESCE(display_name,''),
-		quantity, unit_of_measure, unit_price_gross, unit_price_net, line_gross, line_net, line_tax,
-		vat_rate, tax_code, product_type
+		quantity, unit_of_measure, unit_price_gross, line_gross, discount_amount,
+		vat_rate, tax_code, COALESCE(tax_exemption_code,''), COALESCE(tax_exemption_reason,''), product_type
 		FROM invoice_lines WHERE invoice_id = ? ORDER BY line_number`, invoiceID)
 	if err != nil {
 		return nil, err
@@ -440,8 +408,8 @@ func loadOriginalLines(tx *sql.Tx, invoiceID string) ([]origLineRow, error) {
 	for rows.Next() {
 		var l origLineRow
 		if err := rows.Scan(&l.ID, &l.LineNumber, &l.ProductCode, &l.ProductDescription, &l.DisplayName,
-			&l.Quantity, &l.UnitOfMeasure, &l.UnitPriceGross, &l.UnitPriceNet,
-			&l.LineGross, &l.LineNet, &l.LineTax, &l.VATRate, &l.TaxCode, &l.ProductType); err != nil {
+			&l.Quantity, &l.UnitOfMeasure, &l.UnitPriceGross, &l.LineGross, &l.DiscountAmount,
+			&l.VATRate, &l.TaxCode, &l.TaxExemptionCode, &l.TaxExemptionReason, &l.ProductType); err != nil {
 			return nil, err
 		}
 		out = append(out, l)
@@ -462,160 +430,6 @@ func loadOriginalCustomer(tx *sql.Tx, invoiceID string) (*origCustomerRow, error
 		return nil, err
 	}
 	return &c, nil
-}
-
-func buildNCLines(origLines []origLineRow, creditedByLine map[string]decimal.Decimal, p IssueNCParams) (
-	[]ncPreparedLine, decimal.Decimal, decimal.Decimal, decimal.Decimal, []compliance.TaxBucket, error,
-) {
-	lineByNo := map[int]origLineRow{}
-	for _, ol := range origLines {
-		lineByNo[ol.LineNumber] = ol
-	}
-
-	var inputs []CreditLineInput
-	if p.CreditFull {
-		for _, ol := range origLines {
-			inputs = append(inputs, CreditLineInput{OriginalLineNumber: ol.LineNumber})
-		}
-	} else {
-		inputs = p.Lines
-	}
-
-	bucketMap := map[string]*compliance.TaxBucket{}
-	var lines []ncPreparedLine
-	var grossTot, netTot, taxTot decimal.Decimal
-	lineNo := 0
-
-	for _, in := range inputs {
-		ol, ok := lineByNo[in.OriginalLineNumber]
-		if !ok {
-			return nil, decimal.Zero, decimal.Zero, decimal.Zero, nil, fmt.Errorf("store: unknown line %d", in.OriginalLineNumber)
-		}
-		origGross, _ := compliance.ParseDecimal(ol.LineGross)
-		credited := creditedByLine[ol.ID]
-		remaining := origGross.Sub(credited)
-		if remaining.LessThanOrEqual(decimal.Zero) {
-			continue
-		}
-
-		ln, err := creditLineFromInput(ol, remaining, in)
-		if err != nil {
-			return nil, decimal.Zero, decimal.Zero, decimal.Zero, nil, err
-		}
-		creditGross, _ := compliance.ParseDecimal(ln.LineGross)
-		if creditGross.GreaterThan(remaining) {
-			return nil, decimal.Zero, decimal.Zero, decimal.Zero, nil, ErrCreditAmountExceeded
-		}
-		if creditGross.LessThanOrEqual(decimal.Zero) {
-			continue
-		}
-
-		lineNo++
-		ln.LineNumber = lineNo
-		lines = append(lines, ncPreparedLine{preparedLine: ln, OrigLineNumber: ol.LineNumber})
-		g, _ := compliance.ParseDecimal(ln.LineGross)
-		n, _ := compliance.ParseDecimal(ln.LineNet)
-		t, _ := compliance.ParseDecimal(ln.LineTax)
-		grossTot = grossTot.Add(g)
-		netTot = netTot.Add(n)
-		taxTot = taxTot.Add(t)
-		rate := ln.VATRate
-		if b, ok := bucketMap[rate]; ok {
-			bb, _ := compliance.ParseDecimal(b.TaxBase)
-			bt, _ := compliance.ParseDecimal(b.TaxAmount)
-			b.TaxBase = compliance.Money2(bb.Add(n))
-			b.TaxAmount = compliance.Money2(bt.Add(t))
-		} else {
-			bucketMap[rate] = &compliance.TaxBucket{Rate: rate, TaxBase: ln.LineNet, TaxAmount: ln.LineTax}
-		}
-	}
-
-	var buckets []compliance.TaxBucket
-	for _, b := range bucketMap {
-		buckets = append(buckets, *b)
-	}
-	return lines, grossTot.Round(2), netTot.Round(2), taxTot.Round(2), buckets, nil
-}
-
-func creditLineFromInput(ol origLineRow, remaining decimal.Decimal, in CreditLineInput) (preparedLine, error) {
-	qtyStr := strings.TrimSpace(in.Quantity)
-	grossStr := strings.TrimSpace(in.LineGross)
-
-	if grossStr != "" && qtyStr != "" {
-		return preparedLine{}, fmt.Errorf("store: specify quantity or line_gross, not both")
-	}
-
-	var lineGross, lineNet, lineTax, qty, unitNet string
-	if grossStr != "" {
-		g, err := compliance.ParseDecimal(grossStr)
-		if err != nil {
-			return preparedLine{}, err
-		}
-		lineGross, lineNet, lineTax, err = splitGrossAmount(compliance.Money2(g), ol.VATRate)
-		if err != nil {
-			return preparedLine{}, err
-		}
-		ug, _ := compliance.ParseDecimal(ol.UnitPriceGross)
-		if ug.IsZero() {
-			qty = "1"
-		} else {
-			qty = compliance.Money2(g.Div(ug))
-		}
-		unitNet = ol.UnitPriceNet
-	} else {
-		if qtyStr == "" {
-			lineGross = compliance.Money2(remaining)
-			var err error
-			lineGross, lineNet, lineTax, err = splitGrossAmount(lineGross, ol.VATRate)
-			if err != nil {
-				return preparedLine{}, err
-			}
-			ug, _ := compliance.ParseDecimal(ol.UnitPriceGross)
-			if ug.IsZero() {
-				qty = "1"
-			} else {
-				qty = compliance.Money2(remaining.Div(ug))
-			}
-			unitNet = ol.UnitPriceNet
-		} else {
-			var err error
-			lineGross, lineNet, lineTax, unitNet, err = compliance.LineFromGross(qtyStr, ol.UnitPriceGross, ol.VATRate)
-			if err != nil {
-				return preparedLine{}, err
-			}
-			qty = qtyStr
-		}
-	}
-
-	pt := ol.ProductType
-	if pt == "" {
-		pt = "P"
-	}
-	uom := ol.UnitOfMeasure
-	if uom == "" {
-		uom = "UN"
-	}
-
-	return preparedLine{
-		LineNumber:         0, // filled by caller
-		ProductCode:        ol.ProductCode,
-		ProductDescription: ol.ProductDescription,
-		DisplayName:        ol.DisplayName,
-		Quantity:           qty,
-		UnitOfMeasure:      uom,
-		UnitPriceGross:     ol.UnitPriceGross,
-		UnitPriceNet:       unitNet,
-		LineGross:          lineGross,
-		LineNet:            lineNet,
-		LineTax:            lineTax,
-		VATRate:            ol.VATRate,
-		TaxCode:            ol.TaxCode,
-		ProductType:        pt,
-	}, nil
-}
-
-func splitGrossAmount(gross, vatRate string) (lineGross, lineNet, lineTax string, err error) {
-	return compliance.SplitGross(gross, vatRate)
 }
 
 func creditPayloadHash(p IssueNCParams) string {
@@ -646,33 +460,7 @@ func creditPayloadHash(p IssueNCParams) string {
 	return hashJSON(body)
 }
 
-func creditModeFingerprint(p IssueNCParams) (mode, fingerprint string) {
-	if p.CreditFull {
-		return "full", "full"
-	}
-	type lineFP struct {
-		OriginalLineNumber int    `json:"original_line_number"`
-		Quantity           string `json:"quantity,omitempty"`
-		LineGross          string `json:"line_gross,omitempty"`
-	}
-	var fps []lineFP
-	for _, ln := range p.Lines {
-		fps = append(fps, lineFP{
-			OriginalLineNumber: ln.OriginalLineNumber,
-			Quantity:           strings.TrimSpace(ln.Quantity),
-			LineGross:          strings.TrimSpace(ln.LineGross),
-		})
-	}
-	sort.Slice(fps, func(i, j int) bool { return fps[i].OriginalLineNumber < fps[j].OriginalLineNumber })
-	b, _ := json.Marshal(fps)
-	sum := sha256.Sum256(b)
-	return "partial", hex.EncodeToString(sum[:])
-}
-
-func creditBusinessKey(storeID, originalID, mode, fingerprint string) string {
-	return fmt.Sprintf("%s|credit|%s|%s|%s", storeID, originalID, mode, fingerprint)
-}
-
+// tableNameFromMeta is the ONLY reader of the table name frozen on a document.
 func tableNameFromMeta(displayMetaJSON string) string {
 	if displayMetaJSON == "" {
 		return ""

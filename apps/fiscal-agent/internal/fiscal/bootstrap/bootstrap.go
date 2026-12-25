@@ -16,7 +16,6 @@ import (
 	"farvoo-fiscal-agent/internal/fiscal/signer"
 	"farvoo-fiscal-agent/internal/fiscal/software"
 	"farvoo-fiscal-agent/internal/fiscal/store"
-	"farvoo-fiscal-agent/internal/fiscal/uievents"
 	"farvoo-fiscal-agent/internal/fiscal/worker"
 )
 
@@ -170,14 +169,6 @@ func StartCore(opts Options) (*Runtime, error) {
 	go w.Loop(ctx, 200*time.Millisecond)
 
 	mux := http.NewServeMux()
-	hub := uievents.NewHub()
-	db.OnBillDraftsChanged = func(openCount int, tableHint, kind string) {
-		hub.NotifyBillDraftsChanged(uievents.BillDraftsChangedPayload{
-			OpenCount:        openCount,
-			TableDisplayName: tableHint,
-			Kind:             kind,
-		})
-	}
 	sessions, err := api.NewSessionManager(opts.DataDir, opts.AutoSessionSecretFile)
 	if err != nil {
 		cancel()
@@ -188,7 +179,6 @@ func StartCore(opts Options) (*Runtime, error) {
 		Fiscal: svc, StoreID: opts.StoreID, DataDir: opts.DataDir,
 		StationPrintersFn: opts.StationPrintersFn,
 		StationMetaFn:     opts.StationMetaFn,
-		UIEvents:          hub,
 		UILocaleGet:       uiGet,
 		UILocaleSet:       uiSet,
 		LanAccessGet:      opts.LanAccessGet,

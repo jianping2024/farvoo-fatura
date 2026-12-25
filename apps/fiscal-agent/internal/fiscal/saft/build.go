@@ -189,7 +189,8 @@ func writeLineAmount(b *strings.Builder, docType string, ln store.SAFTLine) {
 	}
 }
 
-// writeLineTax writes Tax plus the exemption pair the XSD requires when TaxPercentage is 0.
+// writeLineTax writes Tax, the exemption pair the XSD requires when TaxPercentage is 0, and
+// the line discount: the closing elements of every sales, working and movement line.
 func writeLineTax(b *strings.Builder, ln store.SAFTLine) {
 	b.WriteString(`<Tax>`)
 	writeElem(b, "TaxType", ln.TaxType)
@@ -201,6 +202,21 @@ func writeLineTax(b *strings.Builder, ln store.SAFTLine) {
 		writeElem(b, "TaxExemptionReason", ln.TaxExemptionReason)
 		writeElem(b, "TaxExemptionCode", ln.TaxExemptionCode)
 	}
+	if s := settlementAmount(ln); s != "" {
+		writeElem(b, "SettlementAmount", s)
+	}
+}
+
+// settlementAmount is the ONLY decision on SettlementAmount: the line discount, VAT included,
+// and nothing on a line without discount. UnitPrice and Credit/DebitAmount are already net of it
+// (Portaria 302/2016 4.1.4.19). Whether it should exclude VAT is an open accountant question
+// (checkout-invoice-ticket-plan §13); change it here only.
+func settlementAmount(ln store.SAFTLine) string {
+	d, err := compliance.ParseDecimal(ln.DiscountAmount)
+	if err != nil || !d.IsPositive() {
+		return ""
+	}
+	return compliance.Money2(d)
 }
 
 func isZeroRate(vatRate string) bool {

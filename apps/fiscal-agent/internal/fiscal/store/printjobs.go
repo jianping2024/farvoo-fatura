@@ -23,7 +23,27 @@ func (d *DB) GetByRequestID(storeID, requestID string) (*IssueRecord, error) {
 	return d.GetIssueRecordByID(invID)
 }
 
-// GetIssueRecordByID loads a committed issue by invoice id (draft workbench idempotent scope hit).
+// GetTicketSale loads the sale document signed for a restaurant ticket, whatever its status since.
+func (d *DB) GetTicketSale(storeID, sourceSystem, ticketID string) (*IssueRecord, error) {
+	var invID string
+	err := d.SQL.QueryRow(`SELECT id FROM invoices
+		WHERE store_id = ? AND source_system = ? AND scope_id = ? AND scope_type = 'ticket' AND fiscal_purpose = 'sale'`,
+		storeID, sourceSystem, ticketID).Scan(&invID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	rec, err := d.GetIssueRecordByID(invID)
+	if err != nil {
+		return nil, err
+	}
+	rec.IdempotentHit = true
+	return rec, nil
+}
+
+// GetIssueRecordByID loads a committed issue by invoice id.
 func (d *DB) GetIssueRecordByID(invoiceID string) (*IssueRecord, error) {
 	tx, err := d.SQL.Begin()
 	if err != nil {

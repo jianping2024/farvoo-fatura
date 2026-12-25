@@ -178,22 +178,8 @@ func TestAdminHTMLUsesSharedToastOnly(t *testing.T) {
 	}
 }
 
-func TestAdminHTMLSplitSyncScopeHelper(t *testing.T) {
-	if !strings.Contains(adminHTML, "function isSplitSyncScope") {
-		t.Fatal("admin must define isSplitSyncScope for split bill-sync payloads")
-	}
-	if !strings.Contains(adminHTML, "function syncScopeType") {
-		t.Fatal("admin must define syncScopeType helper")
-	}
-	if strings.Contains(adminHTML, "scopeType === 'person'") {
-		t.Fatal("admin must not compare sync scope_type to 'person'; cloud sends split, issue mode is person")
-	}
-}
+func TestAdminHTMLCustomerNifAndSaleHelpers(t *testing.T) {
 
-func TestAdminHTMLBillListAndCustomerNifHelpers(t *testing.T) {
-	if !strings.Contains(adminHTML, "function billSyncPayloadAmount") {
-		t.Fatal("admin must define billSyncPayloadAmount for bill list/detail amounts")
-	}
 	if !strings.Contains(adminHTML, "function assertCustomerNifOrToast") {
 		t.Fatal("admin must define assertCustomerNifOrToast for NIF validation")
 	}
@@ -215,12 +201,7 @@ func TestAdminHTMLBillListAndCustomerNifHelpers(t *testing.T) {
 	if strings.Contains(adminHTML, `/^\d{9}$/`) {
 		t.Fatal("must not use only-9-digit regex as sole NIF check")
 	}
-	if !strings.Contains(adminHTML, `id="splitNif"`) || !strings.Contains(adminHTML, `id="view-bill-split"`) {
-		t.Fatal("bill split workbench must use splitNif on view-bill-split")
-	}
-	if strings.Contains(adminHTML, `id="billBuyerShared"`) || strings.Contains(adminHTML, `id="billNif"`) {
-		t.Fatal("legacy billDetail NIF UI must be removed")
-	}
+
 	if !strings.Contains(adminHTML, `list="customerNifList"`) {
 		t.Fatal("NIF inputs must use shared customerNifList datalist")
 	}
@@ -230,12 +211,10 @@ func TestAdminHTMLBillListAndCustomerNifHelpers(t *testing.T) {
 	if strings.Contains(adminHTML, "invNif').addEventListener('change'") {
 		t.Fatal("do not bind invNif change separately; use bindCustomerNifAutofill")
 	}
-	if strings.Contains(adminHTML, "splitNif').addEventListener('blur'") || strings.Contains(adminHTML, "cNif').addEventListener('blur'") {
+	if strings.Contains(adminHTML, "cNif').addEventListener('blur'") {
 		t.Fatal("do not bind NIF blur ad-hoc; use bindCustomerNifAutofill only")
 	}
-	if !strings.Contains(adminHTML, `id="splitPay"`) {
-		t.Fatal("bill split must expose splitPay (same payment methods as order)")
-	}
+
 	if n := strings.Count(adminHTML, "function suggestedSaleDocumentType"); n != 1 {
 		t.Fatalf("suggestedSaleDocumentType must be the ONLY soft FT/FS rule, got %d", n)
 	}
@@ -248,9 +227,7 @@ func TestAdminHTMLBillListAndCustomerNifHelpers(t *testing.T) {
 	if n := strings.Count(adminHTML, "bindSaleDocTypeSuggestion($('#docType'"); n != 1 {
 		t.Fatalf("order panel must bind soft FT/FS once, got %d", n)
 	}
-	if n := strings.Count(adminHTML, "bindSaleDocTypeSuggestion($('#splitDocType'"); n != 1 {
-		t.Fatalf("split panel must bind soft FT/FS once, got %d", n)
-	}
+
 	if n := strings.Count(adminHTML, "const DEFAULT_SALE_DOC = 'FS'"); n != 1 {
 		t.Fatalf("DEFAULT_SALE_DOC must be FS exactly once, got %d", n)
 	}
@@ -293,8 +270,8 @@ func TestAdminHTMLBillListAndCustomerNifHelpers(t *testing.T) {
 	if !strings.Contains(adminHTML, "const DEFAULT_PRODUCT_VAT = '13.00'") {
 		t.Fatal("DEFAULT_PRODUCT_VAT must be 13.00")
 	}
-	if n := strings.Count(adminHTML, "function lineFromGrossPreview"); n != 1 {
-		t.Fatalf("lineFromGrossPreview must be the ONLY gross→net/tax preview, got %d", n)
+	if n := strings.Count(adminHTML, "function orderLineMoney"); n != 1 {
+		t.Fatalf("orderLineMoney must be the ONLY order line preview, got %d", n)
 	}
 	if n := strings.Count(adminHTML, "function orderMoneyBreakdown"); n != 1 {
 		t.Fatalf("orderMoneyBreakdown must be the ONLY order net/tax/gross preview, got %d", n)
@@ -305,12 +282,10 @@ func TestAdminHTMLBillListAndCustomerNifHelpers(t *testing.T) {
 	if !strings.Contains(adminHTML, `data-i18n="col.vat"`) {
 		t.Fatal("order lines table must expose IVA column (col.vat)")
 	}
-	if strings.Contains(adminHTML, "invNif').addEventListener('input'") || strings.Contains(adminHTML, "splitNif').addEventListener('input'") {
+	if strings.Contains(adminHTML, "invNif').addEventListener('input'") {
 		t.Fatal("do not bind NIF input ad-hoc for doc type; use bindSaleDocTypeSuggestion only")
 	}
-	if strings.Contains(adminHTML, "'<td>—</td>' +\n        '<td>' + fmtTimeShort") {
-		t.Fatal("bill list must not hardcode amount column to em dash")
-	}
+
 }
 
 func TestAdminHTMLSchemeACopyUnique(t *testing.T) {
@@ -351,8 +326,9 @@ func TestAdminHTMLSchemeACopyUnique(t *testing.T) {
 		"statPendingOrders", "homeRecentInvoicesTbody", "btnOrderInvoiceBack",
 		"renderOrdersList", "loadOrders", "data-nav=\"home\"", "data-nav=\"orders\"",
 		"showView('home')", "手工待开", "稍后开票",
-		`id="navBills"`, `id="navBillsBadge"`, `id="ctaPendingBills"`, `id="statPendingBills"`,
-		`data-nav="bills"`, `home.stat.bills_cta`,
+		`id="navBills"`, `id="ctaPendingBills"`,
+		`data-nav="bills"`, "view-bills", "view-bill-split", "bill-drafts", "BillDraft", "splitState",
+		"allocation", "EventSource", "split_name",
 	}
 	for _, s := range forbiddenLeftovers {
 		if strings.Contains(adminHTML, s) {
@@ -413,7 +389,6 @@ func TestAdminHTMLHomeWorkbenchUnique(t *testing.T) {
 		"function invoiceRowActionsHtml",
 		"function listRowMenuTriggerHtml",
 		"function renderInvoiceHubStats",
-		"function renderPendingBillsStat",
 		"function invoiceListEmptyCellHtml",
 		"function refreshInvoiceHubStats",
 		"function focusHomePrimaryCta",
@@ -440,11 +415,7 @@ func TestAdminHTMLHomeWorkbenchUnique(t *testing.T) {
 			t.Fatalf("%s must appear exactly once, got %d", id, n)
 		}
 	}
-	for _, id := range []string{`id="ctaPendingBills"`, `id="statPendingBills"`, `id="navBills"`, `id="navBillsBadge"`} {
-		if strings.Contains(adminHTML, id) {
-			t.Fatalf("bill sync UI paused: must not expose %s", id)
-		}
-	}
+
 	if n := strings.Count(adminHTML, `id="homeGreeting"`); n != 1 {
 		t.Fatalf("homeGreeting must appear exactly once, got %d", n)
 	}
@@ -505,9 +476,7 @@ func TestAdminHTMLHomeWorkbenchUnique(t *testing.T) {
 	if strings.Contains(adminHTML, "inv.invoice_no || inv.document_type") {
 		t.Fatal("do not fall back invoice_no to document_type in list cells")
 	}
-	if strings.Contains(adminHTML, "$('#statPendingBills')") || strings.Contains(adminHTML, "$('#ctaPendingBills')") {
-		t.Fatal("bill sync UI paused: do not reference removed hub bills elements")
-	}
+
 	if strings.Count(adminHTML, "invoiceListEmptyCellHtml(") != 2 {
 		t.Fatal("invoiceListEmptyCellHtml must appear only in def and refreshInvoices")
 	}
@@ -538,9 +507,7 @@ func TestAdminHTMLInvoiceHubLayout(t *testing.T) {
 	if !strings.Contains(section, `class="hub-entry-strip"`) {
 		t.Fatal("invoice hub must use compact hub-entry-strip")
 	}
-	if strings.Contains(section, `hub-bills-cta`) || strings.Contains(section, `id="ctaPendingBills"`) {
-		t.Fatal("bill sync UI paused: hub must not expose bills CTA")
-	}
+
 	if !strings.Contains(section, `id="ctaNewOrder"`) {
 		t.Fatal("hub must expose ctaNewOrder")
 	}
@@ -641,9 +608,7 @@ func TestAdminHTMLHomeCtaPeerAndFocus(t *testing.T) {
 	if !strings.Contains(adminHTML, `id="ctaNewOrder"`) {
 		t.Fatal("home must expose ctaNewOrder")
 	}
-	if strings.Contains(adminHTML, `id="ctaPendingBills"`) {
-		t.Fatal("bill sync UI paused: must not expose ctaPendingBills")
-	}
+
 	if n := strings.Count(adminHTML, "function focusHomePrimaryCta"); n != 1 {
 		t.Fatalf("focusHomePrimaryCta must appear exactly once, got %d", n)
 	}
@@ -656,21 +621,14 @@ func TestAdminHTMLHomeCtaPeerAndFocus(t *testing.T) {
 	if strings.Contains(adminHTML, "suppressHomeCtaFocus") {
 		t.Fatal("remove suppressHomeCtaFocus; use appShellIsOn in focusHomePrimaryCta")
 	}
-	focusIdx := strings.Index(adminHTML, "function focusHomePrimaryCta")
-	if focusIdx < 0 {
-		t.Fatal("missing focusHomePrimaryCta")
-	}
-	focusBody := adminHTML[focusIdx : focusIdx+400]
-	if strings.Contains(focusBody, "ctaPendingBills") || strings.Contains(focusBody, "openBillCount > 0") {
-		t.Fatal("focusHomePrimaryCta must only focus ＋开票 while bill sync UI paused")
-	}
+
 	if n := strings.Count(adminHTML, "function loadViewData"); n != 1 {
 		t.Fatalf("loadViewData must be the ONLY view data loader, got %d", n)
 	}
 	if n := strings.Count(adminHTML, "await loadViewData(name)"); n != 1 {
 		t.Fatalf("showView must await loadViewData exactly once, got %d", n)
 	}
-	for _, view := range []string{"invoices", "products", "customers", "bills", "settings"} {
+	for _, view := range []string{"invoices", "products", "customers", "settings"} {
 		needle := "name === '" + view + "'"
 		if !strings.Contains(adminHTML[strings.Index(adminHTML, "async function loadViewData"):], needle) {
 			t.Fatalf("loadViewData must handle %s", view)
@@ -772,86 +730,6 @@ func TestAdminHTMLProductWorkbenchUnique(t *testing.T) {
 	orderHead := adminHTML[orderTotal-80 : orderTotal+80]
 	if strings.Contains(orderHead, "data-sheet-close") {
 		t.Fatal("in-page order sheets must not get a modal close button")
-	}
-}
-
-func TestAdminHTMLBillDraftEventsUnique(t *testing.T) {
-	for _, fn := range []string{
-		"function updateBillsNavBadge",
-		"function startBillDraftEvents",
-		"function stopBillDraftEvents",
-		"function validatePortugueseNif",
-		"function openBillDetail",
-		"function renderBillSplitWorkbench",
-		"function mapAllocPeople",
-		"function selectSplitPerson",
-		"function applySplitMarkerNameFromInput",
-		"function buildAllocationForCommit",
-		"function discardSplitLocalEdits",
-		"function applySplitDetailAllocation",
-		"function issueBill",
-		"function localRemainingMap",
-		"function paintSplitPoolAndHint",
-		"function splitOverAllocMessages",
-		"function assertSplitNotOverAllocated",
-		"function onSplitQtyEdited",
-		"function syncCurrentSharesFromDom",
-		"function coalescePersonShares",
-		"function upsertPersonShare",
-		"function shareLineGrossAmount",
-		"function personGrossPreview",
-	} {
-		if n := strings.Count(adminHTML, fn); n != 1 {
-			t.Fatalf("%s must appear exactly once, got %d", fn, n)
-		}
-	}
-	if strings.Contains(adminHTML, "此人已有该菜") {
-		t.Fatal("reject-on-duplicate share must be removed; upsertPersonShare merges qty")
-	}
-	if strings.Count(adminHTML, `id="splitPersonTotal"`) != 1 {
-		t.Fatal("splitPersonTotal must exist exactly once")
-	}
-	if strings.Contains(adminHTML, "cur.shares.push({ line_key: key") {
-		t.Fatal("pool add must not push duplicate shares; use upsertPersonShare only")
-	}
-	if strings.Contains(adminHTML, "new EventSource('/local/v1/events')") {
-		t.Fatal("bill sync UI paused: Admin must not open EventSource for bill drafts")
-	}
-	if strings.Contains(adminHTML, "setInterval(() =>") || strings.Contains(adminHTML, "setInterval(function") {
-		t.Fatal("do not poll refreshBills via setInterval")
-	}
-	if strings.Contains(adminHTML, `id="navBillsBadge"`) || strings.Contains(adminHTML, `id="navBills"`) {
-		t.Fatal("bill sync UI paused: sidebar must not include bills nav/badge")
-	}
-	if strings.Contains(adminHTML, "addEventListener('bill_drafts_changed'") {
-		t.Fatal("bill sync UI paused: must not listen for bill_drafts_changed")
-	}
-	if strings.Contains(adminHTML, "function isNineDigitNif") {
-		t.Fatal("replace isNineDigitNif with validatePortugueseNif Mod-11")
-	}
-	if strings.Count(adminHTML, `id="view-bill-split"`) != 1 {
-		t.Fatal("bill split must be dedicated main view view-bill-split")
-	}
-	if strings.Count(adminHTML, `id="splitAllocHint"`) != 1 {
-		t.Fatal("over-alloc live hint splitAllocHint must exist exactly once")
-	}
-	if strings.Contains(adminHTML, `id="billDetail"`) {
-		t.Fatal("legacy billDetail under list must be removed")
-	}
-	if strings.Contains(adminHTML, `id="btnSplitAddPerson"`) || strings.Contains(adminHTML, `id="btnSplitSaveAlloc"`) {
-		t.Fatal("remove Add/Save split buttons; marker name + issue-commit only")
-	}
-	if strings.Contains(adminHTML, "function saveSplitAllocation") {
-		t.Fatal("saveSplitAllocation removed; commitSplitAllocationForIssue is the ONLY allocation PUT")
-	}
-	if strings.Contains(adminHTML, "/allocation") {
-		t.Fatal("local allocation PUT endpoint was removed; split lives in restaurant-ordering")
-	}
-	if strings.Contains(adminHTML, "function remainingMap") {
-		t.Fatal("remove remainingMap; localRemainingMap is the ONLY pool calculator")
-	}
-	if strings.Count(adminHTML, "b.disabled = !!done") != 0 {
-		t.Fatal("issued chips must stay clickable (read-only); do not disable")
 	}
 }
 
@@ -998,10 +876,7 @@ func TestAdminHTMLInvoiceListColumnsUnique(t *testing.T) {
 	if strings.Contains(adminHTML, "inv.print_status") && strings.Contains(adminHTML, "refreshInvoices") {
 		// print_status only in detail modal renderer, not list row template
 		idx := strings.Index(adminHTML, "async function refreshInvoices")
-		endFn := strings.Index(adminHTML[idx:], "async function refreshBills")
-		if endFn < 0 {
-			endFn = strings.Index(adminHTML[idx:], "function renderInvoiceHubStats")
-		}
+		endFn := strings.Index(adminHTML[idx:], "function renderInvoiceHubStats")
 		if endFn > 0 && strings.Contains(adminHTML[idx:idx+endFn], "inv.print_status") {
 			t.Fatal("invoice list must not render print_status column")
 		}
@@ -1210,8 +1085,8 @@ func TestAdminHTMLConfirmActionSinglePath(t *testing.T) {
 		t.Fatalf("CONFIRM_ACTION_REASON_MAX must be declared once as 50, got %d", n)
 	}
 	nCalls := strings.Count(adminHTML, "openConfirmAction({") - strings.Count(adminHTML, "function openConfirmAction({")
-	if nCalls != 8 {
-		t.Fatalf("openConfirmAction must be called from exactly 8 sites, got %d", nCalls)
+	if nCalls != 7 {
+		t.Fatalf("openConfirmAction must be called from exactly 7 sites, got %d", nCalls)
 	}
 	// PF/GR/GT annul must collect reason from the confirm modal (SAF-T ≤50), not hard-code Cancelado.
 	annulIdx := strings.Index(adminHTML, "$('#btnInvoiceDetailAnnulPf').onclick")
@@ -1403,5 +1278,24 @@ func TestAdminGRShipPointsStructured(t *testing.T) {
 	}
 	if strings.Contains(adminHTML, "ship_from_address") || strings.Contains(adminHTML, "ship_to_address") {
 		t.Fatal("admin must not send legacy free-text ship addresses")
+	}
+}
+
+// A retry after a lost reply must reuse the id of the open NC/ND form, or it credits twice.
+func TestAdminHTMLAdjustRequestIDPerForm(t *testing.T) {
+	if n := strings.Count(adminHTML, "request_id: adjustRequestId,"); n != 2 {
+		t.Fatalf("NC and ND must both send adjustRequestId, got %d", n)
+	}
+	if n := strings.Count(adminHTML, "adjustRequestId = "); n != 2 { // declaration + openAdjustModal
+		t.Fatalf("adjustRequestId must only be set when the form opens, got %d", n)
+	}
+}
+
+func TestAdminHTMLOrderLineKeepsSourceDiscount(t *testing.T) {
+	for _, s := range []string{"before: Number(ln.line_before_discount)", "discount: Number(ln.discount_amount)",
+		"out.line_before_discount = ", "out.discount_amount = "} {
+		if strings.Count(adminHTML, s) != 1 {
+			t.Fatalf("PF / GR to invoice must carry the discount: missing %q", s)
+		}
 	}
 }

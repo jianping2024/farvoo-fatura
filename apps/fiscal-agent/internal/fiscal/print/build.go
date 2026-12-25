@@ -51,20 +51,16 @@ type BuildInput struct {
 
 // LineAmounts is frozen line money for the print payload.
 type LineAmounts struct {
-	LineNumber         int
-	ProductCode        string
 	ProductDescription string
 	DisplayName        string
 	Quantity           string
-	UnitOfMeasure      string
-	UnitPriceGross     string
-	UnitPriceNet       string
-	LineGross          string
+	UnitPriceGross     string // list price
+	LineBeforeDiscount string
+	DiscountAmount     string
+	LineGross          string // paid
 	LineNet            string
 	LineTax            string
 	VATRate            string
-	TaxCode            string
-	ProductType        string
 }
 
 // BuildPayload is the ONLY constructor for frozen fiscal print payloads.
@@ -75,7 +71,7 @@ func BuildPayload(in BuildInput) (*Payload, string, error) {
 	}
 	var lines []LineBlock
 	for _, ln := range in.Lines {
-		lines = append(lines, LineBlock{
+		block := LineBlock{
 			Description:    ln.ProductDescription,
 			DisplayName:    ln.DisplayName,
 			Quantity:       ln.Quantity,
@@ -84,7 +80,13 @@ func BuildPayload(in BuildInput) (*Payload, string, error) {
 			LineGross:      ln.LineGross,
 			LineNet:        ln.LineNet,
 			LineTax:        ln.LineTax,
-		})
+		}
+		if discount, err := compliance.ParseDecimal(ln.DiscountAmount); err != nil {
+			return nil, "", err
+		} else if discount.IsPositive() {
+			block.LineBeforeDiscount, block.DiscountAmount = ln.LineBeforeDiscount, ln.DiscountAmount
+		}
+		lines = append(lines, block)
 	}
 	var taxRows []TaxSummaryRow
 	for _, b := range in.Buckets {

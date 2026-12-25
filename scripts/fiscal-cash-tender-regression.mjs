@@ -7,7 +7,6 @@ import { spawn } from 'node:child_process';
 import { mkdirSync, rmSync, existsSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { randomUUID } from 'node:crypto';
 import {
   DEFAULT_PIN, ensureAdminSession, envWithCookie, fiscalAgentTestEnv,
 } from './fiscal-session-helper.mjs';
@@ -164,7 +163,6 @@ async function main() {
       ['syncCashTenderWrap once', (html.match(/function syncCashTenderWrap/g) || []).length === 1],
       ['readCashTenderedOrToast once', (html.match(/function readCashTenderedOrToast/g) || []).length === 1],
       ['invCashTenderWrap', html.includes('id="invCashTenderWrap"')],
-      ['splitCashTenderWrap', html.includes('id="splitCashTenderWrap"')],
     ];
     for (const [name, ok] of checks) record(`admin-html ${name}`, ok);
   } catch (e) {
@@ -239,39 +237,6 @@ async function main() {
   } catch (e) {
     const msg = String(e);
     record('underpay rejected', /tendered less than amount/i.test(msg), msg.slice(0, 120));
-  }
-
-  // 6) bill-draft issue with tendered
-  try {
-    const draftId = randomUUID();
-    const saleId = `sale-tender-${Date.now()}`;
-    const now = new Date().toISOString();
-    const payload = JSON.stringify({
-      request_id: `req-${saleId}`, source_system: 'farvoo', source_sale_id: saleId,
-      scope_type: 'whole_table', gross_total: '12.50', table_display_name: 'T-TEND',
-      lines: [{
-        item_code: 'TEND1', name: 'Tender Item', qty: '1',
-        unit_price_gross: '12.50', line_gross: '12.50', vat_rate: '23.00',
-      }],
-    });
-    await run('sqlite3', [dbPath, `
-      INSERT INTO bill_sync_drafts(id, request_id, source_sale_id, payload_json, allocation_json, allocation_revision, status, cloud_job_id, created_at, updated_at)
-      VALUES ('${draftId}', 'req-${saleId}', '${saleId}', '${payload.replace(/'/g, "''")}', '{}', 0, 'open', 'job-tend', '${now}', '${now}');
-    `]);
-    const issued = await uatJson('req', 'POST', `/local/v1/bill-drafts/${draftId}/issue`, '--body', JSON.stringify({
-      station_id: 'st-tender',
-      mode: 'whole_table',
-      document_type: 'FS',
-      payment_method: 'CASH',
-      tendered: '15.00',
-    }));
-    const docId = issued.document_id || issued.DocumentID || '';
-    const row = (await run('sqlite3', [dbPath,
-      `SELECT amount||'|'||IFNULL(tendered,'')||'|'||IFNULL(change_due,'') FROM invoice_payments WHERE invoice_id='${docId}';`,
-    ])).trim();
-    record('draft-issue CASH+tendered', row === '12.50|15.00|2.50', row);
-  } catch (e) {
-    record('draft-issue CASH+tendered', false, String(e).slice(0, 200));
   }
 
   console.log('\n=== CASH-TENDER SUMMARY ===');

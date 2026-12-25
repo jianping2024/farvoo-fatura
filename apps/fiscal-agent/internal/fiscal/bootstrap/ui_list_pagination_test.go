@@ -123,7 +123,6 @@ func TestAdminListToolbarUnique(t *testing.T) {
 	}
 	for _, id := range []string{
 		`id="btnRefreshInvoices"`,
-		`id="btnRefreshBills"`,
 		`id="btnRefreshProducts"`,
 		`id="btnRefreshCustomers"`,
 		`id="btnOperatorsRefresh"`,
@@ -135,7 +134,7 @@ func TestAdminListToolbarUnique(t *testing.T) {
 			t.Fatalf("%s must exist exactly once", id)
 		}
 	}
-	if strings.Count(adminHTML, `class="btn-toolbar btn-toolbar--icon"`) < 8 {
+	if strings.Count(adminHTML, `class="btn-toolbar btn-toolbar--icon"`) < 7 {
 		t.Fatal("list refresh controls must use btn-toolbar btn-toolbar--icon")
 	}
 	if strings.Contains(adminHTML, "btn-icon-refresh") {
@@ -167,7 +166,6 @@ func TestAdminHTMLInvoiceListPaginationUnique(t *testing.T) {
 		`id="invoiceListPagination"`,
 		`id="productsListPagination"`,
 		`id="customersListPagination"`,
-		`id="billsListPagination"`,
 		`id="invoiceFilterPanel"`,
 		`id="btnInvoiceFilter"`,
 	} {
@@ -175,7 +173,7 @@ func TestAdminHTMLInvoiceListPaginationUnique(t *testing.T) {
 			t.Fatalf("%s must exist exactly once", id)
 		}
 	}
-	if strings.Count(adminHTML, "admin-list-panel") < 4 {
+	if strings.Count(adminHTML, "admin-list-panel") < 3 {
 		t.Fatal("browse lists must use admin-list-panel shell")
 	}
 	for _, fn := range []string{
@@ -185,7 +183,6 @@ func TestAdminHTMLInvoiceListPaginationUnique(t *testing.T) {
 		"function initInvoiceFilters",
 		"function initProductListPanel",
 		"function initCustomerListPanel",
-		"function renderClientPaginatedTable",
 		"function resetInvoiceListPage",
 		"function setInvoiceFilterPanelOpen",
 		"async function refreshInvoiceHubStats",

@@ -151,7 +151,7 @@ func validateGRCustomer(c domain.CustomerInput, vatPayer bool) error {
 
 // applyManualRecipient is the ONLY manual GR/GT recipient step after BuildManualSaleSnapshot:
 // form address onto the snapshot; a non-VAT recipient keeps the typed name with an empty TaxID.
-// BuildManualSaleSnapshot (via ApplyCustomerOverride) stores tax id 999999990 when NIF is empty
+// BuildManualSaleSnapshot (via domain.ApplyBuyer) stores tax id 999999990 when NIF is empty
 // and keeps a supplied name. GR/GT must not inherit that tax id.
 func applyManualRecipient(snap *domain.SaleSnapshot, in catalog.ManualIssueInput, vatPayer bool) {
 	if a := strings.TrimSpace(in.CustomerAddress); a != "" {

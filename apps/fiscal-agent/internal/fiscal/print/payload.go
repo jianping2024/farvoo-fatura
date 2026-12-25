@@ -57,6 +57,9 @@ type LineBlock struct {
 	LineGross      string `json:"line_gross"`
 	LineNet        string `json:"line_net"`
 	LineTax        string `json:"line_tax"`
+	// Only on a discounted line: the row prints LineBeforeDiscount, then the discount below it.
+	LineBeforeDiscount string `json:"line_before_discount,omitempty"`
+	DiscountAmount     string `json:"discount_amount,omitempty"`
 }
 
 type TaxSummaryRow struct {

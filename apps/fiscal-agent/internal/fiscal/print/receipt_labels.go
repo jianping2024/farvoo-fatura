@@ -19,6 +19,7 @@ type ReceiptLabels struct {
 	HeaderPrice       string
 	HeaderDesc        string
 	Sum               string
+	Discount          string // line under a discounted item
 	Net               string
 	VAT               string // column / money label "IVA" (same both langs)
 	Total             string
@@ -56,6 +57,7 @@ func receiptLabels(invoiceLocale string) ReceiptLabels {
 			HeaderPrice:       "Price",
 			HeaderDesc:        "VAT%-Desc",
 			Sum:               "Sum",
+			Discount:          "Discount",
 			Net:               "Net",
 			VAT:               "IVA",
 			Total:             "TOTAL",
@@ -88,6 +90,7 @@ func receiptLabels(invoiceLocale string) ReceiptLabels {
 			HeaderPrice:       "Preço",
 			HeaderDesc:        "IVA%-Desc",
 			Sum:               "Soma",
+			Discount:          "Desconto",
 			Net:               "Líquido",
 			VAT:               "IVA",
 			Total:             "TOTAL",

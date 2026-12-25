@@ -1,0 +1,135 @@
+package service
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log"
+	"strings"
+
+	"farvoo-fiscal-agent/internal/fiscal/billsync"
+	"farvoo-fiscal-agent/internal/fiscal/domain"
+	"farvoo-fiscal-agent/internal/fiscal/store"
+)
+
+// AutoIssueContext is Agent-local issuer identity for restaurant tickets (no Admin session).
+type AutoIssueContext struct {
+	OperatorID          string
+	StationID           string
+	FiscalTerminalID    string
+	FiscalTerminalLabel string
+}
+
+// ResolveAutoIssueContext is the ONLY resolver for restaurant ticket operator/station/terminal.
+// Station = local_default_station_id; operator = first active login operator (role order).
+func (s *FiscalService) ResolveAutoIssueContext() (AutoIssueContext, error) {
+	if s == nil || s.db == nil {
+		return AutoIssueContext{}, fmt.Errorf("fiscal: service not configured")
+	}
+	station, err := s.db.GetLocalDefaultStation(s.storeID)
+	if err != nil {
+		return AutoIssueContext{}, err
+	}
+	station = strings.TrimSpace(station)
+	if station == "" {
+		return AutoIssueContext{}, coded("station_required", "set a default print station first")
+	}
+	ops, err := s.db.ListOperatorsForLogin(s.storeID)
+	if err != nil {
+		return AutoIssueContext{}, err
+	}
+	if len(ops) == 0 {
+		return AutoIssueContext{}, coded("operator_required", "no active operator to issue restaurant tickets")
+	}
+	return AutoIssueContext{
+		OperatorID:          ops[0].ID,
+		StationID:           station,
+		FiscalTerminalID:    domain.LoopbackFiscalTerminalID,
+		FiscalTerminalLabel: "127.0.0.1",
+	}, nil
+}
+
+// ProcessBillSyncJob is the ONLY service entry for a cloud job (billsync.Puller.ProcessJob): reprint an
+// existing document, or turn one checkout ticket into one signed invoice.
+// A ticket that was already issued returns its original document before anything else is checked, so
+// a resend with another NIF or after a credit note never signs twice. A refused ticket leaves
+// nothing behind; every retry starts from the payload it brings.
+func (s *FiscalService) ProcessBillSyncJob(ctx context.Context, job billsync.CloudJob) (*domain.IssueResult, error) {
+	if s == nil || s.db == nil {
+		return nil, fmt.Errorf("fiscal: service not configured")
+	}
+	in, err := billsync.ParseJob(job.Payload)
+	if err != nil {
+		return nil, err
+	}
+	if in.ReprintDocumentID != "" {
+		return s.reprintForBillSync(ctx, in.ReprintDocumentID)
+	}
+
+	prior, err := s.db.GetTicketSale(s.storeID, billsync.SourceSystem, in.Ticket.TicketID)
+	if err == nil {
+		return issueResult(prior), nil
+	}
+	if !errors.Is(err, store.ErrNotFound) {
+		return nil, mapBillSyncErr(err)
+	}
+	sale, err := in.Ticket.Sale()
+	if err != nil {
+		return nil, err
+	}
+	aic, err := s.ResolveAutoIssueContext()
+	if err != nil {
+		return nil, mapBillSyncErr(err)
+	}
+	res, err := s.IssueDocument(ctx, domain.IssueRequest{
+		StoreID: s.storeID, RequestID: "ticket:" + in.Ticket.TicketID, OperatorID: aic.OperatorID, StationID: aic.StationID,
+		FiscalTerminalID: aic.FiscalTerminalID, FiscalTerminalLabel: aic.FiscalTerminalLabel,
+		Snapshot: sale.Snapshot,
+	}, sale.DocumentType)
+	if err != nil {
+		return nil, mapBillSyncErr(err)
+	}
+	// The invoice is signed: a catalogue failure must not report the ticket as refused.
+	for _, p := range sale.Products {
+		if _, _, err := s.db.UpsertFiscalProductByCode(p); err != nil {
+			log.Printf("fiscal: ticket %s issued as %s, product %s not saved: %v", in.Ticket.TicketID, res.InvoiceNo, p.ProductCode, err)
+		}
+	}
+	return res, nil
+}
+
+func (s *FiscalService) reprintForBillSync(ctx context.Context, documentID string) (*domain.IssueResult, error) {
+	aic, err := s.ResolveAutoIssueContext()
+	if err != nil {
+		return nil, mapBillSyncErr(err)
+	}
+	if _, err := s.ReprintDocument(ctx, documentID, aic.OperatorID, aic.StationID); err != nil {
+		return nil, mapBillSyncErr(err)
+	}
+	rec, err := s.db.GetIssueRecordByID(documentID)
+	if err != nil {
+		return nil, mapBillSyncErr(err)
+	}
+	return issueResult(rec), nil
+}
+
+func mapBillSyncErr(err error) error {
+	if err == nil {
+		return nil
+	}
+	if ie := billsync.AsIngestError(err); ie != nil {
+		return err
+	}
+	var ce *CodedError
+	if errors.As(err, &ce) {
+		return billsync.NewIngestError(ce.Code, ce.Msg)
+	}
+	var te *domain.SAFTTextError
+	if errors.As(err, &te) {
+		return billsync.NewIngestError(ErrCodeSAFTTextInvalid, te.Error())
+	}
+	if errors.Is(err, store.ErrNotFound) {
+		return billsync.NewIngestError(ErrCodeNotFound, err.Error())
+	}
+	return billsync.NewIngestError(billsync.CodePersistFailed, err.Error())
+}

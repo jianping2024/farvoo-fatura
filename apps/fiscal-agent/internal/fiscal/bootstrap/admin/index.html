@@ -371,7 +371,7 @@
       border: 1px solid var(--line); border-radius: 999px; padding: 0.2rem 0.65rem;
     }
     .home-body { padding: 0 0 1.5rem; }
-    /* ONLY invoice-hub entry strip (metric + bills CTA + new issue; no tall KPI cards). */
+    /* ONLY invoice-hub entry strip (metric + new issue; no tall KPI cards). */
     .hub-entry-strip {
       display: flex; flex-wrap: wrap; align-items: stretch; gap: 0.65rem;
       margin-bottom: 0.85rem;
@@ -395,8 +395,6 @@
     .hub-stat-hint {
       margin: 0 0 0.85rem; font-size: 0.75rem; color: var(--muted); font-weight: 600;
     }
-    /* Peer hub CTAs: bills (rest) then #ctaNewOrder (primary) — same height. */
-    /* Bill sync UI paused: hub exposes ＋开票 only (no bills CTA). */
     .hub-entry-strip > #ctaNewOrder {
       display: inline-flex; align-items: center; gap: 0.65rem;
       min-height: 2.75rem; margin: 0; padding: 0.5rem 1rem;
@@ -475,14 +473,6 @@
     tr.clickable:hover { background: #f7f3ea; }
     .actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.85rem; }
     .split { display: grid; grid-template-columns: 1.1fr 0.9fr; gap: 0.85rem; }
-    .bill-split-grid { grid-template-columns: 1.1fr 1.2fr 0.9fr; }
-    @media (max-width: 1100px) {
-      .bill-split-grid { grid-template-columns: 1fr 1fr; }
-      .bill-split-grid #splitIssueRail { grid-column: 1 / -1; }
-    }
-    .person-chips { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.75rem 0 1rem; }
-    .person-chips button { border-radius: 999px; padding: 0.35rem 0.85rem; }
-    .person-chips button.active { outline: 2px solid #2d6a4f; }
     .cta-big {
       display: inline-flex; align-items: center; text-align: left; padding: 0.65rem 1.25rem;
       background: linear-gradient(135deg, var(--brand-dark), var(--brand-mid));
@@ -976,89 +966,6 @@
                 <button type="button" class="secondary hidden" id="btnOrderReprint" data-i18n="action.reprint">重打</button>
                 <button type="button" class="secondary" id="btnOrderInvoiceCancel" data-i18n="common.cancel">取消</button>
               </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section class="view hidden rest-only" id="view-bills">
-        <div class="topbar">
-          <div>
-            <h1 data-i18n="nav.bills">账单</h1>
-          </div>
-        </div>
-        <div class="panel admin-list-panel">
-          <div class="admin-list-toolbar">
-            <div class="admin-list-toolbar__search">
-              <label for="billsSearch" data-i18n="common.search">搜索</label>
-              <input id="billsSearch" placeholder="桌号" data-i18n="bills.search_ph" data-i18n-attr="placeholder" autocomplete="off" />
-            </div>
-            <div class="admin-list-toolbar__actions">
-              <button type="button" class="btn-toolbar btn-toolbar--icon" id="btnRefreshBills" data-i18n="common.refresh" data-i18n-attr="aria-label title" aria-label="刷新" title="刷新">↻</button>
-            </div>
-          </div>
-          <div class="table-scroll">
-            <table class="list-table">
-              <thead><tr><th data-i18n="col.table">桌号</th><th data-i18n="col.scope">范围</th><th data-i18n="col.amount">金额</th><th data-i18n="col.synced_at">同步时间</th><th class="col-actions"></th></tr></thead>
-              <tbody id="billsTbody"></tbody>
-            </table>
-          </div>
-          <div id="billsListPagination"></div>
-        </div>
-      </section>
-
-      <section class="view hidden rest-only" id="view-bill-split">
-        <div class="topbar">
-          <div>
-            <h1 id="splitTitle"></h1>
-          </div>
-          <div class="actions">
-            <button type="button" class="secondary" id="btnSplitBack" data-i18n="common.back_list">返回列表</button>
-            <button type="button" class="secondary" id="btnSplitDiscard" data-i18n="split.discard">不再处理未开部分</button>
-          </div>
-        </div>
-        <p class="hint" id="splitProgress">—</p>
-        <p class="hint" id="splitAllocHint" style="display:none;color:#b00020"></p>
-        <div class="person-chips" id="splitPersonChips"></div>
-        <div class="split bill-split-grid">
-          <div class="panel">
-            <h2 data-i18n="split.pool">剩余菜品</h2>
-            <table>
-              <thead><tr><th data-i18n="split.dish">菜品</th><th data-i18n="split.remaining">剩余</th><th></th></tr></thead>
-              <tbody id="splitPoolBody"></tbody>
-            </table>
-            <div class="actions" id="splitWholeActions">
-              <button type="button" id="btnSplitWholeIssue" data-i18n="split.whole_issue">整桌签发一张</button>
-            </div>
-          </div>
-          <div class="panel">
-            <h2><span data-i18n="split.current">当前人 ·</span> <span id="splitCurrentName">—</span></h2>
-            <div class="field"><label data-i18n="split.marker">分单标记名</label><input id="splitPersonName" placeholder="输入姓名即建人 / 可改未开人" data-i18n="split.marker_ph" data-i18n-attr="placeholder" /></div>
-            <table>
-              <thead><tr><th data-i18n="split.dish">菜品</th><th data-i18n="split.col.whole">整</th><th data-i18n="split.col.num">分子</th><th data-i18n="split.col.den">分母</th><th data-i18n="col.subtotal">小计</th><th></th></tr></thead>
-              <tbody id="splitShareBody"></tbody>
-            </table>
-            <p class="hint" id="splitPersonTotal" data-i18n="split.estimate">本票预估 —</p>
-          </div>
-          <div class="panel" id="splitIssueRail">
-            <h2 data-i18n="split.issue">开票</h2>
-            <div class="field">
-              <label data-i18n="doc.type">发票类型</label>
-              <select id="splitDocType"></select>
-            </div>
-            <div class="field"><label data-i18n="buyer.nif">购方 NIF</label><input id="splitNif" placeholder="空 = 散客" data-i18n="buyer.nif_ph_short" data-i18n-attr="placeholder" list="customerNifList" /></div>
-            <div class="field"><label data-i18n="buyer.name">购方名称</label><input id="splitName" placeholder="Consumidor Final（票面购方）" data-i18n="buyer.name_ph" data-i18n-attr="placeholder" /></div>
-            <div class="field">
-              <label data-i18n="pay.label">付款方式</label>
-              <select id="splitPay"></select>
-            </div>
-            <div class="field cash-tender-wrap hidden" id="splitCashTenderWrap">
-              <label data-i18n="pay.tendered">实收金额</label>
-              <input id="splitTendered" inputmode="decimal" autocomplete="off" placeholder="0.00" />
-              <p class="hint"><span data-i18n="pay.change">找零</span>: <strong id="splitChange">—</strong></p>
-            </div>
-            <div class="actions">
-              <button type="button" id="btnSplitPersonIssue" data-i18n="split.issue_person">签发此人发票</button>
             </div>
           </div>
         </div>
@@ -1902,8 +1809,6 @@
   const SALE_DOC_TYPES = ['FT', 'FS', 'FR'];
   /** Manual issue dropdown catalog: sales + PF + GR + GT (filtered by ACTIVE series). */
   const MANUAL_DOC_TYPES = ['FT', 'FS', 'FR', 'PF', 'GR', 'GT'];
-  /** Bill-sync issue types only (FT + FS); FR is manual path. */
-  const BILL_SYNC_DOC_TYPES = ['FT', 'FS'];
   /** Invoice list tab catalog order (excluding 全部); visibility = ACTIVE series. */
   const INVOICE_LIST_DOC_TYPE_CATALOG = ['FT', 'FS', 'FR', 'NC', 'ND', 'RG', 'PF', 'GR', 'GT'];
   /** ONLY document_type → setup.status *_series_ok key. */
@@ -1941,12 +1846,6 @@
     });
   }
 
-  /** ONLY bill-sync issue types that have ACTIVE series. */
-  function enabledBillSyncDocTypes(st) {
-    return BILL_SYNC_DOC_TYPES.filter(function (code) {
-      return docTypeHasActiveSeries(st, code);
-    });
-  }
   const PAYMENT_METHODS = ['CASH', 'CARD', 'MBWAY', 'MULTIBANCO', 'MIXED', 'ACCOUNT', 'OTHER'];
   /** Settling methods for RG receipt (no ACCOUNT). */
   const RECEIPT_PAYMENT_METHODS = ['CASH', 'CARD', 'MBWAY', 'MULTIBANCO', 'MIXED', 'OTHER'];
@@ -1992,24 +1891,6 @@
   function orderCashTenderDue() {
     if (!currentOrder) return 0;
     return orderMoneyBreakdown(currentOrder).gross;
-  }
-
-  /** ONLY draft-level gross preview for whole-table cash tender. */
-  function draftGrossPreview(detail) {
-    const lines = sourceLinesOf(detail || {});
-    let g = 0;
-    lines.forEach(function (ln) {
-      const v = parseFloat(ln.line_gross || ln.LineGross || 0);
-      if (Number.isFinite(v)) g += v;
-    });
-    return Math.round(g * 100) / 100;
-  }
-
-  /** ONLY due amount for split-rail cash tender UI (current person if any, else draft). */
-  function splitCashTenderDue() {
-    const person = currentSplitPerson();
-    if (person) return personGrossPreview(currentBillDetail, person).gross;
-    return draftGrossPreview(currentBillDetail);
   }
 
   function parseMoneyCents(rawVal) {
@@ -2189,23 +2070,11 @@
       const cur = pickEnabledDocType(docSel.value || DEFAULT_SALE_DOC, enabled, DEFAULT_SALE_DOC);
       docSel.innerHTML = saleDocTypeOptionsHtml(cur, enabled.length ? enabled : [DEFAULT_SALE_DOC]);
     }
-    const splitSel = $('#splitDocType');
-    if (splitSel) {
-      const enabled = enabledBillSyncDocTypes(setupStatusCache);
-      const cur = pickEnabledDocType(splitSel.value || DEFAULT_SALE_DOC, enabled, DEFAULT_SALE_DOC);
-      splitSel.innerHTML = saleDocTypeOptionsHtml(cur, enabled.length ? enabled : [DEFAULT_SALE_DOC]);
-    }
     const paySel = $('#invPay');
     if (paySel) {
       const cur = paySel.value || 'CASH';
       paySel.innerHTML = paymentMethodOptionsHtml();
       paySel.value = cur;
-    }
-    const splitPay = $('#splitPay');
-    if (splitPay) {
-      const cur = splitPay.value || 'CASH';
-      splitPay.innerHTML = paymentMethodOptionsHtml();
-      splitPay.value = cur;
     }
     const reg = $('#orderRegister');
     if (reg) {
@@ -2217,9 +2086,7 @@
       reg.value = cur;
     }
     syncSaleDocTypeSuggestion($('#docType'), $('#invNif'), $('#invPay'));
-    syncSaleDocTypeSuggestion($('#splitDocType'), $('#splitNif'), $('#splitPay'));
     syncCashTenderWrap($('#invPay'), $('#invCashTenderWrap'), $('#invTendered'), $('#invChange'), orderCashTenderDue);
-    syncCashTenderWrap($('#splitPay'), $('#splitCashTenderWrap'), $('#splitTendered'), $('#splitChange'), splitCashTenderDue);
   }
 
   /** ONLY Admin locale apply: chrome + dynamic panes + lists + mode. */
@@ -2235,7 +2102,7 @@
       renderHomeGreeting(loggedInOperator.display_name || FiscalAdminI18n.t('home.greet.operator_fallback'));
     }
     if (setupStatusCache) applySettingsStatusUI(setupStatusCache);
-    [billsListPaginationCtrl, productListPaginationCtrl,
+    [productListPaginationCtrl,
       customerListPaginationCtrl, invoiceListPaginationCtrl, auditLogPaginationCtrl,
       invoiceDateFilterCtrl, saftDateRangeCtrl, movementDatePicker, movementTimePicker]
       .forEach(function (c) { if (c && c.relabel) c.relabel(); });
@@ -2247,11 +2114,9 @@
       void loadPrinterStations().catch(function () {});
       void refreshEffectivePrintStation().catch(function () {});
       void refreshInvoiceHubStats().catch(function () {});
-      if (billsListReady) void refreshBills().catch(function () {});
       if (invoiceFiltersReady) void refreshInvoices().catch(function () {});
       if (productFiltersReady) void refreshProducts().catch(function () {});
       if (customerFiltersReady) void refreshCustomers().catch(function () {});
-      if (currentBillDetail) renderBillSplitWorkbench();
       if (currentOrder && !$('#view-order-new').classList.contains('hidden')) {
         renderOrderLines();
       }
@@ -2262,21 +2127,18 @@
   let mode = 'restaurant';
   let loggedInOperator = null;
   let currentOrder = null;
-  let currentBill = null;
-  let currentBillDetail = null;
   let catalogProducts = [];
   let productListCache = [];
   let catalogCustomers = [];
   /** product workbench mode: pick | create | edit — ONE form (#pCode…). */
   let productWorkbenchMode = 'pick';
-  /** last known open bill-draft count for toast-on-increase. */
-  let lastOpenBillCount = 0;
-  let billEventsSource = null;
   /** Session SetupStatus only — NEVER anonymous SetupStatusPublic (P1-S). */
   let setupStatusCache = null;
   /** ONLY login-page anonymous /setup/status (bootstrap_required). */
   let loginSetupPublicCache = null;
   let adjustTargetDetail = null;
+  /** One id per opened NC/ND form: a retry after a lost reply must not credit twice. */
+  let adjustRequestId = '';
   let adjustKind = null; // 'credit' | 'debit' — ONLY modal kind for NC/ND
   let adjustMode = 'partial';
 
@@ -2347,7 +2209,6 @@
       } catch (_) { /* offline */ }
       loggedInOperator = null;
       applyOperatorAccess();
-      stopBillDraftEvents();
       setupStatusCache = null;
       loginSetupPublicCache = null;
       pin = '';
@@ -2550,25 +2411,37 @@
     return s ? (s + '%') : '—';
   }
 
-  /** ONLY preview split of one gross line → net/tax (mirrors compliance.LineFromGross; vat is percent). */
-  function lineFromGrossPreview(qty, unitGross, vatPercent) {
-    const q = Number(qty) || 0;
-    const ug = Number(unitGross) || 0;
-    const ratePct = Number(vatPercent);
-    const rate = ((isFinite(ratePct) ? ratePct : 23) / 100);
-    const gross = Math.round(q * ug * 100) / 100;
-    const net = Math.round((gross / (1 + rate)) * 100) / 100;
-    const tax = Math.round((gross - net) * 100) / 100;
-    return { gross: gross, net: net, tax: tax };
+  /** Discount of an order line. Lines taken over from a PF / GR carry theirs; it follows an edited quantity. */
+  function orderLineDiscount(ln) {
+    if (!ln.discount) return 0;
+    if (ln.qty === ln.sourceQty) return ln.discount;
+    return Math.round(ln.discount * ln.qty / ln.sourceQty * 100) / 100;
   }
 
-  /** ONLY order-level net/tax/gross preview from lines (qty×price gross + ln.vat). */
+  /** ONLY preview of one order line → paid gross/net/tax (mirrors compliance.PriceLine; vat is percent). */
+  function orderLineMoney(ln) {
+    const taken = ln.before != null && ln.qty === ln.sourceQty;
+    const before = taken ? ln.before : Math.round((Number(ln.qty) || 0) * (Number(ln.price) || 0) * 100) / 100;
+    const ratePct = Number(ln.vat);
+    const rate = ((isFinite(ratePct) ? ratePct : 23) / 100);
+    const discount = orderLineDiscount(ln);
+    const gross = Math.round((before - discount) * 100) / 100;
+    const net = Math.round((gross / (1 + rate)) * 100) / 100;
+    const tax = Math.round((gross - net) * 100) / 100;
+    return { gross: gross, net: net, tax: tax, discount: discount };
+  }
+
+  function orderLineDiscountHtml(discount) {
+    return discount > 0 ? '<div class="hint">' + FiscalAdminI18n.t('order.discount') + ' −' + discount.toFixed(2) + '</div>' : '';
+  }
+
+  /** ONLY order-level net/tax/gross preview from lines (orderLineMoney). */
   function orderMoneyBreakdown(order) {
     let gross = 0, net = 0, tax = 0;
     if (order && order.lines) {
       for (let i = 0; i < order.lines.length; i++) {
         const ln = order.lines[i];
-        const p = lineFromGrossPreview(ln.qty, ln.price, ln.vat);
+        const p = orderLineMoney(ln);
         gross += p.gross;
         net += p.net;
         tax += p.tax;
@@ -2654,10 +2527,6 @@
   let auditFiltersReady = false;
   let customerSearchDebounce = null;
   let customerFiltersReady = false;
-  let billsListCache = [];
-  let billsListState = { page: 1, pageSize: FiscalUI.LIST_DEFAULT_PAGE_SIZE, filter: '' };
-  let billsListPaginationCtrl = null;
-  let billsListReady = false;
 
   /** ONLY Admin list/filter session wipe on logout (all list pages). Called only from forceLogout. */
   function resetAdminListSessionState() {
@@ -2672,10 +2541,7 @@
     productListPage = 1;
     customerListPage = 1;
     auditLogPage = 1;
-    billsListState.page = 1;
-    billsListState.filter = '';
     invoiceListCache = [];
-    billsListCache = [];
 
     setInvoiceListDocType('');
     setInvoiceFilterPanelOpen(false);
@@ -2686,7 +2552,7 @@
     }
     syncInvoiceFilterToggle();
 
-    ['invoiceSearch', 'productsSearch', 'customersSearch', 'billsSearch'].forEach(function (id) {
+    ['invoiceSearch', 'productsSearch', 'customersSearch'].forEach(function (id) {
       const el = $('#' + id);
       if (el) el.value = '';
     });
@@ -2694,7 +2560,7 @@
     if ($('#auditOperatorFilter')) $('#auditOperatorFilter').value = '';
 
     [
-      'invoicesTbody', 'productsTbody', 'customersTbody', 'billsTbody',
+      'invoicesTbody', 'productsTbody', 'customersTbody',
       'auditLogTbody', 'operatorsTbody', 'terminalsTbody'
     ].forEach(function (id) {
       const el = $('#' + id);
@@ -2705,7 +2571,6 @@
       [invoiceListPaginationCtrl, invoiceListPageSize],
       [productListPaginationCtrl, productListPageSize],
       [customerListPaginationCtrl, customerListPageSize],
-      [billsListPaginationCtrl, billsListState.pageSize],
       [auditLogPaginationCtrl, auditLogPageSize]
     ].forEach(function (pair) {
       const ctrl = pair[0];
@@ -2714,7 +2579,6 @@
     });
 
     renderInvoiceHubStats({ invoice_count: 0, gross_net_sum: '0', cash_gross_sum: '0', non_cash_gross_sum: '0', terminals: [] });
-    renderPendingBillsStat(0);
   }
 
   /** ONLY Hash display truncator (detail drawer preview: 前 8 … 后 4). */
@@ -2767,11 +2631,7 @@
   function formatInvoiceOrderCell(inv) {
     if (!inv) return '—';
     const table = String(inv.table_display_name || '').trim();
-    const person = String(inv.split_name || '').trim();
-    if (table) {
-      if (person) return FiscalAdminI18n.fmt('orders.source.table_person', { n: table, name: person });
-      return FiscalAdminI18n.fmt('orders.source.table', { n: table });
-    }
+    if (table) return FiscalAdminI18n.fmt('orders.source.table', { n: table });
     const sid = String(inv.source_sale_id || '').trim();
     if (sid) {
       const suffix = sid.length > 8 ? sid.slice(-8) : sid;
@@ -3099,13 +2959,6 @@
     }
   }
 
-  function fmtTimeShort(iso) {
-    if (!iso) return '—';
-    const d = new Date(iso);
-    if (isNaN(d)) return iso;
-    return d.toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' });
-  }
-
   function todayStart() {
     const d = new Date();
     d.setHours(0, 0, 0, 0);
@@ -3279,38 +3132,6 @@
     }
     return sid;
   }
-  function syncScopeType(snap, draft) {
-    const s = snap || {};
-    const d = draft || {};
-    return s.scope_type || d.scope_type || 'whole_table';
-  }
-
-  function isSplitSyncScope(scopeType) {
-    return scopeType === 'split';
-  }
-
-  function billScopeLabel(scopeType) {
-    return isSplitSyncScope(scopeType) ? FiscalAdminI18n.t('bills.scope.person') : FiscalAdminI18n.t('bills.scope.table');
-  }
-
-  /** ONLY bill-sync payload amount helper (list + detail). */
-  function billSyncPayloadAmount(snap) {
-    const s = snap || {};
-    if (isSplitSyncScope(s.scope_type) && s.splits && s.splits.length) {
-      let sum = 0;
-      s.splits.forEach(sp => {
-        const v = Number(sp.gross_total);
-        if (isFinite(v)) sum += v;
-      });
-      return sum > 0 ? sum.toFixed(2) : '';
-    }
-    return s.gross_total || '';
-  }
-
-  function formatBillSyncAmount(raw) {
-    return raw ? fmtMoney(raw) : '—';
-  }
-
   /** ONLY Portuguese buyer NIF check (Mod-11; empty = 散客; 999999990 OK). */
   function nifDigits(raw) {
     return String(raw || '').replace(/\D/g, '').slice(0, 9);
@@ -3378,7 +3199,7 @@
     sel.dispatchEvent(new Event('change', { bubbles: true }));
   }
 
-  /** ONLY binder for soft bidirectional FT/FS suggestion (order + split). */
+  /** ONLY binder for soft bidirectional FT/FS suggestion. */
   function bindSaleDocTypeSuggestion(docSel, nifEl, payEl) {
     if (!docSel || !nifEl || !payEl || docSel.dataset.docSuggestBound) return;
     docSel.dataset.docSuggestBound = '1';
@@ -3448,16 +3269,6 @@
       await new Promise(r => setTimeout(r, 500));
     }
     toast(baseMsg + FiscalAdminI18n.t('print.toast.pending'), 'success');
-  }
-
-  function issuedSet(scopes) {
-    const m = {};
-    (scopes || []).forEach(s => {
-      const t = s.scope_type || s.ScopeType || '';
-      const id = s.scope_id || s.ScopeID || '';
-      if (t && id) m[t + ':' + id] = s;
-    });
-    return m;
   }
 
   function setActCloudStatus(kind, text) {
@@ -4270,7 +4081,7 @@
     el.textContent = ymd + ' ' + weekday;
   }
 
-  /** ONLY list row ⋯ trigger HTML (invoice / bill / operator / terminal). */
+  /** ONLY list row ⋯ trigger HTML (invoice / operator / terminal). */
   function listRowMenuTriggerHtml(dataAttrs) {
     return '<button type="button" class="ghost btn-row-menu-trigger" data-row-menu-trigger ' + dataAttrs +
       ' aria-label="' + FiscalAdminI18n.t('common.actions') + '">⋯</button>';
@@ -4370,11 +4181,6 @@
     return data;
   }
 
-  /** ONLY pending-bills hub stat writer (no-op while bill-sync UI paused; kept for dormant view-bills). */
-  function renderPendingBillsStat(_openCount) {
-    /* bill sync entry paused — no #statPendingBills / #ctaPendingBills */
-  }
-
   function buildProductsQueryPath(q, page, pageSize) {
     const params = new URLSearchParams();
     params.set('page', String(page || 1));
@@ -4395,51 +4201,6 @@
 
   function resetProductListPage() { productListPage = 1; }
   function resetCustomerListPage() { customerListPage = 1; }
-  function resetBillsListPage() { billsListState.page = 1; }
-
-  function renderClientPaginatedTable(cfg) {
-    const items = cfg.items || [];
-    const q = String((cfg.state && cfg.state.filter) || '').trim().toLowerCase();
-    const filtered = q ? items.filter(item => cfg.filterFn(item, q)) : items.slice();
-    const total = filtered.length;
-    const pageSize = (cfg.state && cfg.state.pageSize) || FiscalUI.LIST_DEFAULT_PAGE_SIZE;
-    const totalPages = Math.max(1, Math.ceil(total / pageSize));
-    if (cfg.state.page > totalPages) cfg.state.page = totalPages;
-    const start = (cfg.state.page - 1) * pageSize;
-    const pageItems = filtered.slice(start, start + pageSize);
-    if (cfg.ctrl) {
-      cfg.ctrl.update({ page: cfg.state.page, pageSize: pageSize, total: total });
-      cfg.ctrl.setDisabled(false);
-    }
-    if (!pageItems.length) {
-      const emptyMsg = q ? FiscalAdminI18n.t('list.no_match') : cfg.emptyMsg;
-      cfg.tbody.innerHTML = '<tr><td colspan="' + cfg.colSpan + '" class="hint">' + emptyMsg + '</td></tr>';
-      return;
-    }
-    cfg.tbody.innerHTML = pageItems.map(cfg.renderRow).join('');
-  }
-
-  function initBillsListPanel() {
-    if (billsListReady) return;
-    $('#billsSearch').addEventListener('input', () => {
-      billsListState.filter = $('#billsSearch').value;
-      resetBillsListPage();
-      renderBillsTable();
-    });
-    billsListPaginationCtrl = FiscalUI.createListPaginationBar('#billsListPagination', {
-      getLabels: listPagerLabels,
-      onPageChange: (nextPage) => {
-        billsListState.page = nextPage;
-        renderBillsTable();
-      },
-      onPageSizeChange: (nextSize) => {
-        billsListState.pageSize = nextSize;
-        resetBillsListPage();
-        renderBillsTable();
-      },
-    });
-    billsListReady = true;
-  }
 
   function initProductListPanel() {
     if (productFiltersReady) return;
@@ -4620,13 +4381,13 @@
       return;
     }
     tbody.innerHTML = currentOrder.lines.map((ln, idx) => {
-      const split = lineFromGrossPreview(ln.qty, ln.price, ln.vat);
+      const money = orderLineMoney(ln);
       return '<tr data-line="' + idx + '">' +
-        '<td>' + (ln.name || ln.product_code || FiscalAdminI18n.t('nav.products')) + '</td>' +
-        '<td><input class="line-input" type="number" min="0.001" step="0.001" value="' + ln.qty + '" data-qty="' + idx + '" /></td>' +
+        '<td>' + (ln.name || ln.product_code || FiscalAdminI18n.t('nav.products')) + orderLineDiscountHtml(money.discount) + '</td>' +
+        '<td><input class="line-input" type="number" min="0.0001" step="any" value="' + ln.qty + '" data-qty="' + idx + '" /></td>' +
         '<td>' + Number(ln.price).toFixed(2) + '</td>' +
         '<td>' + fmtVatPercent(ln.vat) + '</td>' +
-        '<td>' + split.gross.toFixed(2) + '</td>' +
+        '<td>' + money.gross.toFixed(2) + '</td>' +
         '<td><button type="button" class="ghost" data-del-line="' + idx + '">' + FiscalAdminI18n.t('common.delete') + '</button></td></tr>';
     }).join('');
     renderOrderMoneyBox(currentOrder);
@@ -4636,9 +4397,9 @@
     const tbody = $('#invSummaryLines');
     if (!order) { tbody.innerHTML = ''; return; }
     let html = order.lines.map((ln, idx) => {
-      const split = lineFromGrossPreview(ln.qty, ln.price, ln.vat);
-      return '<tr data-line="' + idx + '"><td>' + (ln.name || ln.product_code) + '</td><td>' + ln.qty + ' × ' + Number(ln.price).toFixed(2) +
-        ' · ' + fmtVatPercent(ln.vat) + '</td><td>' + split.gross.toFixed(2) + '</td></tr>';
+      const money = orderLineMoney(ln);
+      return '<tr data-line="' + idx + '"><td>' + (ln.name || ln.product_code) + orderLineDiscountHtml(money.discount) + '</td><td>' + ln.qty + ' × ' + Number(ln.price).toFixed(2) +
+        ' · ' + fmtVatPercent(ln.vat) + '</td><td>' + money.gross.toFixed(2) + '</td></tr>';
     }).join('');
     const b = orderMoneyBreakdown(order);
     html += '<tr><td colspan="2">' + FiscalAdminI18n.t('order.net') + '</td><td>' + fmtMoney(b.net) + '</td></tr>';
@@ -4666,7 +4427,6 @@
       sourceLabel: FiscalAdminI18n.t('orders.source.manual'),
       tableNo: '',
       registerNo: '',
-      billDraftId: null,
       lines: [],
       status: 'pending',
       confirmedAt: null,
@@ -4966,7 +4726,7 @@
     const reason = typeof opts === 'string' ? opts : opts.reason;
     const debitFull = typeof opts === 'string' ? true : !!opts.debit_full;
     const body = {
-      request_id: 'nd-' + Date.now(),
+      request_id: adjustRequestId,
       station_id: sid,
       reason: reason,
       debit_full: debitFull
@@ -4992,7 +4752,7 @@
     const reason = typeof opts === 'string' ? opts : opts.reason;
     const creditFull = typeof opts === 'string' ? true : !!opts.credit_full;
     const body = {
-      request_id: 'nc-' + Date.now(),
+      request_id: adjustRequestId,
       station_id: sid,
       reason: reason,
       credit_full: creditFull
@@ -5106,6 +4866,7 @@
   function openAdjustModal(kind, detail) {
     adjustKind = kind;
     adjustTargetDetail = detail;
+    adjustRequestId = (kind === 'debit' ? 'nd-' : 'nc-') + detail.document_id + '-' + Date.now();
     const isDebit = kind === 'debit';
     $('#adjustModalTitle').textContent = FiscalAdminI18n.fmt(isDebit ? 'adjust.title_nd' : 'adjust.title_nc', { no: (detail.invoice_no || '') });
     $('#adjustFullHint').textContent = isDebit
@@ -5412,584 +5173,13 @@
     return !!( $('#app-shell') && $('#app-shell').classList.contains('on') );
   }
 
-  /** ONLY home CTA focus: ＋开票 (bill sync entry paused). No-op until shell is on. */
-  function focusHomePrimaryCta(_openBillCount) {
+  /** ONLY home CTA focus: ＋开票. No-op until shell is on. */
+  function focusHomePrimaryCta() {
     if (!appShellIsOn()) return;
     const neu = $('#ctaNewOrder');
     if (neu) {
       try { neu.focus(); } catch (_) { /* ignore */ }
     }
-  }
-
-  /** ONLY sidebar badge writer for open bill drafts (no-op: nav bills removed while sync paused). */
-  function updateBillsNavBadge(_openCount) {
-    /* bill sync entry paused — no #navBillsBadge */
-  }
-
-  function renderBillsTable() {
-    initBillsListPanel();
-    const tbody = $('#billsTbody');
-    if (billsListPaginationCtrl) billsListPaginationCtrl.setDisabled(true);
-    renderClientPaginatedTable({
-      items: billsListCache,
-      filterFn: (d, q) => String(d.table_display_name || '').toLowerCase().includes(q),
-      renderRow: (d) => {
-        const scope = billScopeLabel(d.scope_type || 'whole_table');
-        const amt = formatBillSyncAmount(d.gross_total || '');
-        return '<tr class="clickable" data-bill-id="' + d.id + '">' +
-          '<td><strong>' + (d.table_display_name || '—') + '</strong></td>' +
-          '<td>' + scope + '</td>' +
-          '<td>' + amt + '</td>' +
-          '<td>' + fmtTimeShort(d.updated_at) + '</td>' +
-          '<td class="col-actions">' + listRowMenuTriggerHtml('data-row-kind="bill" data-bill-id="' + d.id + '"') + '</td></tr>';
-      },
-      tbody: tbody,
-      colSpan: 5,
-      emptyMsg: FiscalAdminI18n.t('bills.empty'),
-      state: billsListState,
-      ctrl: billsListPaginationCtrl,
-    });
-  }
-
-  async function refreshBills(opts) {
-    opts = opts || {};
-    if (mode !== 'restaurant') {
-      updateBillsNavBadge(0);
-      renderPendingBillsStat(0);
-      return;
-    }
-    const data = await j('GET', '/local/v1/bill-drafts');
-    const drafts = (data.drafts || []).filter(d => d.status === 'open');
-    const n = drafts.length;
-    renderPendingBillsStat(n);
-    updateBillsNavBadge(n);
-    billsListCache = drafts;
-    renderBillsTable();
-    if (!$('#view-invoices').classList.contains('hidden')) {
-      focusHomePrimaryCta(drafts.length);
-    }
-    if (opts.fromEvent && n > lastOpenBillCount) {
-      const hint = String(opts.tableHint || '').trim();
-      toast(hint ? FiscalAdminI18n.fmt('bills.toast.new_named', { n: hint }) : FiscalAdminI18n.t('bills.toast.new'), 'success');
-    }
-    lastOpenBillCount = n;
-  }
-
-  /** ONLY Admin listener for Agent SSE bill_drafts_changed (muted while bill-sync UI paused). */
-  function startBillDraftEvents() {
-    stopBillDraftEvents();
-    /* bill sync entry paused — no EventSource / toast / badge updates */
-  }
-
-  function stopBillDraftEvents() {
-    if (!billEventsSource) return;
-    try { billEventsSource.close(); } catch (_) { /* ignore */ }
-    billEventsSource = null;
-  }
-
-  /** Split workbench: committed = last server allocation; live may diverge until issue or discard-on-switch. */
-  let splitState = { people: [], committedPeople: [], currentScopeId: '', revision: 0, _overKey: '' };
-
-  function uuid4() {
-    if (crypto && crypto.randomUUID) return crypto.randomUUID();
-    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
-      const r = Math.random() * 16 | 0;
-      return (c === 'x' ? r : (r & 0x3 | 0x8)).toString(16);
-    });
-  }
-
-  function personKey(name) {
-    return String(name || '').trim().toLowerCase();
-  }
-
-  function sourceLinesOf(detail) {
-    const snap = detail.payload || {};
-    return snap.source_lines || snap.SourceLines || [];
-  }
-
-  /** ONLY coalesce of duplicate line_key shares for one person (load + upsert). */
-  function coalescePersonShares(shares) {
-    const order = [];
-    const byKey = {};
-    (shares || []).forEach(s => {
-      const key = String(s.line_key || '');
-      if (!key) return;
-      const q = normRat(s.qty || { num: 0, den: 1 });
-      if (q.num <= 0) return;
-      if (!Object.prototype.hasOwnProperty.call(byKey, key)) {
-        order.push(key);
-        byKey[key] = q;
-        return;
-      }
-      byKey[key] = addRat(byKey[key], q);
-    });
-    return order.map(k => ({ line_key: k, qty: byKey[k] }));
-  }
-
-  /** ONLY mapper: allocation JSON people → UI people (deep copy; coalesced). */
-  function mapAllocPeople(people) {
-    return (people || []).map(p => ({
-      scope_id: p.scope_id,
-      name: p.name || '',
-      shares: coalescePersonShares((p.shares || []).map(s => ({
-        line_key: s.line_key,
-        qty: s.qty ? { num: Number(s.qty.num), den: Number(s.qty.den) || 1 } : { num: 1, den: 1 }
-      })))
-    }));
-  }
-
-  /**
-   * ONLY add-from-pool path: merge take into existing line_key (never push a second row).
-   */
-  function upsertPersonShare(person, lineKey, take) {
-    if (!person) return;
-    const key = String(lineKey || '');
-    if (!key) return;
-    const add = normRat(take || { num: 0, den: 1 });
-    if (add.num <= 0) return;
-    person.shares = coalescePersonShares(person.shares || []);
-    const hit = person.shares.find(s => s.line_key === key);
-    if (hit) hit.qty = addRat(hit.qty, add);
-    else person.shares.push({ line_key: key, qty: add });
-  }
-
-  /**
-   * ONLY share money preview; same ratio as DraftPersonFromAllocation (line_gross × share/src).
-   */
-  function shareLineGrossAmount(srcLine, shareQty) {
-    const q = normRat(shareQty || { num: 0, den: 1 });
-    if (q.num <= 0) return 0;
-    const srcQ = parseQtyLabel((srcLine && srcLine.qty) || '1');
-    const lg = String((srcLine && (srcLine.line_gross || srcLine.LineGross)) || '').trim();
-    if (lg && srcQ.num > 0) {
-      const v = parseFloat(lg);
-      if (Number.isFinite(v) && srcQ.num > 0) {
-        const srcF = srcQ.num / srcQ.den;
-        const shareF = q.num / q.den;
-        return Math.round(v * (shareF / srcF) * 100) / 100;
-      }
-    }
-    const price = parseFloat((srcLine && (srcLine.unit_price_gross || srcLine.UnitPriceGross)) || 0);
-    if (!Number.isFinite(price)) return 0;
-    return Math.round((q.num / q.den) * price * 100) / 100;
-  }
-
-  /** ONLY person ticket estimate from current shares + source_lines. */
-  function personGrossPreview(detail, person) {
-    if (!person) return { rows: 0, gross: 0 };
-    const lines = sourceLinesOf(detail || {});
-    let gross = 0;
-    const shares = coalescePersonShares(person.shares || []);
-    shares.forEach(sh => {
-      const ln = lines.find(x => x.line_key === sh.line_key) || {};
-      gross += shareLineGrossAmount(ln, sh.qty);
-    });
-    return { rows: shares.length, gross: Math.round(gross * 100) / 100 };
-  }
-
-  function clearSplitBuyerFields() {
-    $('#splitNif').value = '';
-    $('#splitName').value = '';
-    if ($('#splitPay')) $('#splitPay').value = 'CASH';
-    if ($('#splitTendered')) $('#splitTendered').value = '';
-    syncSaleDocTypeSuggestion($('#splitDocType'), $('#splitNif'), $('#splitPay'));
-    syncCashTenderWrap($('#splitPay'), $('#splitCashTenderWrap'), $('#splitTendered'), $('#splitChange'), splitCashTenderDue);
-  }
-
-  function splitIssuedMap(detail) {
-    return issuedSet((detail || currentBillDetail || {}).issued_scopes);
-  }
-
-  function isSplitPersonIssued(scopeId, issued) {
-    const m = issued || splitIssuedMap();
-    return !!m['person:' + String(scopeId || '')];
-  }
-
-  function currentSplitPerson() {
-    return splitState.people.find(p => p.scope_id === splitState.currentScopeId) || null;
-  }
-
-  /** Restore live people from last committed snapshot (discard uncommitted). ONLY discard path. */
-  function discardSplitLocalEdits() {
-    splitState.people = mapAllocPeople(splitState.committedPeople);
-  }
-
-  /** Apply detail payload into committed + live + revision. ONLY load-from-server path. */
-  function applySplitDetailAllocation(detail) {
-    currentBillDetail = detail;
-    const people = mapAllocPeople((detail.allocation && detail.allocation.people) || []);
-    splitState.committedPeople = mapAllocPeople(people);
-    splitState.people = mapAllocPeople(people);
-    splitState.revision = detail.allocation_revision || 0;
-  }
-
-  /** ONLY rational qty helpers for bill-split UI (aligned with server billsync). */
-  function gcdInt(a, b) {
-    a = Math.abs(a); b = Math.abs(b);
-    while (b) { const t = b; b = a % b; a = t; }
-    return a || 1;
-  }
-  function normRat(q) {
-    let n = Number(q && q.num), d = Number(q && q.den);
-    if (!Number.isFinite(n) || !Number.isFinite(d) || d === 0) return { num: 0, den: 1 };
-    const sign = (n < 0) !== (d < 0) ? -1 : 1;
-    n = Math.abs(n); d = Math.abs(d);
-    const g = gcdInt(n, d);
-    return { num: sign * (n / g), den: d / g };
-  }
-  function addRat(a, b) {
-    a = normRat(a); b = normRat(b);
-    return normRat({ num: a.num * b.den + b.num * a.den, den: a.den * b.den });
-  }
-  function subRat(a, b) {
-    a = normRat(a); b = normRat(b);
-    return normRat({ num: a.num * b.den - b.num * a.den, den: a.den * b.den });
-  }
-  function parseQtyLabel(raw) {
-    const s = String(raw == null ? '' : raw).trim();
-    if (!s) return { num: 1, den: 1 };
-    let m = /^(\d+)\s+(\d+)\s*\/\s*(\d+)$/.exec(s);
-    if (m) return normRat({ num: (+m[1]) * (+m[3]) + (+m[2]), den: +m[3] });
-    m = /^(\d+)\s*\/\s*(\d+)$/.exec(s);
-    if (m) return normRat({ num: +m[1], den: +m[2] });
-    m = /^(\d+)$/.exec(s);
-    if (m) return { num: +m[1], den: 1 };
-    const f = parseFloat(s);
-    if (Number.isFinite(f) && f >= 0) {
-      const den = 10000;
-      return normRat({ num: Math.round(f * den), den });
-    }
-    return { num: 0, den: 1 };
-  }
-  function formatRat(q) {
-    q = normRat(q);
-    if (q.num === 0) return '0';
-    if (q.den === 1) return String(q.num);
-    const sign = q.num < 0 ? '-' : '';
-    const n = Math.abs(q.num);
-    const whole = Math.floor(n / q.den);
-    const rem = n % q.den;
-    if (whole > 0 && rem > 0) return sign + whole + ' ' + rem + '/' + q.den;
-    if (whole > 0) return sign + String(whole);
-    return sign + rem + '/' + q.den;
-  }
-  function ratPositive(q) {
-    return normRat(q).num > 0;
-  }
-  function ratNegative(q) {
-    return normRat(q).num < 0;
-  }
-
-  /** Live remaining = source_lines − sum(local allocation shares). ONLY pool / over-alloc source for UI. */
-  function localRemainingMap(detail, people) {
-    const lines = sourceLinesOf(detail);
-    const out = {};
-    lines.forEach(ln => {
-      out[ln.line_key] = parseQtyLabel(ln.qty || '1');
-    });
-    (people || []).forEach(p => {
-      (p.shares || []).forEach(sh => {
-        if (!Object.prototype.hasOwnProperty.call(out, sh.line_key)) return;
-        out[sh.line_key] = subRat(out[sh.line_key], sh.qty || { num: 0, den: 1 });
-      });
-    });
-    const labels = {};
-    Object.keys(out).forEach(k => { labels[k] = formatRat(out[k]); });
-    return { qty: out, labels };
-  }
-
-  /** ONLY over-alloc reporter. */
-  function splitOverAllocMessages(detail, people) {
-    const lines = sourceLinesOf(detail);
-    const live = localRemainingMap(detail, people);
-    const msgs = [];
-    lines.forEach(ln => {
-      const rem = live.qty[ln.line_key] || { num: 0, den: 1 };
-      if (!ratNegative(rem)) return;
-      const src = parseQtyLabel(ln.qty || '1');
-      const allocated = subRat(src, rem);
-      msgs.push(
-        FiscalAdminI18n.fmt('split.over_alloc', {
-          name: (ln.name || ln.item_code),
-          t: formatRat(src),
-          a: formatRat(allocated),
-          x: formatRat({ num: -normRat(rem).num, den: normRat(rem).den })
-        })
-      );
-    });
-    return msgs;
-  }
-
-  /** Paint left pool + progress + over hint without rebuilding right-side inputs. */
-  function paintSplitPoolAndHint() {
-    const detail = currentBillDetail;
-    if (!detail) return;
-    const issued = splitIssuedMap(detail);
-    const lines = sourceLinesOf(detail);
-    const live = localRemainingMap(detail, splitState.people);
-    const overs = splitOverAllocMessages(detail, splitState.people);
-    let remHint = Object.keys(live.qty).filter(k => ratPositive(live.qty[k])).length;
-    $('#splitProgress').textContent =
-      FiscalAdminI18n.fmt('split.progress', {
-        n: Object.keys(issued).length,
-        m: remHint,
-        v: splitState.revision
-      });
-    const hint = $('#splitAllocHint');
-    if (hint) {
-      if (overs.length) {
-        hint.style.display = '';
-        hint.textContent = overs.join('；');
-        const key = overs.join('|');
-        if (splitState._overKey !== key) {
-          splitState._overKey = key;
-          toast(overs[0], 'error');
-        }
-      } else {
-        hint.style.display = 'none';
-        hint.textContent = '';
-        splitState._overKey = '';
-      }
-    }
-    const pool = $('#splitPoolBody');
-    if (!pool) return;
-    const readonly = isSplitPersonIssued(splitState.currentScopeId, issued);
-    pool.innerHTML = '';
-    lines.forEach(ln => {
-      const key = ln.line_key;
-      const leftQ = live.qty[key] || { num: 0, den: 1 };
-      if (!ratPositive(leftQ)) return;
-      const tr = document.createElement('tr');
-      tr.innerHTML = '<td>' + (ln.name || ln.item_code) + '</td><td>' + formatRat(leftQ) + '</td>' +
-        '<td>' + (readonly ? '' : '<button type="button" data-add-share="' + key + '">' + FiscalAdminI18n.t('split.add_to_person') + '</button>') + '</td>';
-      pool.appendChild(tr);
-    });
-  }
-
-  /** ONLY chip / current-person switch (discards uncommitted; clears buyer). */
-  function selectSplitPerson(scopeId) {
-    const sid = String(scopeId || '');
-    if (!sid) return;
-    if (sid !== splitState.currentScopeId) {
-      discardSplitLocalEdits();
-      clearSplitBuyerFields();
-    }
-    splitState.currentScopeId = sid;
-    const p = splitState.people.find(x => x.scope_id === sid);
-    $('#splitPersonName').value = p ? (p.name || '') : '';
-    renderBillSplitWorkbench();
-  }
-
-  /**
-   * ONLY create/rename via marker name field.
-   * Empty slot + name → new person; existing unissued → rename; issued → no-op.
-   */
-  function applySplitMarkerNameFromInput() {
-    if (isSplitPersonIssued(splitState.currentScopeId)) return;
-    const name = $('#splitPersonName').value.trim();
-    if (!name) return;
-    const cur = currentSplitPerson();
-    if (cur && !isSplitPersonIssued(cur.scope_id)) {
-      if (personKey(cur.name) === personKey(name)) return;
-      if (splitState.people.some(p => p.scope_id !== cur.scope_id && personKey(p.name) === personKey(name))) {
-        toast(FiscalAdminI18n.t('split.err.dup_name'), 'error');
-        $('#splitPersonName').value = cur.name || '';
-        return;
-      }
-      cur.name = name;
-      renderBillSplitWorkbench();
-      return;
-    }
-    if (splitState.people.some(p => personKey(p.name) === personKey(name))) {
-      toast(FiscalAdminI18n.t('split.err.dup_name'), 'error');
-      return;
-    }
-    const id = uuid4();
-    splitState.people.push({ scope_id: id, name, shares: [] });
-    splitState.currentScopeId = id;
-    clearSplitBuyerFields();
-    renderBillSplitWorkbench();
-  }
-
-  function renderBillSplitWorkbench() {
-    const detail = currentBillDetail;
-    if (!detail) return;
-    const snap = detail.payload || {};
-    const draft = detail.draft || {};
-    const tableLabel = snap.table_display_name || draft.source_sale_id || '—';
-    const titleEl = $('#splitTitle');
-    if (titleEl) titleEl.textContent = FiscalAdminI18n.fmt('split.title', { n: tableLabel });
-    splitState.revision = detail.allocation_revision || 0;
-    const issued = splitIssuedMap(detail);
-    const lines = sourceLinesOf(detail);
-    const chips = $('#splitPersonChips');
-    chips.innerHTML = '';
-    splitState.people.forEach(p => {
-      const done = isSplitPersonIssued(p.scope_id, issued);
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.textContent = (p.name || FiscalAdminI18n.t('split.unnamed')) + (done ? ' ✓' : '');
-      b.classList.toggle('active', p.scope_id === splitState.currentScopeId);
-      b.onclick = () => selectSplitPerson(p.scope_id);
-      chips.appendChild(b);
-    });
-    paintSplitPoolAndHint();
-    const cur = currentSplitPerson();
-    const readonly = !!(cur && isSplitPersonIssued(cur.scope_id, issued));
-    $('#splitCurrentName').textContent = cur ? (cur.name || '—') : FiscalAdminI18n.t('split.chip_hint');
-    $('#splitPersonName').disabled = readonly;
-    $('#splitNif').disabled = readonly;
-    $('#splitName').disabled = readonly;
-    if ($('#splitPay')) $('#splitPay').disabled = readonly;
-    if ($('#splitTendered')) $('#splitTendered').disabled = readonly;
-    if ($('#splitDocType')) $('#splitDocType').disabled = readonly;
-    const issueBtn = $('#btnSplitPersonIssue');
-    if (issueBtn) issueBtn.disabled = readonly || !cur;
-    syncCashTenderWrap($('#splitPay'), $('#splitCashTenderWrap'), $('#splitTendered'), $('#splitChange'), splitCashTenderDue);
-    const shareBody = $('#splitShareBody');
-    shareBody.innerHTML = '';
-    if (cur) {
-      cur.shares = coalescePersonShares(cur.shares || []);
-      (cur.shares || []).forEach((sh, idx) => {
-        const ln = lines.find(x => x.line_key === sh.line_key) || {};
-        const q = normRat(sh.qty || { num: 1, den: 1 });
-        const whole = q.den === 1 ? String(q.num) : String(Math.floor(Math.abs(q.num) / q.den) || '');
-        const num = q.den === 1 ? '' : String(Math.abs(q.num) % q.den);
-        const den = q.den === 1 ? '' : String(q.den);
-        const lineAmt = shareLineGrossAmount(ln, q);
-        const tr = document.createElement('tr');
-        if (readonly) {
-          tr.innerHTML =
-            '<td>' + (ln.name || sh.line_key) + '</td>' +
-            '<td>' + whole + '</td><td>' + num + '</td><td>' + den + '</td>' +
-            '<td>' + fmtMoney(lineAmt) + '</td><td></td>';
-        } else {
-          tr.innerHTML =
-            '<td>' + (ln.name || sh.line_key) + '</td>' +
-            '<td><input data-sh-whole="' + idx + '" value="' + whole + '" style="width:3rem" /></td>' +
-            '<td><input data-sh-num="' + idx + '" value="' + num + '" style="width:3rem" /></td>' +
-            '<td><input data-sh-den="' + idx + '" value="' + den + '" style="width:3rem" /></td>' +
-            '<td>' + fmtMoney(lineAmt) + '</td>' +
-            '<td><button type="button" class="secondary" data-rm-share="' + idx + '">' + FiscalAdminI18n.t('common.remove') + '</button></td>';
-        }
-        shareBody.appendChild(tr);
-      });
-    }
-    const totEl = $('#splitPersonTotal');
-    if (totEl) {
-      if (!cur) {
-        totEl.textContent = FiscalAdminI18n.t('split.estimate');
-      } else {
-        const prev = personGrossPreview(detail, cur);
-        totEl.textContent = FiscalAdminI18n.fmt('split.estimate_lines', { n: prev.rows, amount: fmtMoney(prev.gross) });
-      }
-    }
-    const hasPersonIssued = Object.keys(issued).some(k => k.indexOf('person:') === 0);
-    const wholeAct = $('#splitWholeActions');
-    if (wholeAct) {
-      wholeAct.classList.toggle('hidden', hasPersonIssued || (splitState.people || []).length > 0);
-    }
-  }
-
-  function syncCurrentSharesFromDom() {
-    if (isSplitPersonIssued(splitState.currentScopeId)) return null;
-    const cur = currentSplitPerson();
-    if (cur) readSharesFromDom(cur);
-    return cur;
-  }
-
-  function assertSplitNotOverAllocated(people) {
-    const msgs = splitOverAllocMessages(currentBillDetail, people || splitState.people);
-    if (msgs.length) {
-      throw { error: 'validation_failed', message: msgs[0] };
-    }
-  }
-
-  function readSharesFromDom(person) {
-    if (!person) return;
-    const rows = $$('#splitShareBody tr');
-    const shares = [];
-    rows.forEach((tr, idx) => {
-      const whole = (tr.querySelector('[data-sh-whole]') || {}).value || '';
-      const num = (tr.querySelector('[data-sh-num]') || {}).value || '';
-      const den = (tr.querySelector('[data-sh-den]') || {}).value || '';
-      const prev = (person.shares || [])[idx];
-      if (!prev) return;
-      let qty;
-      if (String(num).trim() && String(den).trim()) {
-        const w = parseInt(whole, 10);
-        const n = parseInt(num, 10) || 0;
-        const d = parseInt(den, 10) || 1;
-        const wholeN = Number.isFinite(w) ? w : 0;
-        qty = { num: wholeN * d + n, den: d };
-      } else {
-        const w = parseInt(String(whole).trim(), 10);
-        qty = { num: Number.isFinite(w) ? w : 0, den: 1 };
-      }
-      shares.push({ line_key: prev.line_key, qty: normRat(qty) });
-    });
-    // Keep row count aligned with DOM while editing; coalescePersonShares drops ≤0 on load/upsert/commit.
-    person.shares = shares;
-  }
-
-  /**
-   * Build PUT allocation: issued people MUST be exact committed copies;
-   * only unissued live edits merge. ONLY commit payload builder.
-   */
-  function buildAllocationForCommit() {
-    const issued = splitIssuedMap();
-    syncCurrentSharesFromDom();
-    applySplitMarkerNameFromInput();
-    const liveById = {};
-    splitState.people.forEach(p => {
-      liveById[p.scope_id] = {
-        scope_id: p.scope_id,
-        name: p.name || '',
-        shares: coalescePersonShares(p.shares || [])
-      };
-    });
-    const out = [];
-    const seen = {};
-    splitState.committedPeople.forEach(p => {
-      const sid = p.scope_id;
-      seen[sid] = true;
-      if (isSplitPersonIssued(sid, issued)) {
-        out.push(mapAllocPeople([p])[0]);
-        return;
-      }
-      const live = liveById[sid];
-      out.push(mapAllocPeople([live || p])[0]);
-    });
-    splitState.people.forEach(p => {
-      if (seen[p.scope_id]) return;
-      if (isSplitPersonIssued(p.scope_id, issued)) return;
-      out.push(mapAllocPeople([liveById[p.scope_id] || p])[0]);
-    });
-    // Over-alloc check must use the commit payload, not stale live-only view.
-    assertSplitNotOverAllocated(out);
-    const names = {};
-    for (const p of out) {
-      const k = personKey(p.name);
-      if (!k) throw new Error(FiscalAdminI18n.t('split.err.marker_empty'));
-      if (names[k]) throw new Error(FiscalAdminI18n.t('split.err.dup_name'));
-      names[k] = true;
-    }
-    return { people: out };
-  }
-
-  async function openBillDetail(draftId) {
-    currentBill = draftId;
-    const detail = await j('GET', '/local/v1/bill-drafts/' + encodeURIComponent(draftId));
-    applySplitDetailAllocation(detail);
-    const issued = splitIssuedMap(detail);
-    // Pay-one-clear-one: land on next unissued person, or empty slot (never keep issued as "current").
-    const firstOpen = splitState.people.find(p => !isSplitPersonIssued(p.scope_id, issued));
-    splitState.currentScopeId = firstOpen ? firstOpen.scope_id : '';
-    clearSplitBuyerFields();
-    $('#splitPersonName').value = firstOpen ? (firstOpen.name || '') : '';
-    showView('bill-split');
-    renderBillSplitWorkbench();
-    bindCustomerNifAutofill($('#splitNif'), $('#splitName'));
   }
 
   async function issueCurrentOrder() {
@@ -6107,13 +5297,17 @@
       if (ln.product_code) {
         return { product_code: ln.product_code, quantity: String(ln.qty) };
       }
-      return {
+      const out = {
         display_name: ln.name,
         saft_name: ln.saft_name || ln.name,
         unit_price_gross: String(ln.price),
         vat_rate_percent: String(ln.vat || '23.00'),
         quantity: String(ln.qty)
       };
+      if (ln.before != null && ln.qty === ln.sourceQty) out.line_before_discount = ln.before.toFixed(2);
+      const discount = orderLineDiscount(ln);
+      if (discount > 0) out.discount_amount = discount.toFixed(2);
+      return out;
     });
     const body = {
       request_id: requestId,
@@ -6176,51 +5370,6 @@
     showView('invoices');
   }
 
-  async function issueBill(mode, scopeId, buyer) {
-    if (!currentBill) return;
-    const sid = requireStation();
-    let nif = '';
-    let name = '';
-    if (mode === 'person') {
-      nif = String((buyer && buyer.nif) || $('#splitNif').value || '').trim();
-      name = String((buyer && buyer.name) || $('#splitName').value || '').trim();
-    } else {
-      nif = $('#splitNif').value.trim();
-      name = $('#splitName').value.trim();
-    }
-    if (!assertCustomerNifOrToast(nif)) return;
-    let due = draftGrossPreview(currentBillDetail);
-    if (mode === 'person') {
-      const person = splitState.people.find(p => p.scope_id === scopeId) || currentSplitPerson();
-      due = personGrossPreview(currentBillDetail, person).gross;
-    }
-    const tender = readCashTenderedOrToast($('#splitPay'), $('#splitTendered'), due);
-    if (!tender.ok) return;
-    const body = {
-      document_type: ($('#splitDocType').value || DEFAULT_SALE_DOC),
-      mode: mode,
-      station_id: sid,
-      customer_nif: nif,
-      customer_name: name || (nif ? ('Cliente ' + nif) : ''),
-      payment_method: ($('#splitPay').value.trim() || 'CASH'),
-      tendered: tender.tendered
-    };
-    if (scopeId) body.scope_id = scopeId;
-    if (mode === 'person') body.allocation_revision = splitState.revision;
-    const res = await j('POST', '/local/v1/bill-drafts/' + encodeURIComponent(currentBill) + '/issue', body);
-    const no = res.invoice_no || res.InvoiceNo || '';
-    let msg = FiscalAdminI18n.fmt('split.toast.issued', { no: no });
-    if (res.cleanup_pending) msg += FiscalAdminI18n.t('split.toast.pending_cleanup');
-    await pollPrintJob(res.print_job_id || res.PrintJobID, msg);
-    try {
-      await openBillDetail(currentBill);
-    } catch (_) {
-      showView('bills');
-      await refreshBills();
-    }
-    await refreshInvoiceHubStats();
-  }
-
   /** Discard in-progress manual order and return to invoice hub. */
   function cancelManualOrderFlow() {
     currentOrder = null;
@@ -6245,7 +5394,7 @@
       }
       initInvoiceFilters();
       await refreshInvoices().catch(reportError);
-      focusHomePrimaryCta(0);
+      focusHomePrimaryCta();
       return;
     }
     if (name === 'products') {
@@ -6254,10 +5403,6 @@
     }
     if (name === 'customers') {
       await refreshCustomers().catch(reportError);
-      return;
-    }
-    if (name === 'bills') {
-      await refreshBills().catch(reportError);
       return;
     }
     if (name === 'settings') {
@@ -6297,8 +5442,7 @@
     $$('.view').forEach(v => v.classList.add('hidden'));
     const el = $('#view-' + name);
     if (el) el.classList.remove('hidden');
-    const navName = name === 'bill-split' ? 'bills'
-      : (name === 'order-new' || name === 'order-invoice' ? 'invoices' : name);
+    const navName = name === 'order-new' || name === 'order-invoice' ? 'invoices' : name;
     $$('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.nav === navName));
     if (name === 'settings') {
       document.querySelector('.main').classList.add('settings-page');
@@ -6350,7 +5494,6 @@
     loadPrinterStations().catch(() => {});
     refreshEffectivePrintStation().catch(() => {});
     ensureCustomerCatalog().catch(() => {});
-    startBillDraftEvents();
   }
 
   function showTerminalPairPrompt(code) {
@@ -6729,11 +5872,6 @@
       else showView(goto.dataset.goto);
       return;
     }
-    const billRow = e.target.closest('[data-bill-id]');
-    if (billRow && !e.target.closest('button')) {
-      openBillDetail(billRow.dataset.billId).catch(reportError);
-      return;
-    }
     const rowMenuTrigger = e.target.closest('[data-row-menu-trigger]');
     if (rowMenuTrigger) {
       e.stopPropagation();
@@ -6851,7 +5989,10 @@
       saft_name: ln.saft_name,
       price: Number(ln.unit_price_gross),
       vat: ln.vat_rate_percent,
-      qty: Number(ln.quantity)
+      qty: Number(ln.quantity),
+      sourceQty: Number(ln.quantity),
+      before: Number(ln.line_before_discount),
+      discount: Number(ln.discount_amount)
     }));
     Object.assign(currentOrder, link);
     const c = inv.customer || {};
@@ -6977,115 +6118,8 @@
   ['input', 'change', 'blur'].forEach(ev => $('#invNif').addEventListener(ev, syncRecipientVatFromNif));
   bindCustomerNifAutofill($('#cNif'), $('#cName'));
   bindSaleDocTypeSuggestion($('#docType'), $('#invNif'), $('#invPay'));
-  bindSaleDocTypeSuggestion($('#splitDocType'), $('#splitNif'), $('#splitPay'));
   bindCashTenderUI($('#invPay'), $('#invCashTenderWrap'), $('#invTendered'), $('#invChange'), orderCashTenderDue);
-  bindCashTenderUI($('#splitPay'), $('#splitCashTenderWrap'), $('#splitTendered'), $('#splitChange'), splitCashTenderDue);
   fillProductVatSelect();
-
-  $('#btnSplitBack').onclick = () => showView('bills');
-
-  $('#btnSplitDiscard').onclick = () => {
-    if (!currentBill) return;
-    openConfirmAction({
-      title: FiscalAdminI18n.t('split.discard_title'),
-      body: FiscalAdminI18n.t('split.discard_body'),
-      submitLabel: FiscalAdminI18n.t('split.discard_submit'),
-      onConfirm: () => withBusy($('#btnSplitDiscard'), FiscalAdminI18n.t('common.processing'), async () => {
-          await j('POST', '/local/v1/bill-drafts/' + encodeURIComponent(currentBill) + '/discard', {});
-          toast(FiscalAdminI18n.t('split.toast.discarded'), 'success');
-          showView('bills');
-          await refreshBills();
-      })
-    });
-  };
-
-  $('#splitPersonName').addEventListener('blur', () => {
-    try { applySplitMarkerNameFromInput(); }
-    catch (er) { reportError(er); }
-  });
-  $('#splitPersonName').addEventListener('keydown', e => {
-    if (e.key !== 'Enter') return;
-    e.preventDefault();
-    try { applySplitMarkerNameFromInput(); }
-    catch (er) { reportError(er); }
-  });
-
-  $('#btnSplitWholeIssue').onclick = () => withBusy($('#btnSplitWholeIssue'), FiscalAdminI18n.t('common.issuing'), async () => {
-    await issueBill('whole_table');
-  });
-
-  $('#btnSplitPersonIssue').onclick = () => withBusy($('#btnSplitPersonIssue'), FiscalAdminI18n.t('common.issuing'), async () => {
-      toast('Split allocation is handled in Restaurant; issue whole table or via auto_issue.', 'error');
-  });
-
-  $('#splitPoolBody').addEventListener('click', e => {
-    const btn = e.target.closest('[data-add-share]');
-    if (!btn) return;
-    if (isSplitPersonIssued(splitState.currentScopeId)) return;
-    applySplitMarkerNameFromInput();
-    let cur = currentSplitPerson();
-    if (!cur) { toast(FiscalAdminI18n.t('split.toast.need_marker'), 'error'); return; }
-    readSharesFromDom(cur);
-    const key = btn.dataset.addShare;
-    const live = localRemainingMap(currentBillDetail, splitState.people);
-    const leftQ = live.qty[key];
-    if (!leftQ || !ratPositive(leftQ)) { toast(FiscalAdminI18n.t('split.toast.dish_gone'), 'error'); return; }
-    const one = { num: 1, den: 1 };
-    const take = (leftQ.num * one.den <= one.num * leftQ.den) ? normRat(leftQ) : one;
-    upsertPersonShare(cur, key, take);
-    renderBillSplitWorkbench();
-  });
-
-  $('#splitShareBody').addEventListener('click', e => {
-    const btn = e.target.closest('[data-rm-share]');
-    if (!btn) return;
-    if (isSplitPersonIssued(splitState.currentScopeId)) return;
-    const cur = currentSplitPerson();
-    if (!cur) return;
-    readSharesFromDom(cur);
-    cur.shares.splice(parseInt(btn.dataset.rmShare, 10), 1);
-    renderBillSplitWorkbench();
-  });
-
-  /** Qty edits: sync shares → refresh left pool + person total live (do NOT rebuild inputs). ONLY live-edit path. */
-  function onSplitQtyEdited() {
-    syncCurrentSharesFromDom();
-    paintSplitPoolAndHint();
-    const cur = currentSplitPerson();
-    const totEl = $('#splitPersonTotal');
-    if (totEl) {
-      if (!cur) {
-        totEl.textContent = FiscalAdminI18n.t('split.estimate');
-      } else {
-        const prev = personGrossPreview(currentBillDetail, cur);
-        totEl.textContent = FiscalAdminI18n.fmt('split.estimate_lines', { n: prev.rows, amount: fmtMoney(prev.gross) });
-      }
-    }
-    if (!cur || !currentBillDetail) return;
-    const lines = sourceLinesOf(currentBillDetail);
-    $$('#splitShareBody tr').forEach((tr, idx) => {
-      const sh = (cur.shares || [])[idx];
-      if (!sh) return;
-      const td = tr.children[4];
-      if (!td) return;
-      const ln = lines.find(x => x.line_key === sh.line_key) || {};
-      td.textContent = fmtMoney(shareLineGrossAmount(ln, sh.qty));
-    });
-  }
-  ['input', 'change'].forEach(ev => {
-    $('#splitShareBody').addEventListener(ev, e => {
-      if (!e.target.closest('[data-sh-whole],[data-sh-num],[data-sh-den]')) return;
-      onSplitQtyEdited();
-    });
-  });
-  $('#splitShareBody').addEventListener('blur', e => {
-    if (!e.target.closest('[data-sh-whole],[data-sh-num],[data-sh-den]')) return;
-    onSplitQtyEdited();
-  }, true);
-
-  $('#btnRefreshBills').onclick = () => withBusy($('#btnRefreshBills'), FiscalAdminI18n.t('common.refreshing'), async () => {
-    await refreshBills(); toast(FiscalAdminI18n.t('common.refreshed'), 'success');
-  });
 
   $('#btnRefreshInvoices').onclick = () => withBusy($('#btnRefreshInvoices'), FiscalAdminI18n.t('common.refreshing'), async () => {
     await refreshInvoiceHubStats();
@@ -7665,7 +6699,7 @@
     pop.style.visibility = '';
   }
 
-  /** ONLY open path for list row ⋯ menu (invoice / bill / operator / terminal). */
+  /** ONLY open path for list row ⋯ menu (invoice / operator / terminal). */
   function openListRowMenu(anchor, ctx, items) {
     if (!anchor || !items || !items.length) return;
     if (listRowMenuAnchor === anchor && $('#listRowMenuPop') && !$('#listRowMenuPop').classList.contains('hidden')) {
@@ -7696,10 +6730,6 @@
         await reprintInvoice(ctx.docId);
         return;
       }
-      if (ctx.kind === 'bill' && action === 'open') {
-        await openBillDetail(ctx.billId);
-        return;
-      }
       if (ctx.kind === 'operator') {
         const id = ctx.opId;
         if (!id) return;
@@ -7727,9 +6757,6 @@
     if (kind === 'invoice') {
       return [{ action: 'reprint', label: FiscalAdminI18n.t('action.reprint') }];
     }
-    if (kind === 'bill') {
-      return [{ action: 'open', label: FiscalAdminI18n.t('bills.action.select') }];
-    }
     if (kind === 'operator') {
       const id = trigger.dataset.opId;
       const active = trigger.dataset.opActive === '1';
@@ -7756,7 +6783,6 @@
   function listRowMenuCtxForTrigger(trigger) {
     const kind = trigger.dataset.rowKind || '';
     if (kind === 'invoice') return { kind: kind, docId: trigger.dataset.docId };
-    if (kind === 'bill') return { kind: kind, billId: trigger.dataset.billId };
     if (kind === 'operator') return { kind: kind, opId: trigger.dataset.opId };
     if (kind === 'terminal') return { kind: kind, termId: trigger.dataset.termId };
     return { kind: kind };

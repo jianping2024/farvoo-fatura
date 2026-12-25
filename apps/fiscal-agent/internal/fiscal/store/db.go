@@ -19,9 +19,6 @@ type DB struct {
 	SQL *sql.DB
 	// Path is the SQLite file path passed to Open (for VACUUM INTO backup).
 	Path string
-	// OnBillDraftsChanged is set by bootstrap to fan-out Admin SSE after draft writers.
-	// Signature: openCount, tableHint, kind ("upsert"|"delete").
-	OnBillDraftsChanged func(openCount int, tableHint, kind string)
 }
 
 // Open opens (or creates) the fiscal SQLite file and applies migrations.

@@ -159,6 +159,8 @@ type InvoiceEmailSnapshotLine struct {
 	UnitOfMeasure      string `json:"unit_of_measure"`
 	UnitPriceNet       string `json:"unit_price_net"`
 	UnitPriceGross     string `json:"unit_price_gross"`
+	LineBeforeDiscount string `json:"line_before_discount"`
+	DiscountAmount     string `json:"discount_amount"`
 	LineNet            string `json:"line_net"`
 	LineTax            string `json:"line_tax"`
 	LineGross          string `json:"line_gross"`
@@ -235,7 +237,7 @@ func (d *DB) GetInvoiceEmailSnapshot(invoiceID string) (*InvoiceEmailSnapshot, e
 	lineRows, err := d.SQL.Query(`SELECT
 		line_number, product_code, COALESCE(display_name, product_description),
 		quantity, unit_of_measure, unit_price_net, unit_price_gross,
-		line_net, line_tax, line_gross, vat_rate, tax_code,
+		line_before_discount, discount_amount, line_net, line_tax, line_gross, vat_rate, tax_code,
 		COALESCE(tax_exemption_code,''), COALESCE(tax_exemption_reason,'')
 		FROM invoice_lines
 		WHERE invoice_id = ?
@@ -249,7 +251,7 @@ func (d *DB) GetInvoiceEmailSnapshot(invoiceID string) (*InvoiceEmailSnapshot, e
 		if err := lineRows.Scan(
 			&l.LineNumber, &l.ProductCode, &l.Description,
 			&l.Quantity, &l.UnitOfMeasure, &l.UnitPriceNet, &l.UnitPriceGross,
-			&l.LineNet, &l.LineTax, &l.LineGross, &l.VATRate, &l.TaxCode,
+			&l.LineBeforeDiscount, &l.DiscountAmount, &l.LineNet, &l.LineTax, &l.LineGross, &l.VATRate, &l.TaxCode,
 			&l.TaxExemptionCode, &l.TaxExemptionReason,
 		); err != nil {
 			return nil, err
