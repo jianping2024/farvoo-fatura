@@ -338,6 +338,13 @@ func normalizeGRCustomer(c domain.CustomerInput, vatPayer bool) (domain.Customer
 	return c, nil
 }
 
+// IssuedGR returns the GR already issued for this request, ErrConflict if the request_id was used
+// for something else. The service asks before communicating to AT.
+func (d *DB) IssuedGR(p IssueGRParams) (*IssueRecord, bool, error) {
+	return d.issuedRequest(p.StoreID, p.RequestID, grBusinessKey(p.StoreID, p.Snapshot), grPayloadHash(p))
+}
+
+// grPayloadHash covers what the caller asked for; the AT code is an answer, not part of it.
 func grPayloadHash(p IssueGRParams) string {
 	body := struct {
 		Snapshot            domain.SaleSnapshot `json:"snapshot"`
@@ -345,8 +352,7 @@ func grPayloadHash(p IssueGRParams) string {
 		ShipTo              domain.Address      `json:"ship_to"`
 		MovementStartAt     string              `json:"movement_start_at"`
 		RecipientIsVATPayer bool                `json:"recipient_is_vat_payer"`
-		ATDocCodeID         string              `json:"at_doc_code_id"`
-	}{p.Snapshot, p.ShipFrom.Normalize(), p.ShipTo.Normalize(), p.MovementStartAt, p.RecipientIsVATPayer, p.ATDocCodeID}
+	}{p.Snapshot, p.ShipFrom.Normalize(), p.ShipTo.Normalize(), p.MovementStartAt, p.RecipientIsVATPayer}
 	return hashJSON(body)
 }
 

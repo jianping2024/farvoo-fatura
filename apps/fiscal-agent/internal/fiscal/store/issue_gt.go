@@ -343,6 +343,13 @@ func normalizeGTCustomer(c domain.CustomerInput, vatPayer bool) (domain.Customer
 	return c, nil
 }
 
+// IssuedGT returns the GT already issued for this request, ErrConflict if the request_id was used
+// for something else. The service asks before communicating to AT.
+func (d *DB) IssuedGT(p IssueGTParams) (*IssueRecord, bool, error) {
+	return d.issuedRequest(p.StoreID, p.RequestID, gtBusinessKey(p.StoreID, p.Snapshot), gtPayloadHash(p))
+}
+
+// gtPayloadHash covers what the caller asked for; the AT code is an answer, not part of it.
 func gtPayloadHash(p IssueGTParams) string {
 	body := struct {
 		Snapshot            domain.SaleSnapshot `json:"snapshot"`
@@ -351,8 +358,7 @@ func gtPayloadHash(p IssueGTParams) string {
 		ShipTo              domain.Address      `json:"ship_to"`
 		MovementStartAt     string              `json:"movement_start_at"`
 		RecipientIsVATPayer bool                `json:"recipient_is_vat_payer"`
-		ATDocCodeID         string              `json:"at_doc_code_id"`
-	}{p.Snapshot, p.MovementPurpose, p.ShipFrom.Normalize(), p.ShipTo.Normalize(), p.MovementStartAt, p.RecipientIsVATPayer, p.ATDocCodeID}
+	}{p.Snapshot, p.MovementPurpose, p.ShipFrom.Normalize(), p.ShipTo.Normalize(), p.MovementStartAt, p.RecipientIsVATPayer}
 	return hashJSON(body)
 }
 

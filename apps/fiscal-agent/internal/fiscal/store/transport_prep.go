@@ -82,8 +82,8 @@ func (d *DB) PrepareTransport(storeID, docType string, snap domain.SaleSnapshot)
 	return &p, nil
 }
 
-// IssuedByRequestID returns the document already issued for store+request_id (retry
-// before AT: never communicate twice for one request).
+// IssuedByRequestID returns the document this store+request_id already acted on (GR/GT annulment
+// retry before AT). It does not compare content: issuing asks IssuedGR / IssuedGT.
 func (d *DB) IssuedByRequestID(storeID, requestID string) (*IssueRecord, bool, error) {
 	tx, err := d.SQL.Begin()
 	if err != nil {

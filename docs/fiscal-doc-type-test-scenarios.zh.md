@@ -88,6 +88,7 @@ GT ──(通常无)──► （可无销售票）
 | FT-03 | 正 | 已签 FT | 重打 | 新打印任务；Hash/ATCUD **不变** |
 | FT-04 | 负 | 无 FT 系列 | 尝试签发 | 失败，稳定错误（系列缺失） |
 | FT-05 | 正 | 同 request_id | 重复提交签发 | 幂等，不双开 |
+| FT-05b | 反 | 已签发的 request_id | 改内容、单据类型或关联单据后再提交（FT/FS/FR/PF/GR/GT） | `idempotency_conflict`，不开新单、GR/GT 不再报 AT |
 | FT-06 | 边界 | 有 PF | 开 FT 时引用 PF | 可选成功；金额可与 PF 不等（见 PF-05） |
 | FT-07 | 边界 | 有同一购方 GR | 开 FT 引用 1..N 张 GR | 可选成功；金额不必轧平（见 GR-04、GR-11） |
 | FT-08 | 正 | — | 散客开 FT（NIF 空） | **允许**（消费者 NIF 可选，CIVA art. 36）；SAF-T 用 `999999990` |
@@ -256,6 +257,7 @@ GT ──(通常无)──► （可无销售票）
 | RG-09 | 幂等 | 同 request_id | 重复 | 不双开 |
 | RG-10 | UI | Admin | FT 详情 | 有收款入口；FS/FR 详情无此入口（或禁用） |
 | RG-11 | 打印 | RG-01 | 出纸 | 票面标明收据/关联 FT 号；非「Fatura」税票文案 |
+| RG-12 | 正 | 挂账 FT | 两次同金额同付款方式部分收款（不同 request_id） | 两张收据，未收余额扣两次 |
 
 **落地后回归（建议名）：** `scripts/fiscal-rg-regression.mjs`。
 

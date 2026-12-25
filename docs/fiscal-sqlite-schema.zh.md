@@ -590,8 +590,8 @@ MVP 不进 SAF-T `DocumentTotals/Payment`。`tendered` / `change_due` 为收银�
 | id | TEXT PK | 是 | |
 | store_id | TEXT | 是 | |
 | request_id | TEXT | 是 | |
-| request_payload_hash | TEXT | 是 | 同 request 不同 payload → 冲突 |
-| business_key | TEXT | 是 | `source_system|source_sale_id|scope_type|scope_id|fiscal_purpose` |
+| request_payload_hash | TEXT | 是 | 同 request 不同 payload → 冲突；payload 含单据类型与关联单据，不含 AT 返回的代码 |
+| business_key | TEXT | 是 | `source_system|source_sale_id|scope_type|scope_id|fiscal_purpose`；RG、部分 NC/ND 按 `request_id` 区分（同额再来一次是合法的） |
 | invoice_id | TEXT | 否 | 成功后绑定 |
 | created_at | TEXT | 是 | |
 
