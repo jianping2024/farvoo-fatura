@@ -2,6 +2,14 @@
 
 Each release section starts with `## X.Y.Z`. The release workflow reads the matching section and appends standard install instructions.
 
+## 0.5.82
+
+**在 `agent.log` 中记录发票同步任务（bill-sync）的成功与失败详情**
+
+- **失败详情直出日志**：`billsync.Puller` 处理任务失败时，在回传 ack 前写入 `bill-sync: job=<id> failed code=<code> error=<message>`，现场无需再连数据库即可直接从 `agent.log` 定位如 `saft_text_invalid` 等具体字段与原因。
+- **成功记录可追踪**：处理成功时记录 `bill-sync: job=<id> succeeded invoice_no=<no> document_id=<id>`，方便与云端订单核对。
+- **单元测试**：新增 `TestIngestAndAckLogsFailureAndSuccess`。
+
 ## 0.5.81
 
 **修复已有发票数据的本地库升级 022 迁移失败导致开票服务无法启动**
