@@ -1539,6 +1539,10 @@
       </div>
       <div class="sheet-body">
         <dl class="detail-grid" id="invoiceDetailBody"></dl>
+        <div id="invoiceDetailEmailBox" class="hidden" style="margin-top:0.85rem;padding:0.75rem 0.85rem;border-radius:10px;border:1px solid var(--line);background:#faf9f6">
+          <div style="font-size:0.78rem;font-weight:700;color:var(--head);margin-bottom:0.4rem" data-i18n="invoice.email.history_title">邮件发送记录</div>
+          <div id="invoiceDetailEmailHistory" class="hint" style="margin:0"></div>
+        </div>
       </div>
       <div class="sheet-foot">
         <div class="actions">
@@ -1548,6 +1552,7 @@
           <button type="button" class="secondary hidden" id="btnInvoiceDetailIssueFromPf" data-i18n="action.issue_from_pf">开真票</button>
           <button type="button" class="secondary hidden" id="btnInvoiceDetailIssueFromGr" data-i18n="action.issue_from_gr">开发票</button>
           <button type="button" class="secondary hidden" id="btnInvoiceDetailAnnulPf" data-i18n="action.annul_pf">作废</button>
+          <button type="button" class="secondary hidden" id="btnInvoiceDetailEmail" data-i18n="invoice.email.action">发送邮件</button>
           <button type="button" class="secondary" id="btnInvoiceDetailReprint" data-i18n="action.reprint">重打</button>
           <button type="button" class="secondary" id="btnCloseInvoiceDetail" data-i18n="common.close">关闭</button>
         </div>
@@ -1755,6 +1760,42 @@
         <div class="actions">
           <button type="button" id="btnSaveProduct" data-i18n="common.save">保存</button>
           <button type="button" class="secondary" id="btnClosePicker" data-i18n="common.close">关闭</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="invoiceEmailModal" class="modal-backdrop hidden">
+    <div class="modal" style="max-width:460px">
+      <div class="sheet-head">
+        <h2 data-i18n="invoice.email.title">发送发票邮件</h2>
+        <button type="button" class="ghost sheet-close" id="btnCloseInvoiceEmailX" data-i18n="common.close" data-i18n-attr="aria-label" aria-label="关闭">&times;</button>
+      </div>
+      <div class="sheet-body">
+        <p class="hint" id="invoiceEmailMeta" style="margin-top:0"></p>
+        <p class="hint" data-i18n="invoice.email.hint">云端将生成带二维码与 ATCUD 的 A4 PDF 并发送，发送失败不影响发票本身。</p>
+        <div class="field">
+          <label for="invoiceEmailTo" data-i18n="invoice.email.label">收件邮箱</label>
+          <input id="invoiceEmailTo" type="email" autocomplete="email" data-i18n="invoice.email.ph" data-i18n-attr="placeholder" placeholder="例如 cliente@empresa.pt" />
+        </div>
+        <div class="field">
+          <label for="invoiceEmailLocale" data-i18n="invoice.email.locale">邮件语言</label>
+          <select id="invoiceEmailLocale">
+            <option value="pt-PT">Português (pt-PT)</option>
+            <option value="en">English (en)</option>
+            <option value="zh">中文 (zh)</option>
+          </select>
+        </div>
+        <label id="invoiceEmailSaveWrap" class="check-row">
+          <input id="invoiceEmailSaveCustomer" type="checkbox" />
+          <span data-i18n="invoice.email.save_customer">同时记住到客户档案（下次自动预填）</span>
+        </label>
+        <p id="invoiceEmailFinalHint" class="hint hidden" style="margin:0.5rem 0 0;padding:0.55rem 0.7rem;border-radius:8px;background:var(--warn-pale);border:1px solid #f0d59a;color:#92400e" data-i18n="invoice.email.final_consumer_hint">散客（999999990）不会保存邮箱，避免把上一位顾客的邮箱带给下一位。</p>
+      </div>
+      <div class="sheet-foot">
+        <div class="actions">
+          <button type="button" id="btnSendInvoiceEmail" data-i18n="invoice.email.send">发送</button>
+          <button type="button" class="secondary" id="btnCloseInvoiceEmail" data-i18n="common.close">关闭</button>
         </div>
       </div>
     </div>
@@ -2836,7 +2877,114 @@
     } else {
       delete annulPfBtn._pfDocId;
     }
+    const emailBtn = $('#btnInvoiceDetailEmail');
+    const canEmail = ['FS', 'FT', 'FR', 'NC', 'ND', 'RG', 'PF'].includes(String(inv.document_type || ''));
+    if (emailBtn) {
+      emailBtn.classList.toggle('hidden', !canEmail);
+      if (canEmail) emailBtn._emailDetail = inv;
+      else delete emailBtn._emailDetail;
+    }
+    const emailBox = $('#invoiceDetailEmailBox');
+    if (emailBox) {
+      emailBox.classList.toggle('hidden', !canEmail);
+      if (canEmail) loadInvoiceEmailHistory(inv.document_id);
+    }
   }
+
+  let activeInvoiceEmailDoc = null;
+
+  async function loadInvoiceEmailHistory(documentId) {
+    const host = $('#invoiceDetailEmailHistory');
+    if (!host || !documentId) return;
+    host.textContent = '…';
+    try {
+      const res = await j('GET', '/local/v1/fiscal-documents/' + encodeURIComponent(documentId) + '/email/history');
+      const rows = (res && res.emails) || [];
+      if (!rows.length) {
+        host.textContent = FiscalAdminI18n.t('invoice.email.history_empty');
+        return;
+      }
+      host.innerHTML = rows.map(r => {
+        const ok = r.status === 'sent';
+        const badgeCls = ok ? 'badge' : 'badge wait';
+        const badgeTxt = FiscalAdminI18n.t(ok ? 'invoice.email.status_sent' : 'invoice.email.status_failed');
+        const copyTxt = r.copy_label === 'SECOND_COPY' ? '2.ª via' : 'ORIGINAL';
+        const when = String(r.created_at || '').slice(0, 16).replace('T', ' ');
+        return '<div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;padding:0.3rem 0;border-bottom:1px dashed var(--line);font-size:0.78rem">' +
+          '<div style="min-width:0"><strong>' + escHtml(r.recipient_email || '') + '</strong>' +
+          '<div class="hint" style="font-size:0.72rem;margin:0">' + escHtml(when + ' · ' + (r.locale || 'pt-PT') + ' · ' + copyTxt + (r.error_code ? ' · ' + r.error_code : '')) + '</div></div>' +
+          '<span class="' + badgeCls + '">' + escHtml(badgeTxt) + '</span></div>';
+      }).join('');
+    } catch {
+      host.textContent = FiscalAdminI18n.t('invoice.email.history_empty');
+    }
+  }
+
+  function closeInvoiceEmailModal() {
+    activeInvoiceEmailDoc = null;
+    const modal = $('#invoiceEmailModal');
+    if (modal) modal.classList.add('hidden');
+  }
+
+  function invoiceEmailErrMsg(err) {
+    const code = (err && err.code) || (err && err.error) || '';
+    if (code === 'invalid_email') return FiscalAdminI18n.t('invoice.email.err_invalid');
+    if (code === 'cloud_not_paired') return FiscalAdminI18n.t('invoice.email.err_cloud');
+    if (code === 'rate_limited' || code === 'email_cooldown' || code === 'email_rate_limited') return FiscalAdminI18n.t('invoice.email.err_cooldown');
+    return FiscalAdminI18n.t('invoice.email.err_generic');
+  }
+
+  async function openInvoiceEmailModal(inv) {
+    if (!inv) return;
+    activeInvoiceEmailDoc = inv;
+    const isFinal = !inv.customer_tax_id || String(inv.customer_tax_id) === '999999990';
+    $('#invoiceEmailMeta').textContent = [inv.invoice_no, inv.customer_name || '', inv.customer_tax_id ? '(' + inv.customer_tax_id + ')' : '', fmtMoney(inv.gross_total)].filter(Boolean).join(' · ');
+    $('#invoiceEmailTo').value = '';
+    $('#invoiceEmailLocale').value = 'pt-PT';
+    $('#invoiceEmailSaveCustomer').checked = false;
+    $('#invoiceEmailSaveWrap').classList.toggle('hidden', isFinal);
+    $('#invoiceEmailFinalHint').classList.toggle('hidden', !isFinal);
+    if (!isFinal) {
+      try {
+        const res = await j('GET', '/local/v1/customers');
+        const hit = ((res && res.customers) || []).find(c => String(c.customer_tax_id) === String(inv.customer_tax_id));
+        if (hit && hit.email) $('#invoiceEmailTo').value = hit.email;
+      } catch {}
+    }
+    $('#invoiceEmailModal').classList.remove('hidden');
+  }
+
+  $('#btnInvoiceDetailEmail').onclick = () => {
+    const inv = $('#btnInvoiceDetailEmail')._emailDetail;
+    if (inv) openInvoiceEmailModal(inv);
+  };
+  $('#btnCloseInvoiceEmail').onclick = closeInvoiceEmailModal;
+  $('#btnCloseInvoiceEmailX').onclick = closeInvoiceEmailModal;
+  $('#btnSendInvoiceEmail').onclick = () => withBusy($('#btnSendInvoiceEmail'), FiscalAdminI18n.t('invoice.email.sending'), async () => {
+    const inv = activeInvoiceEmailDoc;
+    if (!inv) return;
+    const to = ($('#invoiceEmailTo').value || '').trim();
+    if (!to || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) {
+      toast(FiscalAdminI18n.t('invoice.email.err_invalid'), 'error');
+      return;
+    }
+    const isFinal = !inv.customer_tax_id || String(inv.customer_tax_id) === '999999990';
+    const locale = $('#invoiceEmailLocale').value || 'pt-PT';
+    const saveToCustomer = !isFinal && !!$('#invoiceEmailSaveCustomer').checked;
+    try {
+      await j('POST', '/local/v1/fiscal-documents/' + encodeURIComponent(inv.document_id) + '/email', {
+        to,
+        locale,
+        save_to_customer: saveToCustomer
+      });
+      closeInvoiceEmailModal();
+      toast(FiscalAdminI18n.fmt('invoice.email.sent', { email: to }), 'success');
+      await loadInvoiceEmailHistory(inv.document_id);
+    } catch (err) {
+      toast(invoiceEmailErrMsg(err), 'error');
+      await loadInvoiceEmailHistory(inv.document_id);
+    }
+  });
 
   /** ONLY credit-button gate (matches setup ready_to_credit). */
   function invoiceCanCredit(inv) {

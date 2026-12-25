@@ -126,6 +126,7 @@ func handleUpsertCustomer(w http.ResponseWriter, r *http.Request, deps HandlerDe
 		City          string `json:"city"`
 		PostalCode    string `json:"postal_code"`
 		Country       string `json:"country"`
+		Email         string `json:"email"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeErr(w, http.StatusBadRequest, "bad_json", err.Error())
@@ -134,6 +135,7 @@ func handleUpsertCustomer(w http.ResponseWriter, r *http.Request, deps HandlerDe
 	row, err := deps.Fiscal.UpsertLocalCustomer(store.LocalCustomerInput{
 		CustomerTaxID: body.CustomerTaxID, CompanyName: body.CompanyName,
 		AddressDetail: body.AddressDetail, City: body.City, PostalCode: body.PostalCode, Country: body.Country,
+		Email: body.Email,
 	})
 	if err != nil {
 		if writeSAFTTextErr(w, err) {

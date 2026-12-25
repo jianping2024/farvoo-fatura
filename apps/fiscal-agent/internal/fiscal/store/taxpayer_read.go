@@ -17,6 +17,8 @@ type TaxpayerSettings struct {
 	PostalCode            string
 	Country               string
 	Timezone              string
+	Phone                 string
+	Email                 string
 	TaxCountryRegion      string
 }
 
@@ -25,11 +27,11 @@ func (d *DB) GetTaxpayerSettings(storeID string) (*TaxpayerSettings, error) {
 	var t TaxpayerSettings
 	err := d.SQL.QueryRow(`SELECT store_id, tax_registration_number, legal_name, COALESCE(business_name,''),
 		address_detail, city, postal_code, country, timezone,
-		tax_country_region
+		COALESCE(phone,''), COALESCE(email,''), tax_country_region
 		FROM taxpayer_settings WHERE store_id = ?`, storeID).
 		Scan(&t.StoreID, &t.TaxRegistrationNumber, &t.LegalName, &t.BusinessName,
 			&t.AddressDetail, &t.City, &t.PostalCode, &t.Country, &t.Timezone,
-			&t.TaxCountryRegion)
+			&t.Phone, &t.Email, &t.TaxCountryRegion)
 	if err == sql.ErrNoRows {
 		return nil, ErrNotFound
 	}

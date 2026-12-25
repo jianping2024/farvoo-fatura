@@ -1,0 +1,842 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>OULIN 开票 — 发票邮件发送效果预览（基于真实页面）</title>
+  <style>
+    :root {
+      --ink: #111827; --head: #374151; --muted: #6b7280;
+      --paper: #f0ece4; --panel: #ffffff;
+      --line: #e5e2db; --green: #0b3d2e; --green-2: #1a8a5e;
+      --rest: #0b3d2e; --retail: #5c3d1e; --accent: #c45c26;
+      --brand-darkest: #072c1f; --brand-dark: #0b3d2e; --brand-mid: #1a8a5e;
+      --gold: #c9a227;
+      --sidebar-mid: 26,138,94;
+      --success: #059669; --success-pale: #ecfdf5;
+      --warn-col: #d97706; --warn-pale: #fffbeb;
+      --danger: #a33b3b; --danger-pale: #fde8e8;
+      --shadow: 0 1px 2px rgba(0,0,0,.03), 0 3px 10px rgba(0,0,0,.06);
+      --radius: 12px;
+      --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", "PingFang SC", sans-serif;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --mode: var(--rest);
+      --select-pad-x: 0.75rem;
+      --select-chevron-slot: 2rem;
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; overflow-x: hidden; }
+    body { font-family: var(--font); color: var(--ink); background: var(--paper); }
+    button, input, select, textarea { font: inherit; }
+
+    /* Authentic OULIN button levels */
+    button {
+      border: 0; border-radius: 8px; padding: 0.55rem 1rem;
+      background: linear-gradient(135deg, var(--brand-dark), var(--brand-mid));
+      color: #fff; font-weight: 600; cursor: pointer; font-size: 0.88rem;
+      box-shadow: 0 1px 3px rgba(11,61,46,.25);
+      transition: filter 0.15s, box-shadow 0.15s, transform 0.15s;
+    }
+    button:hover:not(:disabled) { filter: brightness(1.08); box-shadow: 0 2px 8px rgba(11,61,46,.35); transform: translateY(-1px); }
+    button:active:not(:disabled) { transform: translateY(0); filter: none; }
+    button:disabled { opacity: .55; cursor: wait; filter: none; transform: none; box-shadow: none; }
+    button.secondary { background: transparent; color: var(--ink); border: 1px solid var(--line); box-shadow: none; }
+    button.secondary:hover:not(:disabled) { border-color: var(--brand-dark); color: var(--brand-dark); background: #f0f7f2; transform: none; box-shadow: none; }
+    button.ghost { background: transparent; color: var(--muted); border: 0; box-shadow: none; }
+    button.ghost:hover:not(:disabled) { background: var(--paper); color: var(--ink); transform: none; box-shadow: none; }
+    button.btn-sm { padding: 0.35rem 0.65rem; font-size: 0.78rem; border-radius: 7px; }
+
+    input, select {
+      width: 100%; border: 1px solid var(--line); border-radius: 10px;
+      padding: 0.62rem var(--select-pad-x); background: #fff; color: var(--ink); font-size: 0.9rem;
+    }
+    input:focus, select:focus { outline: none; border-color: var(--brand-mid); box-shadow: 0 0 0 3px rgba(26,138,94,.12); }
+    select {
+      -webkit-appearance: none; appearance: none;
+      padding-right: var(--select-chevron-slot);
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath fill='none' stroke='%236b7280' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round' d='M1.5 1.75L6 6.25l4.5-4.5'/%3E%3C/svg%3E");
+      background-repeat: no-repeat; background-position: right var(--select-pad-x) center; background-size: 0.75rem;
+    }
+    input[type="checkbox"] { width: 1rem; height: 1rem; padding: 0; margin: 0; accent-color: var(--mode); cursor: pointer; flex: 0 0 auto; }
+    label { display: block; font-size: 0.82rem; color: var(--muted); margin: 0 0 0.35rem; font-weight: 600; }
+    .field { margin: 0 0 0.85rem; }
+    .hint { color: var(--muted); font-size: 0.82rem; line-height: 1.45; }
+    .hidden { display: none !important; }
+
+    /* Authentic OULIN shell */
+    #app-shell {
+      display: grid; height: 100vh; overflow: hidden;
+      grid-template-columns: 224px minmax(0, 1fr);
+    }
+    .sidebar {
+      color: #c8e0d4; padding: 0; display: flex; flex-direction: column;
+      height: 100%; min-height: 0; overflow-y: auto;
+      background:
+        radial-gradient(ellipse 240% 55% at 50% -5%, rgba(var(--sidebar-mid), .32) 0%, transparent 58%),
+        radial-gradient(ellipse 130% 45% at 115% 105%, rgba(201,162,39,.12) 0%, transparent 52%),
+        repeating-linear-gradient(135deg, rgba(255,255,255,.018) 0 1px, transparent 1px 7px),
+        var(--brand-darkest);
+    }
+    .sidebar .logo-area {
+      padding: 1.1rem 1rem 0.85rem;
+      border-bottom: 1px solid rgba(255,255,255,.08);
+      margin-bottom: 0.4rem;
+    }
+    .sidebar .logo-row { display: flex; align-items: center; gap: 0.6rem; margin-bottom: 0.5rem; }
+    .sidebar .logo-mark {
+      width: 34px; height: 34px; border-radius: 8px; flex-shrink: 0;
+      background: linear-gradient(135deg, var(--brand-mid), var(--gold));
+      color: #fff; font-weight: 800; font-size: 1rem;
+      display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 2px 8px rgba(0,0,0,.3), inset 0 1px 0 rgba(255,255,255,.2);
+    }
+    .sidebar .logo { font-size: 1rem; font-weight: 700; color: #fff; letter-spacing: -0.01em; }
+    .sidebar .mode-tag {
+      display: inline-flex; align-items: center; gap: 0.3rem;
+      background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.1);
+      border-radius: 999px; padding: 0.2rem 0.65rem;
+      font-size: 0.7rem; font-weight: 600; color: rgba(200,224,212,.8); width: fit-content;
+    }
+    .sidebar .mode-tag::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--gold); }
+    .nav-btn {
+      display: flex; align-items: center; gap: 0.55rem;
+      text-align: left; background: transparent; color: rgba(200,224,212,.72);
+      border-radius: 8px; padding: 0.55rem 0.65rem; font-weight: 500;
+      width: calc(100% - 1rem); margin: 2px 0.5rem;
+      border-left: 3px solid transparent; box-shadow: none;
+    }
+    .nav-btn:hover { background: rgba(255,255,255,.08); color: #e8f2ec; filter: none; transform: none; box-shadow: none; }
+    .nav-btn.active { background: rgba(255,255,255,.12); color: #fff; font-weight: 700; border-left-color: var(--gold); }
+    .nav-icon {
+      width: 28px; height: 28px; border-radius: 6px; flex-shrink: 0;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 0.78rem; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.14);
+    }
+    .nav-btn.active .nav-icon { background: rgba(201,162,39,.14); border-color: rgba(201,162,39,.55); }
+    .sidebar .foot {
+      margin-top: auto; padding: 0.85rem 1rem; font-size: 0.8rem;
+      border-top: 1px solid rgba(255,255,255,.07); color: rgba(200,224,212,.6);
+    }
+    .sidebar .user-row { display: flex; align-items: center; gap: 0.55rem; margin-bottom: 0.35rem; }
+    .sidebar .avatar {
+      width: 32px; height: 32px; border-radius: 50%;
+      background: linear-gradient(135deg, var(--brand-mid), var(--gold));
+      color: #fff; font-size: 0.68rem; font-weight: 700;
+      display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 0 0 2px rgba(255,255,255,.15);
+    }
+    .sidebar .user-name { font-size: 0.8125rem; font-weight: 600; color: #e8f2ec; }
+
+    /* Main scroll area */
+    .main-scroll { min-width: 0; min-height: 0; height: 100%; overflow-y: auto; }
+    .main { padding: 1.25rem 1.75rem 5rem; max-width: 1180px; }
+
+    /* Demo switch banner (only for preview) */
+    .demo-strip {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem;
+      background: #14201b; color: #e8f2ec; border-radius: 10px; padding: 0.55rem 0.9rem;
+      margin-bottom: 1rem; font-size: 0.8rem;
+    }
+    .demo-strip .tag { color: var(--gold); font-weight: 700; margin-right: 0.35rem; }
+    .demo-tabs { display: inline-flex; background: rgba(255,255,255,.08); padding: 3px; border-radius: 8px; gap: 2px; }
+    .demo-tabs button {
+      background: transparent; color: #cfe3d7; box-shadow: none; padding: 0.3rem 0.7rem;
+      font-size: 0.76rem; border-radius: 6px; font-weight: 600;
+    }
+    .demo-tabs button:hover { background: rgba(255,255,255,.1); transform: none; filter: none; box-shadow: none; }
+    .demo-tabs button.active { background: #fff; color: var(--brand-darkest); }
+
+    /* Topbar & Panel */
+    .home-topbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+      background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+      padding: 0.9rem 1.25rem; box-shadow: var(--shadow); margin-bottom: 1rem;
+    }
+    .home-topbar h1 { margin: 0; font-size: 1.2rem; font-weight: 800; color: var(--ink); }
+    .home-topbar .sub { font-size: 0.82rem; color: var(--muted); margin-top: 0.15rem; }
+    .panel {
+      background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+      box-shadow: var(--shadow); padding: 1.1rem 1.25rem; margin-bottom: 1rem;
+    }
+    .panel h2 { margin: 0 0 0.75rem; font-size: 1rem; font-weight: 700; }
+
+    /* Tabs */
+    .doc-tabs { display: flex; gap: 0.4rem; flex-wrap: wrap; margin-bottom: 0.9rem; border-bottom: 1px solid var(--line); padding-bottom: 0.65rem; }
+    .doc-tab {
+      background: transparent; color: var(--muted); border: 1px solid transparent;
+      box-shadow: none; padding: 0.35rem 0.75rem; font-size: 0.82rem; font-weight: 600; border-radius: 8px;
+    }
+    .doc-tab:hover { background: #f7f2e8; color: var(--ink); transform: none; filter: none; box-shadow: none; }
+    .doc-tab.active { background: #f0f7f2; color: var(--brand-dark); border-color: #b7e0c6; }
+
+    /* Badges */
+    .badge {
+      display: inline-flex; align-items: center; gap: 0.25rem;
+      padding: 0.15rem 0.55rem; border-radius: 999px;
+      font-size: 0.7rem; font-weight: 700;
+      background: var(--success-pale); color: var(--success); white-space: nowrap;
+    }
+    .badge::before { content: ''; width: 5px; height: 5px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
+    .badge.wait { background: var(--warn-pale); color: var(--warn-col); }
+    .badge.fail { background: var(--danger-pale); color: var(--danger); }
+    .badge.neutral { background: #f3f4f6; color: var(--muted); }
+    .badge.neutral::before { display: none; }
+
+    /* Table */
+    table { width: 100%; border-collapse: collapse; font-size: 0.85rem; color: var(--ink); }
+    th, td { text-align: left; padding: 0.7rem 0.6rem; border-bottom: 1px solid var(--line); vertical-align: middle; }
+    th { color: var(--head); font-size: 0.78rem; font-weight: 700; letter-spacing: 0.02em; background: #faf9f6; }
+    tr.row-click { cursor: pointer; }
+    tr.row-click:hover td { background: #faf8f4; }
+    .col-money { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+    .buyer-cell { display: flex; flex-direction: column; gap: 0.1rem; line-height: 1.3; }
+    .buyer-nif { font-weight: 600; color: var(--ink); }
+    .buyer-name { font-size: 0.76rem; color: var(--muted); }
+    .row-actions { display: flex; gap: 0.35rem; justify-content: flex-end; white-space: nowrap; }
+
+    /* Authentic OULIN modal / sheet */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(20,32,27,.45); z-index: 40;
+      display: grid; place-items: center; padding: 1rem;
+    }
+    .modal {
+      background: var(--panel); border-radius: 16px; max-width: 560px; width: 100%;
+      max-height: 86vh; box-shadow: 0 20px 50px rgba(0,0,0,.22);
+      display: flex; flex-direction: column; overflow: hidden; padding: 0;
+    }
+    .modal.modal-sm { max-width: 460px; }
+    .sheet-head {
+      flex-shrink: 0; padding: 1.1rem 1.25rem 0.8rem;
+      border-bottom: 1px solid var(--line);
+      display: flex; align-items: center; justify-content: space-between; gap: 0.75rem;
+    }
+    .sheet-head h2 { margin: 0; font-size: 1.1rem; font-weight: 700; flex: 1; }
+    .sheet-close {
+      flex: 0 0 auto; width: 2rem; height: 2rem; padding: 0;
+      font-size: 1.35rem; line-height: 1; font-weight: 500;
+    }
+    .sheet-body { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 1rem 1.25rem; }
+    .sheet-foot {
+      flex-shrink: 0; padding: 0.85rem 1.25rem 1.1rem;
+      border-top: 1px solid var(--line); background: var(--panel);
+    }
+    .actions { display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: flex-end; }
+    .detail-grid { margin: 0; }
+    .detail-row {
+      display: grid; grid-template-columns: 6.5rem 1fr; gap: 0.5rem 0.75rem;
+      padding: 0.45rem 0; border-bottom: 1px solid var(--line); align-items: start;
+    }
+    .detail-row dt { margin: 0; font-size: 0.78rem; color: var(--muted); font-weight: 600; }
+    .detail-row dd { margin: 0; font-size: 0.88rem; word-break: break-all; }
+    .hash-detail { font-family: var(--mono); font-size: 0.78rem; }
+
+    /* New email log section inside authentic detail drawer */
+    .email-hist-box {
+      margin-top: 1rem; padding: 0.75rem 0.85rem; border-radius: 10px;
+      border: 1px solid var(--line); background: #faf9f6;
+    }
+    .email-hist-box h3 {
+      margin: 0 0 0.5rem; font-size: 0.8rem; font-weight: 700; color: var(--head);
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .email-hist-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 0.5rem;
+      font-size: 0.78rem; padding: 0.35rem 0; border-bottom: 1px dashed var(--line);
+    }
+    .email-hist-row:last-child { border-bottom: 0; padding-bottom: 0; }
+    .email-hist-meta { font-family: var(--mono); font-size: 0.72rem; color: var(--muted); }
+
+    /* Toast */
+    .toast-bar {
+      position: fixed; top: 1rem; right: 1rem; z-index: 80;
+      padding: 0.7rem 1rem; border-radius: 10px; font-size: 0.85rem; font-weight: 600;
+      box-shadow: 0 10px 25px rgba(0,0,0,.15); display: none;
+    }
+    .toast-bar.show { display: block; }
+    .toast-bar.ok { background: var(--brand-darkest); color: #fff; }
+    .toast-bar.err { background: #a33b3b; color: #fff; }
+
+    /* Fixed bottom-left cash drawer dock (authentic OULIN chrome) */
+    .main-chrome {
+      position: fixed; left: calc(224px + 1.75rem); bottom: 1.25rem; z-index: 20;
+    }
+    .main-chrome .btn-drawer {
+      font-size: 0.88rem; font-weight: 700; min-height: 42px; padding: 0.65rem 1.15rem;
+      border-radius: 10px; box-shadow: 0 2px 0 rgba(6,42,32,.35), 0 6px 18px rgba(11,61,46,.32);
+    }
+
+    /* Customer email + A4 PDF view */
+    .cust-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; align-items: start; }
+    .email-subject { font-size: 1.05rem; font-weight: 700; margin: 0 0 0.6rem; }
+    .email-meta {
+      display: grid; grid-template-columns: 4.5rem 1fr; gap: 0.25rem 0.5rem;
+      font-size: 0.8rem; border-bottom: 1px solid var(--line); padding-bottom: 0.75rem; margin-bottom: 0.85rem;
+    }
+    .email-meta .k { color: var(--muted); }
+    .email-meta .v { font-family: var(--mono); word-break: break-all; }
+    .summary-strip {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.5rem;
+      border: 1px solid var(--line); border-radius: 10px; background: #faf9f6;
+      padding: 0.75rem; margin: 0.85rem 0; font-size: 0.8rem;
+    }
+    .summary-strip .l { color: var(--muted); font-size: 0.72rem; }
+    .summary-strip .v { font-weight: 700; margin-top: 0.15rem; }
+    .att-card {
+      display: flex; align-items: center; justify-content: space-between; gap: 0.75rem;
+      border: 1px solid var(--line); border-radius: 10px; padding: 0.65rem 0.85rem;
+      background: #fff; margin-top: 0.75rem;
+    }
+    .pdf-ico {
+      width: 34px; height: 40px; border-radius: 6px; background: #fee2e2; color: #b91c1c;
+      font-weight: 800; font-size: 0.65rem; display: grid; place-items: center; flex: none;
+    }
+    .pdf-stage { background: #e5e2db; padding: 1rem; border-radius: 10px; }
+    .a4 {
+      background: #fff; padding: 1.25rem 1.35rem; border-radius: 4px;
+      box-shadow: 0 8px 24px rgba(15,23,42,.12); position: relative; overflow: hidden;
+      font-size: 0.74rem; color: var(--ink);
+    }
+    .watermark {
+      position: absolute; top: 44%; left: 50%; transform: translate(-50%, -50%) rotate(-26deg);
+      font-size: 2.5rem; font-weight: 900; color: rgba(163,59,59,.14);
+      border: 4px solid rgba(163,59,59,.16); padding: 0.25rem 1rem; letter-spacing: 0.25rem;
+      pointer-events: none; display: none; white-space: nowrap;
+    }
+    .watermark.show { display: block; }
+    .a4-top {
+      display: flex; justify-content: space-between; gap: 0.75rem;
+      border-bottom: 2px solid var(--ink); padding-bottom: 0.65rem; margin-bottom: 0.75rem;
+    }
+    .a4-top h3 { margin: 0 0 0.15rem; font-size: 0.95rem; }
+    .copy-pill {
+      display: inline-block; margin-top: 0.25rem; font-size: 0.65rem; padding: 0.1rem 0.45rem;
+      border: 1px solid var(--ink); font-weight: 700;
+    }
+    .pf-banner {
+      display: none; background: var(--warn-pale); border: 1px solid var(--warn-col);
+      color: #92400e; font-weight: 700; text-align: center; padding: 0.35rem; margin-bottom: 0.65rem;
+    }
+    .pf-banner.show { display: block; }
+    .a4-meta { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; margin-bottom: 0.7rem; }
+    .meta-box { border: 1px solid var(--line); border-radius: 4px; padding: 0.45rem 0.55rem; }
+    .meta-box .t { font-size: 0.62rem; text-transform: uppercase; color: var(--muted); font-weight: 700; margin-bottom: 0.15rem; }
+    .a4 table th, .a4 table td { padding: 0.35rem 0.3rem; font-size: 0.7rem; }
+    .a4-bottom { display: grid; grid-template-columns: 1fr 155px; gap: 0.6rem; align-items: end; margin-top: 0.5rem; }
+    .qr-box { width: 62px; height: 62px; border: 1px solid var(--ink); padding: 3px; flex: none; }
+    .totals { border: 1px solid var(--line); background: #faf9f6; border-radius: 4px; padding: 0.45rem 0.55rem; }
+    .totals .tr { display: flex; justify-content: space-between; margin: 0.15rem 0; font-family: var(--mono); font-size: 0.7rem; }
+    .totals .tr.grand { border-top: 1px solid var(--ink); margin-top: 0.3rem; padding-top: 0.3rem; font-weight: 800; font-size: 0.82rem; }
+    .new-badge {
+      display: inline-block; font-size: 0.62rem; padding: 0.08rem 0.35rem; border-radius: 4px;
+      background: #fef3c7; color: #92400e; font-weight: 700; margin-left: 0.3rem; vertical-align: middle;
+    }
+
+    @media (max-width: 1024px) {
+      .cust-grid { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 820px) {
+      #app-shell { grid-template-columns: 1fr; height: auto; }
+      .sidebar { height: auto; }
+      .main-chrome { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div id="toastBar" class="toast-bar ok"></div>
+
+  <div id="app-shell">
+    <!-- Authentic OULIN Sidebar -->
+    <aside class="sidebar">
+      <div class="logo-area">
+        <div class="logo-row">
+          <div class="logo-mark" aria-hidden="true">F</div>
+          <div class="logo">OULIN 开票</div>
+        </div>
+        <div class="mode-tag">餐馆模式</div>
+      </div>
+      <button type="button" class="nav-btn active"><span class="nav-icon" aria-hidden="true">◫</span><span>发票</span></button>
+      <button type="button" class="nav-btn"><span class="nav-icon" aria-hidden="true">▦</span><span>商品</span></button>
+      <button type="button" class="nav-btn"><span class="nav-icon" aria-hidden="true">◉</span><span>客户</span></button>
+      <button type="button" class="nav-btn"><span class="nav-icon" aria-hidden="true">⚙</span><span>设置</span></button>
+      <div class="foot">
+        <div class="user-row">
+          <div class="avatar" aria-hidden="true">店</div>
+          <div class="user-name">店长 · 陈</div>
+        </div>
+        <button type="button" class="ghost" style="color:#cfe3d7;padding-left:0;margin-top:0.2rem;font-size:0.78rem">修改 PIN</button><br/>
+        <button type="button" class="ghost" style="color:#cfe3d7;padding-left:0;font-size:0.78rem">退出</button>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <div class="main-scroll">
+      <main class="main">
+        <!-- Preview Switcher (not part of production app) -->
+        <div class="demo-strip">
+          <div><span class="tag">静态预览</span>1:1 复用真实 <code>OULIN 开票</code> 页面样式；标有 <span class="new-badge">新增</span> 的是本次设计加入的地方</div>
+          <div class="demo-tabs" id="viewTabs">
+            <button type="button" data-view="pos" class="active">① 门店发票页（点详情/发邮件）</button>
+            <button type="button" data-view="customer">② 顾客收到的邮件 &amp; PDF</button>
+          </div>
+        </div>
+
+        <!-- VIEW 1: Authentic Invoices View -->
+        <section id="viewPos">
+          <div class="home-topbar">
+            <div>
+              <h1>发票</h1>
+              <div class="sub">共 4 张 · 仅在已开票单据上新增「发邮件」按钮与状态徽标</div>
+            </div>
+            <button type="button">+ 新建开票</button>
+          </div>
+
+          <div class="panel">
+            <div class="doc-tabs">
+              <button type="button" class="doc-tab active">全部</button>
+              <button type="button" class="doc-tab">FS</button>
+              <button type="button" class="doc-tab">FT</button>
+              <button type="button" class="doc-tab">FR</button>
+              <button type="button" class="doc-tab">NC</button>
+              <button type="button" class="doc-tab">PF</button>
+            </div>
+            <div style="overflow-x:auto">
+              <table>
+                <thead>
+                  <tr>
+                    <th>单号</th>
+                    <th>买家</th>
+                    <th>时间</th>
+                    <th>状态</th>
+                    <th>邮件 <span class="new-badge">新增</span></th>
+                    <th class="col-money">总额</th>
+                    <th style="text-align:right">操作</th>
+                  </tr>
+                </thead>
+                <tbody id="invoiceTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 2: Customer Received Email & A4 PDF -->
+        <section id="viewCustomer" class="hidden">
+          <div class="home-topbar">
+            <div>
+              <h1>顾客收到的邮件 &amp; A4 PDF 附件</h1>
+              <div class="sub">由云端根据门店上传的冻结 JSON 渲染，门店电脑不存放邮件密钥</div>
+            </div>
+            <div style="display:flex;gap:0.4rem;flex-wrap:wrap">
+              <select id="previewDocSel" style="width:auto;padding:0.4rem 2rem 0.4rem 0.65rem;font-size:0.82rem"></select>
+              <select id="previewLangSel" style="width:auto;padding:0.4rem 2rem 0.4rem 0.65rem;font-size:0.82rem">
+                <option value="pt-PT">Português (pt-PT)</option>
+                <option value="en">English (en)</option>
+                <option value="zh">中文 (zh)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="cust-grid">
+            <!-- Left: Email Inbox -->
+            <div class="panel">
+              <h2>顾客邮箱收到的内容</h2>
+              <h3 class="email-subject" id="mailSubject"></h3>
+              <div class="email-meta">
+                <div class="k">发件人</div><div class="v">Restaurante Exemplo &lt;faturas@farvoo.com&gt;</div>
+                <div class="k">回复给</div><div class="v">loja@restaurante-exemplo.pt <span style="color:var(--success);font-family:var(--font)">（直达餐厅）</span></div>
+                <div class="k">收件人</div><div class="v" id="mailTo"></div>
+              </div>
+              <div style="font-size:0.88rem;line-height:1.55">
+                <p id="mailGreet" style="margin:0 0 0.5rem"></p>
+                <p id="mailIntro" style="margin:0 0 0.6rem"></p>
+                <div class="summary-strip">
+                  <div><div class="l" id="lblNo">Documento</div><div class="v" id="sumNo"></div></div>
+                  <div><div class="l" id="lblDate">Data</div><div class="v" id="sumDate"></div></div>
+                  <div><div class="l" id="lblTotal">Total</div><div class="v" id="sumTotal"></div></div>
+                </div>
+                <div class="att-card">
+                  <div style="display:flex;align-items:center;gap:0.65rem">
+                    <div class="pdf-ico">PDF</div>
+                    <div>
+                      <div id="attName" style="font-family:var(--mono);font-size:0.82rem;font-weight:700"></div>
+                      <div class="hint" style="font-size:0.72rem">A4 · 含 QR 与 ATCUD</div>
+                    </div>
+                  </div>
+                  <span class="badge neutral">附件</span>
+                </div>
+                <p id="mailFooter" class="hint" style="margin:0.85rem 0 0;padding-top:0.65rem;border-top:1px dashed var(--line)"></p>
+              </div>
+            </div>
+
+            <!-- Right: A4 PDF -->
+            <div class="panel">
+              <h2>打开附件：A4 PDF 发票</h2>
+              <div class="pdf-stage">
+                <article class="a4">
+                  <div class="watermark" id="pdfWatermark">ANULADO</div>
+                  <div class="a4-top">
+                    <div>
+                      <h3>Restaurante Exemplo Lda</h3>
+                      <div>NIF: 517535009</div>
+                      <div>Rua Exemplo, 10 · 1000-001 Lisboa, PT</div>
+                      <div>Tel: +351 210 000 000 · loja@restaurante-exemplo.pt</div>
+                    </div>
+                    <div style="text-align:right">
+                      <div id="pdfDocType" style="font-weight:800;font-size:0.9rem"></div>
+                      <div id="pdfDocNo" style="font-family:var(--mono);font-weight:700"></div>
+                      <div class="copy-pill" id="pdfCopyLabel">ORIGINAL</div>
+                    </div>
+                  </div>
+                  <div class="pf-banner" id="pfBanner">Este documento não serve de fatura (Fatura Pró-Forma)</div>
+                  <div class="a4-meta">
+                    <div class="meta-box">
+                      <div class="t">Cliente</div>
+                      <div><strong id="pdfBuyerName"></strong></div>
+                      <div id="pdfBuyerNif"></div>
+                      <div id="pdfBuyerAddr"></div>
+                    </div>
+                    <div class="meta-box">
+                      <div class="t">Documento</div>
+                      <div id="pdfDate"></div>
+                      <div id="pdfPay"></div>
+                      <div id="pdfStatusText"></div>
+                    </div>
+                  </div>
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Descrição</th>
+                        <th style="text-align:right">Qtd</th>
+                        <th style="text-align:right">IVA</th>
+                        <th style="text-align:right">Total</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <td>Menu Executivo</td>
+                        <td style="text-align:right">1 UN</td>
+                        <td style="text-align:right">13%</td>
+                        <td style="text-align:right;font-family:var(--mono)">15.00</td>
+                      </tr>
+                      <tr>
+                        <td>Vinho da Casa</td>
+                        <td style="text-align:right">1 UN</td>
+                        <td style="text-align:right">23%</td>
+                        <td style="text-align:right;font-family:var(--mono)">9.60</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                  <div class="a4-bottom">
+                    <div style="display:flex;align-items:center;gap:0.6rem">
+                      <svg class="qr-box" viewBox="0 0 29 29" aria-label="QR">
+                        <rect width="29" height="29" fill="#fff"/>
+                        <path fill="#111827" d="M0 0h7v7H0zM1 1v5h5V1zM2 2h3v3H2zM22 0h7v7h-7zM23 1v5h5V1zM24 2h3v3h-3zM0 22h7v7H0zM1 23v5h5v-5zM2 24h3v3H2zM9 0h2v2H9zM13 0h2v1h-2zM17 0h3v2h-3zM9 3h1v2H9zM12 2h2v3h-2zM16 3h2v1h-2zM19 4h1v2h-1zM9 7h2v1H9zM13 6h3v2h-3zM18 7h2v1h-2zM0 9h2v2H0zM4 9h3v1H4zM9 9h4v2H9zM15 9h2v3h-2zM19 9h3v1h-3zM24 9h2v2h-2zM27 9h2v3h-2zM1 12h2v2H1zM5 12h2v3H5zM10 13h2v2h-2zM14 14h3v2h-3zM19 12h2v2h-2zM23 13h3v2h-3zM0 16h3v2H0zM8 16h2v2H8zM12 17h2v2h-2zM16 17h3v1h-3zM21 16h2v3h-2zM25 16h4v2h-4zM9 20h3v2H9zM14 20h2v3h-2zM18 20h3v2h-3zM23 20h2v2h-2zM27 20h2v3h-2zM9 24h2v2H9zM12 25h3v2h-3zM17 24h2v3h-2zM21 24h3v2h-3zM25 25h2v2h-2zM10 27h2v2h-2zM15 28h2v1h-2zM20 27h2v2h-2zM24 27h3v2h-3z"/>
+                      </svg>
+                      <div style="font-family:var(--mono);font-size:0.64rem;line-height:1.4">
+                        <div style="font-weight:700;font-size:0.7rem" id="pdfAtcud"></div>
+                        <div>IVA 13%: 1.73 € · IVA 23%: 1.80 €</div>
+                        <div>AbCd-Processado por programa certificado n.º 1234/AT</div>
+                      </div>
+                    </div>
+                    <div class="totals">
+                      <div class="tr"><span>s/ IVA</span><span>€ 21.07</span></div>
+                      <div class="tr"><span>IVA</span><span>€ 3.53</span></div>
+                      <div class="tr grand"><span>TOTAL</span><span id="pdfTotal"></span></div>
+                    </div>
+                  </div>
+                </article>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Authentic Bottom-Left Cash Drawer Button -->
+  <div class="main-chrome">
+    <button type="button" class="btn-drawer">开钱箱</button>
+  </div>
+
+  <!-- Authentic #invoiceDetailModal with new "发送邮件" button + history -->
+  <div id="invoiceDetailModal" class="modal-backdrop hidden">
+    <div class="modal">
+      <div class="sheet-head">
+        <h2 id="detailTitle">发票详情</h2>
+        <button type="button" class="ghost sheet-close" id="btnCloseDetailX" aria-label="关闭">&times;</button>
+      </div>
+      <div class="sheet-body">
+        <dl class="detail-grid" id="detailGrid"></dl>
+        <div class="email-hist-box">
+          <h3><span>邮件发送记录 <span class="new-badge">新增</span></span><span class="hint" id="histCount"></span></h3>
+          <div id="detailEmailHistory"></div>
+        </div>
+      </div>
+      <div class="sheet-foot">
+        <div class="actions">
+          <button type="button" id="btnOpenEmailFromDetail">发送邮件 <span class="new-badge" style="margin-left:2px">新增</span></button>
+          <button type="button" class="secondary">重打</button>
+          <button type="button" class="secondary" id="btnCloseDetail">关闭</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Authentic #saftEmailModal-style #invoiceEmailModal -->
+  <div id="invoiceEmailModal" class="modal-backdrop hidden">
+    <div class="modal modal-sm">
+      <div class="sheet-head">
+        <h2>发送发票邮件</h2>
+        <button type="button" class="ghost sheet-close" id="btnCloseEmailX" aria-label="关闭">&times;</button>
+      </div>
+      <div class="sheet-body">
+        <p class="hint" id="emailModalMeta" style="margin-top:0"></p>
+        <p class="hint">云端将生成带二维码与 ATCUD 的 A4 PDF，通过 OULIN 邮箱发送。发送失败不影响发票本身。</p>
+        <div class="field">
+          <label for="emailToInput">收件邮箱</label>
+          <input id="emailToInput" type="email" placeholder="例如 cliente@empresa.pt" />
+        </div>
+        <div class="field">
+          <label for="emailLocaleSel">邮件语言</label>
+          <select id="emailLocaleSel">
+            <option value="pt-PT">Português (pt-PT)</option>
+            <option value="en">English (en)</option>
+            <option value="zh">中文 (zh)</option>
+          </select>
+        </div>
+        <label id="saveCustWrap" style="display:flex;gap:0.45rem;align-items:center;font-size:0.86rem;color:var(--ink);cursor:pointer;font-weight:500">
+          <input id="saveCustCheck" type="checkbox" />
+          <span>同时记住到客户档案（下次自动预填）</span>
+        </label>
+        <div id="finalConsumerHint" class="hidden" style="margin-top:0.5rem;padding:0.55rem 0.7rem;border-radius:8px;background:var(--warn-pale);border:1px solid #f0d59a;font-size:0.78rem;color:#92400e">
+          散客（999999990）不会保存邮箱，避免把上一位顾客的邮箱带给下一位。
+        </div>
+      </div>
+      <div class="sheet-foot">
+        <div class="actions">
+          <button type="button" class="ghost" id="btnSimFail" style="margin-right:auto;font-size:0.78rem">模拟失败</button>
+          <button type="button" class="secondary" id="btnGoPreview">预览邮件与PDF</button>
+          <button type="button" id="btnSendEmailNow">发送</button>
+          <button type="button" class="secondary" id="btnCloseEmail">关闭</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script>
+  const docs = [
+    {
+      id: "d1", no: "FT 2026/12", type: "FT", atcud: "ABCD1234-12", status: "N", statusLabel: "正常",
+      nif: "501234567", buyer: "Cliente Exemplo Lda", addr: "Av. da Liberdade, 1 · 1250-001 Lisboa",
+      email: "cliente@empresa.pt", date: "2026-12-25", time: "10:15", pay: "Multibanco", total: "€ 24.60",
+      hash: "AbCdEfGh...9x2K", copyDefault: "ORIGINAL",
+      logs: [{ to: "cliente@empresa.pt", status: "sent", copy: "ORIGINAL", locale: "pt-PT", at: "2026-12-25 10:16" }]
+    },
+    {
+      id: "d2", no: "FS 2026/88", type: "FS", atcud: "FSCD9012-88", status: "N", statusLabel: "正常",
+      nif: "999999990", buyer: "Consumidor Final", addr: "Desconhecido",
+      email: "", date: "2026-12-25", time: "10:02", pay: "Numerário", total: "€ 24.60",
+      hash: "QpRtYuIo...4m8Z", copyDefault: "ORIGINAL",
+      logs: []
+    },
+    {
+      id: "d3", no: "FT 2026/11", type: "FT", atcud: "ABCD1234-11", status: "A", statusLabel: "已作废",
+      nif: "509876543", buyer: "Padaria Central Lda", addr: "Rua Garrett, 22 · 1200-204 Lisboa",
+      email: "faturas@padaria.pt", date: "2026-12-24", time: "19:40", pay: "Multibanco", total: "€ 24.60",
+      hash: "ZxCvBnMa...7k1P", copyDefault: "SECOND_COPY",
+      logs: [{ to: "faturas@padaria.pt", status: "failed", copy: "SECOND_COPY", locale: "pt-PT", at: "2026-12-24 19:42", err: "email_unavailable" }]
+    },
+    {
+      id: "d4", no: "PF 2026/3", type: "PF", atcud: "PFCD5678-3", status: "N", statusLabel: "正常",
+      nif: "501234567", buyer: "Cliente Exemplo Lda", addr: "Av. da Liberdade, 1 · 1250-001 Lisboa",
+      email: "cliente@empresa.pt", date: "2026-12-24", time: "15:10", pay: "—", total: "€ 24.60",
+      hash: "LmNoPqRs...2w5Q", copyDefault: "ORIGINAL",
+      logs: []
+    }
+  ];
+
+  const typeNames = {
+    FT: { "pt-PT": "Fatura", en: "Invoice", zh: "发票" },
+    FS: { "pt-PT": "Fatura Simplificada", en: "Simplified Invoice", zh: "简化发票" },
+    PF: { "pt-PT": "Fatura Pró-Forma", en: "Proforma Invoice", zh: "形式发票" }
+  };
+
+  let activeDoc = docs[0];
+  let previewLang = "pt-PT";
+  const $ = (id) => document.getElementById(id);
+
+  function showToast(msg, ok = true) {
+    const el = $("toastBar");
+    el.textContent = msg;
+    el.className = "toast-bar show " + (ok ? "ok" : "err");
+    clearTimeout(window._t);
+    window._t = setTimeout(() => el.classList.remove("show"), 2600);
+  }
+
+  function emailBadge(doc) {
+    if (!doc.logs.length) return `<span class="badge neutral">未发送</span>`;
+    const last = doc.logs[0];
+    if (last.status === "sent") return `<span class="badge">已发 ${doc.logs.filter(l => l.status === "sent").length} 次</span>`;
+    return `<span class="badge fail">发送失败</span>`;
+  }
+
+  function renderTable() {
+    $("invoiceTableBody").innerHTML = docs.map(d => `
+      <tr class="row-click" data-id="${d.id}">
+        <td><strong>${d.no}</strong><div class="hint" style="font-size:0.72rem">${d.atcud}</div></td>
+        <td><div class="buyer-cell"><span class="buyer-nif">${d.nif}</span><span class="buyer-name">${d.buyer}</span></div></td>
+        <td>${d.date}<div class="hint" style="font-size:0.72rem">${d.time}</div></td>
+        <td><span class="badge ${d.status === "A" ? "fail" : ""}">${d.statusLabel}</span></td>
+        <td>${emailBadge(d)}</td>
+        <td class="col-money">${d.total}</td>
+        <td><div class="row-actions">
+          <button type="button" class="secondary btn-sm btn-row-email" data-id="${d.id}">发邮件</button>
+          <button type="button" class="secondary btn-sm btn-row-detail" data-id="${d.id}">详情</button>
+        </div></td>
+      </tr>
+    `).join("");
+
+    document.querySelectorAll(".btn-row-detail").forEach(b => b.addEventListener("click", e => {
+      e.stopPropagation();
+      openDetail(docs.find(x => x.id === b.dataset.id));
+    }));
+    document.querySelectorAll(".btn-row-email").forEach(b => b.addEventListener("click", e => {
+      e.stopPropagation();
+      openEmailModal(docs.find(x => x.id === b.dataset.id));
+    }));
+    document.querySelectorAll("#invoiceTableBody tr").forEach(tr => tr.addEventListener("click", () => {
+      openDetail(docs.find(x => x.id === tr.dataset.id));
+    }));
+  }
+
+  function openDetail(doc) {
+    activeDoc = doc;
+    $("detailTitle").textContent = `发票详情 · ${doc.no}`;
+    $("detailGrid").innerHTML = `
+      <div class="detail-row"><dt>单号</dt><dd><strong>${doc.no}</strong></dd></div>
+      <div class="detail-row"><dt>ATCUD</dt><dd class="hash-detail">${doc.atcud}</dd></div>
+      <div class="detail-row"><dt>状态</dt><dd><span class="badge ${doc.status === "A" ? "fail" : ""}">${doc.statusLabel}</span></dd></div>
+      <div class="detail-row"><dt>买家</dt><dd>${doc.buyer}（${doc.nif}）</dd></div>
+      <div class="detail-row"><dt>付款方式</dt><dd>${doc.pay}</dd></div>
+      <div class="detail-row"><dt>含税总额</dt><dd><strong>${doc.total}</strong></dd></div>
+      <div class="detail-row"><dt>Hash</dt><dd class="hash-detail">${doc.hash}</dd></div>
+    `;
+    $("histCount").textContent = doc.logs.length ? `${doc.logs.length} 条` : "暂无";
+    $("detailEmailHistory").innerHTML = doc.logs.length ? doc.logs.map(l => `
+      <div class="email-hist-row">
+        <div>
+          <strong>${l.to}</strong>
+          <div class="email-hist-meta">${l.at} · ${l.locale} · ${l.copy === "SECOND_COPY" ? "2.ª via" : "ORIGINAL"}${l.err ? " · " + l.err : ""}</div>
+        </div>
+        <span class="badge ${l.status === "sent" ? "" : "fail"}">${l.status === "sent" ? "已发送" : "失败"}</span>
+      </div>
+    `).join("") : `<div class="hint">尚未发送过邮件</div>`;
+    $("invoiceDetailModal").classList.remove("hidden");
+  }
+
+  function openEmailModal(doc) {
+    activeDoc = doc;
+    const isFinal = doc.nif === "999999990";
+    $("emailModalMeta").textContent = `${doc.no} · ${doc.buyer}（${doc.nif}）· ${doc.total}`;
+    $("emailToInput").value = doc.email || "";
+    $("saveCustCheck").checked = false;
+    $("saveCustWrap").classList.toggle("hidden", isFinal);
+    $("finalConsumerHint").classList.toggle("hidden", !isFinal);
+    $("invoiceEmailModal").classList.remove("hidden");
+  }
+
+  function switchView(v) {
+    document.querySelectorAll("#viewTabs button").forEach(b => b.classList.toggle("active", b.dataset.view === v));
+    $("viewPos").classList.toggle("hidden", v !== "pos");
+    $("viewCustomer").classList.toggle("hidden", v !== "customer");
+    if (v === "customer") renderCustomerPreview();
+  }
+
+  function renderCustomerPreview() {
+    const doc = activeDoc;
+    const lang = previewLang;
+    const tName = typeNames[doc.type][lang];
+    const hasSent = doc.logs.some(l => l.status === "sent");
+    const copyLabel = doc.status === "A" ? "ANULADO" : (hasSent ? "2.ª VIA" : "ORIGINAL");
+    const file = doc.no.replace(/[ /]+/g, "_") + (hasSent ? "_2via" : "") + ".pdf";
+    const to = ($("emailToInput").value || doc.email || "cliente@empresa.pt").trim().toLowerCase();
+
+    $("previewDocSel").value = doc.id;
+    $("previewLangSel").value = lang;
+    $("mailTo").textContent = to;
+    $("mailSubject").textContent = `${tName} ${doc.no} - Restaurante Exemplo`;
+    $("sumNo").textContent = doc.no;
+    $("sumDate").textContent = doc.date;
+    $("sumTotal").textContent = doc.total;
+    $("attName").textContent = file;
+
+    if (lang === "pt-PT") {
+      $("mailGreet").textContent = "Olá,";
+      $("mailIntro").innerHTML = `Segue em anexo o documento fiscal <strong>${doc.no}</strong> emitido por <strong>Restaurante Exemplo</strong>.`;
+      $("lblNo").textContent = "Documento"; $("lblDate").textContent = "Data"; $("lblTotal").textContent = "Total";
+      $("mailFooter").textContent = "Em caso de dúvida, responda diretamente a este email para contactar Restaurante Exemplo.";
+    } else if (lang === "en") {
+      $("mailGreet").textContent = "Hello,";
+      $("mailIntro").innerHTML = `Please find attached fiscal document <strong>${doc.no}</strong> issued by <strong>Restaurante Exemplo</strong>.`;
+      $("lblNo").textContent = "Document"; $("lblDate").textContent = "Date"; $("lblTotal").textContent = "Total";
+      $("mailFooter").textContent = "If you have any questions, simply reply to this email to contact Restaurante Exemplo.";
+    } else {
+      $("mailGreet").textContent = "您好，";
+      $("mailIntro").innerHTML = `附件是由 <strong>Restaurante Exemplo</strong> 开具的税务单据 <strong>${doc.no}</strong>，请查收。`;
+      $("lblNo").textContent = "单据编号"; $("lblDate").textContent = "日期"; $("lblTotal").textContent = "含税总额";
+      $("mailFooter").textContent = "如有疑问，直接回复此邮件即可联系 Restaurante Exemplo。";
+    }
+
+    $("pdfDocType").textContent = tName;
+    $("pdfDocNo").textContent = doc.no;
+    $("pdfCopyLabel").textContent = copyLabel;
+    $("pdfWatermark").classList.toggle("show", doc.status === "A");
+    $("pfBanner").classList.toggle("show", doc.type === "PF");
+    $("pdfBuyerName").textContent = doc.buyer;
+    $("pdfBuyerNif").textContent = `NIF: ${doc.nif}`;
+    $("pdfBuyerAddr").textContent = doc.addr;
+    $("pdfDate").textContent = `Data: ${doc.date} ${doc.time}`;
+    $("pdfPay").textContent = `Pagamento: ${doc.pay}`;
+    $("pdfStatusText").textContent = `Estado: ${doc.status === "A" ? "Anulado" : "Normal"}`;
+    $("pdfAtcud").textContent = `ATCUD: ${doc.atcud}`;
+    $("pdfTotal").textContent = doc.total;
+  }
+
+  // Events
+  document.querySelectorAll("#viewTabs button").forEach(b => b.addEventListener("click", () => switchView(b.dataset.view)));
+  $("btnCloseDetailX").onclick = $("btnCloseDetail").onclick = () => $("invoiceDetailModal").classList.add("hidden");
+  $("btnCloseEmailX").onclick = $("btnCloseEmail").onclick = () => $("invoiceEmailModal").classList.add("hidden");
+  $("btnOpenEmailFromDetail").onclick = () => { $("invoiceDetailModal").classList.add("hidden"); openEmailModal(activeDoc); };
+  $("btnGoPreview").onclick = () => { $("invoiceEmailModal").classList.add("hidden"); previewLang = $("emailLocaleSel").value; switchView("customer"); };
+
+  $("btnSendEmailNow").onclick = () => {
+    const to = ($("emailToInput").value || "").trim().toLowerCase();
+    if (!to || !to.includes("@")) { showToast("请输入有效的收件邮箱", false); return; }
+    const btn = $("btnSendEmailNow");
+    btn.disabled = true; btn.textContent = "发送中…";
+    setTimeout(() => {
+      const hadSent = activeDoc.logs.some(l => l.status === "sent");
+      activeDoc.logs.unshift({ to, status: "sent", copy: hadSent ? "SECOND_COPY" : "ORIGINAL", locale: $("emailLocaleSel").value, at: "2026-12-25 10:22" });
+      if ($("saveCustCheck").checked && activeDoc.nif !== "999999990") activeDoc.email = to;
+      btn.disabled = false; btn.textContent = "发送";
+      $("invoiceEmailModal").classList.add("hidden");
+      renderTable();
+      showToast(`已发送到 ${to}`);
+    }, 600);
+  };
+
+  $("btnSimFail").onclick = () => {
+    const to = ($("emailToInput").value || "cliente@empresa.pt").trim().toLowerCase();
+    activeDoc.logs.unshift({ to, status: "failed", copy: "ORIGINAL", locale: $("emailLocaleSel").value, at: "2026-12-25 10:22", err: "email_unavailable" });
+    renderTable();
+    showToast("发送失败：email_unavailable（发票不受影响）", false);
+  };
+
+  $("previewDocSel").innerHTML = docs.map(d => `<option value="${d.id}">${d.no}（${d.statusLabel}${d.type === "PF" ? " · 形式发票" : ""}）</option>`).join("");
+  $("previewDocSel").onchange = (e) => { activeDoc = docs.find(x => x.id === e.target.value); renderCustomerPreview(); };
+  $("previewLangSel").onchange = (e) => { previewLang = e.target.value; renderCustomerPreview(); };
+
+  renderTable();
+  renderCustomerPreview();
+</script>
+</body>
+</html>

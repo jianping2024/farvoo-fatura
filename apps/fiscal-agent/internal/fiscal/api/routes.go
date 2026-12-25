@@ -233,6 +233,12 @@ func registerFiscalRoutes(mux *http.ServeMux, deps HandlerDeps) {
 	mux.HandleFunc("POST /local/v1/fiscal-documents/{documentId}/reprints", g(func(w http.ResponseWriter, r *http.Request) {
 		handleReprint(w, r, deps)
 	}))
+	mux.HandleFunc("POST /local/v1/fiscal-documents/{documentId}/email", g(func(w http.ResponseWriter, r *http.Request) {
+		handleEmailFiscalDocument(w, r, deps)
+	}))
+	mux.HandleFunc("GET /local/v1/fiscal-documents/{documentId}/email/history", g(func(w http.ResponseWriter, r *http.Request) {
+		handleListFiscalDocumentEmails(w, r, deps)
+	}))
 	mux.HandleFunc("POST /local/v1/fiscal-documents/{documentId}/credit-notes", g(func(w http.ResponseWriter, r *http.Request) {
 		handleCreditNote(w, r, deps)
 	}))
@@ -491,7 +497,7 @@ func handleGetTaxpayer(w http.ResponseWriter, r *http.Request, deps HandlerDeps)
 	writeJSON(w, http.StatusOK, store.TaxpayerInput{
 		StoreID: t.StoreID, TaxRegistrationNumber: t.TaxRegistrationNumber, LegalName: t.LegalName,
 		BusinessName: t.BusinessName, AddressDetail: t.AddressDetail, City: t.City, PostalCode: t.PostalCode,
-		Country: t.Country, Timezone: t.Timezone,
+		Country: t.Country, Timezone: t.Timezone, Email: t.Email,
 	})
 }
 
@@ -983,11 +989,13 @@ func writeCoded(w http.ResponseWriter, err error) {
 			status = http.StatusConflict
 		case service.ErrCodeEmailTooLarge:
 			status = http.StatusRequestEntityTooLarge
-		case "email_cooldown", "email_rate_limited":
+		case "email_cooldown", "email_rate_limited", service.ErrCodeRateLimited:
 			status = http.StatusTooManyRequests
+		case "not_found":
+			status = http.StatusNotFound
 		case service.ErrCodeEmailUnavailable, "email_not_configured", "email_authentication_failed", "email_sender_forbidden":
 			status = http.StatusServiceUnavailable
-		case "validation_failed", service.ErrCodeEmailInvalid:
+		case "validation_failed", service.ErrCodeEmailInvalid, service.ErrCodeDocTypeNotEmailable:
 			status = http.StatusBadRequest
 		}
 		body := map[string]any{"error": ce.Code, "message": ce.Msg}

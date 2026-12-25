@@ -33,6 +33,10 @@ type InvoiceListItem struct {
 	TableDisplayName string `json:"table_display_name,omitempty"`
 	SplitName        string `json:"split_name,omitempty"`
 	PaymentMethod    string `json:"payment_method,omitempty"` // first invoice_payments.method
+	EmailSentCount   int    `json:"email_sent_count,omitempty"`
+	LastEmailStatus  string `json:"last_email_status,omitempty"`
+	LastEmailTo      string `json:"last_email_to,omitempty"`
+	LastEmailAt      string `json:"last_email_at,omitempty"`
 }
 
 // InvoiceListQuery filters GET /local/v1/fiscal-documents (invoice_date + search + pagination).
@@ -278,7 +282,11 @@ const invoiceListSelect = `
 			i.gross_total, i.system_entry_date, i.hash, IFNULL(i.previous_hash,''),
 			IFNULL(cs.customer_tax_id,''), IFNULL(cs.company_name,''),
 			IFNULL(i.source_sale_id,''), IFNULL(i.display_meta_json,''),
-			IFNULL(` + primaryPaymentMethodSubquery + `, '')`
+			IFNULL(` + primaryPaymentMethodSubquery + `, ''),
+			(SELECT COUNT(1) FROM invoice_email_logs el WHERE el.invoice_id = i.id AND el.status = 'sent'),
+			IFNULL((SELECT el.status FROM invoice_email_logs el WHERE el.invoice_id = i.id ORDER BY el.created_at DESC, el.rowid DESC LIMIT 1), ''),
+			IFNULL((SELECT el.recipient_email FROM invoice_email_logs el WHERE el.invoice_id = i.id ORDER BY el.created_at DESC, el.rowid DESC LIMIT 1), ''),
+			IFNULL((SELECT el.created_at FROM invoice_email_logs el WHERE el.invoice_id = i.id ORDER BY el.created_at DESC, el.rowid DESC LIMIT 1), '')`
 
 // queryInvoiceListItems is the ONLY scanner for invoiceListSelect rows.
 func (d *DB) queryInvoiceListItems(query string, args ...any) ([]InvoiceListItem, error) {
@@ -300,6 +308,7 @@ func scanInvoiceListItems(rows *sql.Rows) ([]InvoiceListItem, error) {
 			&it.GrossTotal, &it.SystemEntryDate, &it.Hash, &it.PreviousHash,
 			&it.CustomerTaxID, &it.CustomerName,
 			&it.SourceSaleID, &displayMeta, &it.PaymentMethod,
+			&it.EmailSentCount, &it.LastEmailStatus, &it.LastEmailTo, &it.LastEmailAt,
 		); err != nil {
 			return nil, err
 		}

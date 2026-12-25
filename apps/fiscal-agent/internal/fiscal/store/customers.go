@@ -23,6 +23,7 @@ type LocalCustomerInput struct {
 	City          string
 	PostalCode    string
 	Country       string
+	Email         string
 }
 
 // CustomerRow is a thin customer master row.
@@ -34,6 +35,7 @@ type CustomerRow struct {
 	City          string `json:"city"`
 	PostalCode    string `json:"postal_code"`
 	Country       string `json:"country"`
+	Email         string `json:"email,omitempty"`
 	Completeness  string `json:"completeness_status"`
 }
 
@@ -79,6 +81,7 @@ func (d *DB) UpsertLocalCustomer(in LocalCustomerInput) (*CustomerRow, error) {
 	if country == "" {
 		country = "PT"
 	}
+	email := strings.ToLower(strings.TrimSpace(in.Email))
 	now := time.Now().UTC().Format(time.RFC3339)
 
 	var id string
@@ -86,32 +89,32 @@ func (d *DB) UpsertLocalCustomer(in LocalCustomerInput) (*CustomerRow, error) {
 	if errors.Is(err, sql.ErrNoRows) {
 		id = uuid.NewString()
 		_, err = d.SQL.Exec(`INSERT INTO customers (
-			id, customer_tax_id, company_name, address_detail, city, postal_code, country,
+			id, customer_tax_id, company_name, address_detail, city, postal_code, country, email,
 			account_id, self_billing_indicator, completeness_status, created_at, updated_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, 'Desconhecido', 0, 'LOCAL', ?, ?)`,
-			id, tax, name, addr, city, postal, country, now, now)
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Desconhecido', 0, 'LOCAL', ?, ?)`,
+			id, tax, name, addr, city, postal, country, nullStr(email), now, now)
 		if err != nil {
 			return nil, err
 		}
 		return &CustomerRow{
 			ID: id, CustomerTaxID: tax, CompanyName: name,
 			AddressDetail: addr, City: city, PostalCode: postal, Country: country,
-			Completeness: "LOCAL",
+			Email: email, Completeness: "LOCAL",
 		}, nil
 	}
 	if err != nil {
 		return nil, err
 	}
 	_, err = d.SQL.Exec(`UPDATE customers SET company_name = ?, address_detail = ?, city = ?,
-		postal_code = ?, country = ?, completeness_status = 'LOCAL', updated_at = ? WHERE id = ?`,
-		name, addr, city, postal, country, now, id)
+		postal_code = ?, country = ?, email = ?, completeness_status = 'LOCAL', updated_at = ? WHERE id = ?`,
+		name, addr, city, postal, country, nullStr(email), now, id)
 	if err != nil {
 		return nil, err
 	}
 	return &CustomerRow{
 		ID: id, CustomerTaxID: tax, CompanyName: name,
 		AddressDetail: addr, City: city, PostalCode: postal, Country: country,
-		Completeness: "LOCAL",
+		Email: email, Completeness: "LOCAL",
 	}, nil
 }
 
@@ -121,7 +124,7 @@ func (d *DB) ListCustomers(limit int) ([]CustomerRow, error) {
 		limit = 200
 	}
 	rows, err := d.SQL.Query(`
-		SELECT id, customer_tax_id, company_name, address_detail, city, postal_code, country, completeness_status
+		SELECT id, customer_tax_id, company_name, address_detail, city, postal_code, country, COALESCE(email,''), completeness_status
 		FROM customers ORDER BY company_name LIMIT ?`, limit)
 	if err != nil {
 		return nil, err
@@ -130,7 +133,7 @@ func (d *DB) ListCustomers(limit int) ([]CustomerRow, error) {
 	var out []CustomerRow
 	for rows.Next() {
 		var r CustomerRow
-		if err := rows.Scan(&r.ID, &r.CustomerTaxID, &r.CompanyName, &r.AddressDetail, &r.City, &r.PostalCode, &r.Country, &r.Completeness); err != nil {
+		if err := rows.Scan(&r.ID, &r.CustomerTaxID, &r.CompanyName, &r.AddressDetail, &r.City, &r.PostalCode, &r.Country, &r.Email, &r.Completeness); err != nil {
 			return nil, err
 		}
 		out = append(out, r)
@@ -143,9 +146,9 @@ func (d *DB) GetCustomerByTaxID(taxID string) (*CustomerRow, error) {
 	taxID = strings.TrimSpace(taxID)
 	var r CustomerRow
 	err := d.SQL.QueryRow(`
-		SELECT id, customer_tax_id, company_name, address_detail, city, postal_code, country, completeness_status
+		SELECT id, customer_tax_id, company_name, address_detail, city, postal_code, country, COALESCE(email,''), completeness_status
 		FROM customers WHERE customer_tax_id = ?`, taxID).
-		Scan(&r.ID, &r.CustomerTaxID, &r.CompanyName, &r.AddressDetail, &r.City, &r.PostalCode, &r.Country, &r.Completeness)
+		Scan(&r.ID, &r.CustomerTaxID, &r.CompanyName, &r.AddressDetail, &r.City, &r.PostalCode, &r.Country, &r.Email, &r.Completeness)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}

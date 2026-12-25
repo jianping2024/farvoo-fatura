@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -13,17 +14,18 @@ import (
 // UpsertTaxpayer writes taxpayer_settings for a store (ONLY taxpayer write path).
 func (d *DB) UpsertTaxpayer(p TaxpayerInput) error {
 	now := time.Now().UTC().Format(time.RFC3339)
+	email := strings.ToLower(strings.TrimSpace(p.Email))
 	var id string
 	err := d.SQL.QueryRow(`SELECT id FROM taxpayer_settings WHERE store_id = ?`, p.StoreID).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		id = "tax-" + uuid.NewString()
 		_, err = d.SQL.Exec(`INSERT INTO taxpayer_settings (
 			id, store_id, tax_registration_number, legal_name, business_name,
-			address_detail, city, postal_code, country, timezone, phone,
+			address_detail, city, postal_code, country, timezone, phone, email,
 			fs_amount_threshold, tax_country_region, created_at, updated_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, '100.00', 'PT', ?, ?)`,
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, '100.00', 'PT', ?, ?)`,
 			id, p.StoreID, p.TaxRegistrationNumber, p.LegalName, nullStr(p.BusinessName),
-			p.AddressDetail, p.City, p.PostalCode, p.Country, p.Timezone, now, now)
+			p.AddressDetail, p.City, p.PostalCode, p.Country, p.Timezone, nullStr(email), now, now)
 		return err
 	}
 	if err != nil {
@@ -31,10 +33,10 @@ func (d *DB) UpsertTaxpayer(p TaxpayerInput) error {
 	}
 	_, err = d.SQL.Exec(`UPDATE taxpayer_settings SET
 		tax_registration_number=?, legal_name=?, business_name=?, address_detail=?, city=?, postal_code=?,
-		country=?, timezone=?, updated_at=?
+		country=?, timezone=?, email=?, updated_at=?
 		WHERE store_id=?`,
 		p.TaxRegistrationNumber, p.LegalName, nullStr(p.BusinessName), p.AddressDetail, p.City, p.PostalCode,
-		p.Country, p.Timezone, now, p.StoreID)
+		p.Country, p.Timezone, nullStr(email), now, p.StoreID)
 	return err
 }
 
@@ -49,6 +51,7 @@ type TaxpayerInput struct {
 	PostalCode                string `json:"postal_code"`
 	Country                   string `json:"country"`
 	Timezone                  string `json:"timezone"`
+	Email                     string `json:"email,omitempty"`
 }
 
 // UpsertATCredentials stores sealed AT password (ONLY at_credentials write path).
