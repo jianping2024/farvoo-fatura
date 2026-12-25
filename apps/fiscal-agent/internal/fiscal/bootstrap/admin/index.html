@@ -4420,8 +4420,9 @@
   }
 
   function newBlankOrder() {
+    const id = genOrderId();
     currentOrder = {
-      id: genOrderId(),
+      id,
       createdAt: new Date().toISOString(),
       source: 'manual',
       sourceLabel: FiscalAdminI18n.t('orders.source.manual'),
@@ -4432,7 +4433,8 @@
       confirmedAt: null,
       invoiceNo: null,
       documentId: null,
-      requestId: null
+      /** One id per order: a retry after a lost reply must not issue twice. */
+      requestId: 'req-order-' + id + '-' + Date.now()
     };
     openOrderEditor(currentOrder);
   }
@@ -4776,7 +4778,7 @@
   async function receiptInvoice(documentId, opts) {
     const sid = requireStation();
     const body = {
-      request_id: 'rg-' + Date.now(),
+      request_id: receiptRequestId,
       station_id: sid,
       receive_full: !!opts.receive_full,
       payment_method: opts.payment_method || 'CASH',
@@ -4798,6 +4800,8 @@
   }
 
   let receiptTargetDetail = null;
+  /** One id per opened receipt form: a retry after a lost reply must not collect twice. */
+  let receiptRequestId = '';
 
   function syncReceiptAmountWrap() {
     const full = $('#receiptFull') && $('#receiptFull').checked;
@@ -4807,6 +4811,7 @@
 
   function openReceiptModal(detail) {
     receiptTargetDetail = detail;
+    receiptRequestId = 'rg-' + detail.document_id + '-' + Date.now();
     const rem = detail.remaining_receivable_total || '0.00';
     $('#receiptRemainHint').textContent = FiscalAdminI18n.fmt('receipt.remain_hint', { amount: fmtMoney(rem) });
     $('#receiptFull').checked = true;
@@ -5292,7 +5297,6 @@
         return;
       }
     }
-    const requestId = currentOrder.requestId || ('req-order-' + currentOrder.id + '-' + Date.now());
     const lines = currentOrder.lines.map(ln => {
       if (ln.product_code) {
         return { product_code: ln.product_code, quantity: String(ln.qty) };
@@ -5310,7 +5314,7 @@
       return out;
     });
     const body = {
-      request_id: requestId,
+      request_id: currentOrder.requestId,
       station_id: sid,
       document_type: docType,
       customer_nif: nif,

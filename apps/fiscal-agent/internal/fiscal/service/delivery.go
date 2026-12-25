@@ -71,24 +71,10 @@ func (s *FiscalService) IssueDeliveryNote(ctx context.Context, req domain.Delive
 		return nil, err
 	}
 	moveAt = normalizeMovementStart(moveAt)
-	if err := assertMovementStartNotPast(moveAt); err != nil {
-		return nil, err
-	}
 
 	s.transportMu.Lock()
 	defer s.transportMu.Unlock()
-	// Retry of an issued request: return it, never communicate to AT twice.
-	if rec, hit, err := s.db.IssuedByRequestID(req.StoreID, req.RequestID); err != nil {
-		return nil, err
-	} else if hit {
-		return issueResultFromRecord(rec), nil
-	}
-	comm, err := s.communicateTransport(ctx, req.StoreID, "GR", req.Snapshot, shipFrom, shipTo, moveAt)
-	if err != nil {
-		return nil, err
-	}
-
-	rec, err := s.db.IssueGR(ctx, sig, store.IssueGRParams{
+	params := store.IssueGRParams{
 		StoreID:             req.StoreID,
 		RequestID:           req.RequestID,
 		Snapshot:            req.Snapshot,
@@ -101,9 +87,25 @@ func (s *FiscalService) IssueDeliveryNote(ctx context.Context, req domain.Delive
 		ShipTo:              shipTo,
 		MovementStartAt:     moveAt,
 		RecipientIsVATPayer: req.RecipientIsVATPayer,
-		ATDocCodeID:         comm.atRes.ATDocCodeID,
-		ExpectedSeq:         comm.prep.Seq,
-	})
+	}
+	// Retry of an issued request: return it, even after its start time, and never tell AT twice.
+	if rec, hit, err := s.db.IssuedGR(params); errors.Is(err, store.ErrConflict) {
+		return nil, coded(ErrCodeIdempotencyConflict, err.Error())
+	} else if err != nil {
+		return nil, err
+	} else if hit {
+		return issueResultFromRecord(rec), nil
+	}
+	if err := assertMovementStartNotPast(moveAt); err != nil {
+		return nil, err
+	}
+	comm, err := s.communicateTransport(ctx, req.StoreID, "GR", req.Snapshot, shipFrom, shipTo, moveAt)
+	if err != nil {
+		return nil, err
+	}
+
+	params.ATDocCodeID, params.ExpectedSeq = comm.atRes.ATDocCodeID, comm.prep.Seq
+	rec, err := s.db.IssueGR(ctx, sig, params)
 	if errors.Is(err, store.ErrConflict) {
 		return nil, coded(ErrCodeIdempotencyConflict, err.Error())
 	}

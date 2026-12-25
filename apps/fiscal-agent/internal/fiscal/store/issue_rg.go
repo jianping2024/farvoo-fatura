@@ -2,9 +2,7 @@ package store
 
 import (
 	"context"
-	"crypto/sha256"
 	"database/sql"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -65,7 +63,7 @@ func (d *DB) IssueRG(ctx context.Context, signer Signer, p IssueRGParams) (*Issu
 	}
 
 	payloadHash := receiptPayloadHash(p, payMethod, reason)
-	businessKey := receiptBusinessKey(p.StoreID, p.OriginalInvoiceID, p.ReceiveFull, p.Amount, payMethod)
+	businessKey := receiptBusinessKey(p.StoreID, p.OriginalInvoiceID, p.RequestID)
 
 	tx, err := d.SQL.Begin()
 	if err != nil {
@@ -376,13 +374,10 @@ func receiptPayloadHash(p IssueRGParams, payMethod, reason string) string {
 	return hashJSON(body)
 }
 
-func receiptBusinessKey(storeID, originalID string, receiveFull bool, amount, payMethod string) string {
-	mode := "partial:" + strings.TrimSpace(amount)
-	if receiveFull {
-		mode = "full"
-	}
-	sum := sha256.Sum256([]byte(storeID + "|" + originalID + "|RG|" + mode + "|" + payMethod))
-	return "rg:" + hex.EncodeToString(sum[:16])
+// receiptBusinessKey: receipts are told apart by request_id only, because receiving the same amount
+// by the same method twice is legitimate. The remaining receivable is what stops over-collection.
+func receiptBusinessKey(storeID, originalID, requestID string) string {
+	return fmt.Sprintf("%s|receipt|%s|%s", storeID, originalID, requestID)
 }
 
 // Ensure tx implements receiptQuerier (*sql.Tx has Query/QueryRow).

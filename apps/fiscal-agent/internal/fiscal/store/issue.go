@@ -73,7 +73,7 @@ func (d *DB) IssueFT(ctx context.Context, signer Signer, p IssueParams) (*IssueR
 	if p.NowUTC.IsZero() {
 		p.NowUTC = time.Now().UTC()
 	}
-	payloadHash := hashJSON(p.Snapshot)
+	payloadHash := salePayloadHash(p)
 	businessKey := businessIdempotencyKey(p.StoreID, p.Snapshot)
 
 	tx, err := d.SQL.Begin()
@@ -355,6 +355,17 @@ func normalizeCustomer(c domain.CustomerInput) domain.CustomerInput {
 	return c
 }
 
+// salePayloadHash covers everything the caller asked for, so a request_id reused for another
+// document type or other links is a conflict, not a retry.
+func salePayloadHash(p IssueParams) string {
+	return hashJSON(struct {
+		DocumentType    domain.DocumentType `json:"document_type"`
+		Snapshot        domain.SaleSnapshot `json:"snapshot"`
+		ProformaID      string              `json:"proforma_id,omitempty"`
+		DeliveryNoteIDs []string            `json:"delivery_note_ids,omitempty"`
+	}{p.DocType, p.Snapshot, p.ProformaID, p.DeliveryNoteIDs})
+}
+
 func businessIdempotencyKey(storeID string, s domain.SaleSnapshot) string {
 	return fmt.Sprintf("%s|%s|%s|%s|%s|%s", storeID, s.SourceSystem, s.SourceSaleID, s.ScopeType, s.ScopeID, s.FiscalPurpose)
 }
@@ -413,6 +424,16 @@ func (d *DB) lookupIdempotency(tx *sql.Tx, storeID, requestID, businessKey, payl
 		return nil, false, err
 	}
 	return nil, false, nil
+}
+
+// issuedRequest runs lookupIdempotency on its own, for callers that must know before they talk to AT.
+func (d *DB) issuedRequest(storeID, requestID, businessKey, payloadHash string) (*IssueRecord, bool, error) {
+	tx, err := d.SQL.Begin()
+	if err != nil {
+		return nil, false, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	return d.lookupIdempotency(tx, storeID, requestID, businessKey, payloadHash)
 }
 
 func loadIssueRecord(tx *sql.Tx, invoiceID string) (*IssueRecord, error) {

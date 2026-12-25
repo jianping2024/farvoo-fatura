@@ -218,6 +218,16 @@ async function main() {
     }));
     record('RG-09 idempotent', rgIdem.document_id === rgIdem2.document_id && rgIdem2.idempotent_hit === true);
 
+    const ft3 = await issueFTAccount('30.00');
+    const part = (requestId) => uatJson('req', 'POST', `/local/v1/fiscal-documents/${ft3.document_id}/receipts`, '--body', JSON.stringify({
+      request_id: requestId, amount: '10.00', payment_method: 'CASH',
+    }));
+    const partA = await part('rg-equal-a');
+    const partB = await part('rg-equal-b');
+    const d3 = await uatJson('req', 'GET', `/local/v1/fiscal-documents/${ft3.document_id}`);
+    record('RG-12 equal payments', partA.document_id !== partB.document_id && !partB.idempotent_hit
+      && d3.remaining_receivable_total === '10.00', d3.remaining_receivable_total);
+
     const exp = await uatJson('req', 'POST', '/local/v1/saft/exports', '--body', JSON.stringify({ year, month }));
     const dl = await uatCmd('req', 'GET', `/local/v1/saft/exports/${exp.export_id}/download`);
     record('SAF-T has Payments RG', dl.includes('<PaymentType>RG</PaymentType>') && dl.includes('<Payments>'));

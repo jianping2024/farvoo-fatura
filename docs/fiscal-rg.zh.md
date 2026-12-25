@@ -70,7 +70,7 @@ Path：`documentId` = 原 **FT** `invoices.id`。
 
 | 字段 | 必填 | 说明 |
 |------|------|------|
-| request_id | 是 | 幂等键 |
+| request_id | 是 | 幂等键，也是**唯一**去重依据：同编号同内容返回原收据，同编号不同内容 → `idempotency_conflict`；同金额同方式再收一次用新编号，出新收据。Admin 每次打开收款窗口生成一次 |
 | operator_id | 是（会话） | |
 | station_id | 否 | |
 | amount | 条件 | `receive_full=false` 时必填；正数 money |
@@ -97,3 +97,4 @@ Path：`documentId` = 原 **FT** `invoices.id`。
 | 日期 | 说明 |
 |------|------|
 | 2026-09-24 | 初稿定稿并落地 |
+| 2026-12-25 | 去重只按 request_id，不再按金额与付款方式 |
