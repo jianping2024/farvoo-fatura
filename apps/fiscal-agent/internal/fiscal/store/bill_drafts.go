@@ -148,7 +148,7 @@ func tableHintFromPayload(payload any) string {
 
 // UpsertBillDraftOpen is the ONLY writer that creates/covers open bill sync drafts (payload + seed allocation).
 // Same request_id → idempotent (no double write). Open/discarded/missing → replace with new open payload.
-// allocationJSON seed + allocationRevision are set only on INSERT; later edits MUST use SaveBillDraftAllocation.
+// allocationJSON seed + allocationRevision are set only on INSERT.
 func (d *DB) UpsertBillDraftOpen(requestID, sourceSaleID, cloudJobID string, payload any, allocationJSON string, allocationRevision int64) (*BillSyncDraft, error) {
 	requestID = strings.TrimSpace(requestID)
 	sourceSaleID = strings.TrimSpace(sourceSaleID)
@@ -197,43 +197,6 @@ func (d *DB) UpsertBillDraftOpen(requestID, sourceSaleID, cloudJobID string, pay
 	}
 	d.fireBillDraftsChanged(tableHintFromPayload(payload), "upsert")
 	return d.GetBillDraftByRequestID(requestID)
-}
-
-// SaveBillDraftAllocation is the ONLY writer that updates allocation_json after draft create (OCC).
-// expectedRevision must match current allocation_revision; on success revision becomes expected+1.
-func (d *DB) SaveBillDraftAllocation(draftID string, expectedRevision int64, allocationJSON string) (*BillSyncDraft, error) {
-	draftID = strings.TrimSpace(draftID)
-	if draftID == "" {
-		return nil, fmt.Errorf("store: draft id required")
-	}
-	allocationJSON = strings.TrimSpace(allocationJSON)
-	if allocationJSON == "" {
-		allocationJSON = "{}"
-	}
-	now := time.Now().UTC().Format(time.RFC3339)
-	res, err := d.SQL.Exec(`
-		UPDATE bill_sync_drafts
-		SET allocation_json = ?, allocation_revision = ?, updated_at = ?
-		WHERE id = ? AND status = ? AND allocation_revision = ?`,
-		allocationJSON, expectedRevision+1, now, draftID, BillDraftOpen, expectedRevision)
-	if err != nil {
-		return nil, err
-	}
-	n, err := res.RowsAffected()
-	if err != nil {
-		return nil, err
-	}
-	if n == 0 {
-		cur, err := d.GetBillDraftByID(draftID)
-		if err != nil {
-			return nil, err
-		}
-		if cur.Status != BillDraftOpen {
-			return nil, fmt.Errorf("store: draft not open")
-		}
-		return nil, ErrAllocationConflict
-	}
-	return d.GetBillDraftByID(draftID)
 }
 
 // DeleteBillDraftsBySale is the ONLY post-issue cleanup: hard-delete all drafts for the sale.

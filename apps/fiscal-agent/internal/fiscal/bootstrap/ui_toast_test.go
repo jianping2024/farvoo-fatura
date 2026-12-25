@@ -845,8 +845,8 @@ func TestAdminHTMLBillDraftEventsUnique(t *testing.T) {
 	if strings.Contains(adminHTML, "function saveSplitAllocation") {
 		t.Fatal("saveSplitAllocation removed; commitSplitAllocationForIssue is the ONLY allocation PUT")
 	}
-	if !strings.Contains(adminHTML, "/allocation") || !strings.Contains(adminHTML, "allocation_revision") {
-		t.Fatal("split workbench must commit allocation and pass allocation_revision on person issue")
+	if strings.Contains(adminHTML, "/allocation") {
+		t.Fatal("local allocation PUT endpoint was removed; split lives in restaurant-ordering")
 	}
 	if strings.Contains(adminHTML, "function remainingMap") {
 		t.Fatal("remove remainingMap; localRemainingMap is the ONLY pool calculator")

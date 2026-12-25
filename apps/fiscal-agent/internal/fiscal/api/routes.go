@@ -278,9 +278,6 @@ func registerFiscalRoutes(mux *http.ServeMux, deps HandlerDeps) {
 	mux.HandleFunc("POST /local/v1/bill-drafts/{id}/issue", g(func(w http.ResponseWriter, r *http.Request) {
 		handleIssueBillDraft(w, r, deps)
 	}))
-	mux.HandleFunc("PUT /local/v1/bill-drafts/{id}/allocation", g(func(w http.ResponseWriter, r *http.Request) {
-		handleSaveBillDraftAllocation(w, r, deps)
-	}))
 	mux.HandleFunc("POST /local/v1/bill-drafts/{id}/discard", g(func(w http.ResponseWriter, r *http.Request) {
 		handleDiscardBillDraft(w, r, deps)
 	}))
@@ -952,37 +949,6 @@ func handleIssueBillDraft(w http.ResponseWriter, r *http.Request, deps HandlerDe
 		return
 	}
 	writeJSON(w, http.StatusOK, res)
-}
-
-func handleSaveBillDraftAllocation(w http.ResponseWriter, r *http.Request, deps HandlerDeps) {
-	if deps.Fiscal == nil {
-		writeErr(w, http.StatusServiceUnavailable, "fiscal_unavailable", "fiscal service not configured")
-		return
-	}
-	var body struct {
-		ExpectedRevision int64               `json:"expected_revision"`
-		Allocation       billsync.Allocation `json:"allocation"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		writeErr(w, http.StatusBadRequest, "validation_failed", "invalid json")
-		return
-	}
-	detail, err := deps.Fiscal.SaveBillDraftAllocation(service.SaveBillDraftAllocationInput{
-		DraftID: r.PathValue("id"), ExpectedRevision: body.ExpectedRevision, Allocation: body.Allocation,
-	})
-	if err != nil {
-		if errors.Is(err, store.ErrNotFound) {
-			writeErr(w, http.StatusNotFound, "draft_not_found", err.Error())
-			return
-		}
-		if ie := billsync.AsIngestError(err); ie != nil {
-			writeErr(w, http.StatusBadRequest, ie.Code, ie.Message)
-			return
-		}
-		writeCoded(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, detail)
 }
 
 func writeCoded(w http.ResponseWriter, err error) {

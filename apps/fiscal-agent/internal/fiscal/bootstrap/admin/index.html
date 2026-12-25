@@ -5781,17 +5781,6 @@
     return { people: out };
   }
 
-  /** ONLY allocation writer used by person issue (no standalone save button). */
-  async function commitSplitAllocationForIssue() {
-    const allocation = buildAllocationForCommit();
-    const detail = await j('PUT', '/local/v1/bill-drafts/' + encodeURIComponent(currentBill) + '/allocation', {
-      expected_revision: splitState.revision,
-      allocation
-    });
-    applySplitDetailAllocation(detail);
-    return detail;
-  }
-
   async function openBillDetail(draftId) {
     currentBill = draftId;
     const detail = await j('GET', '/local/v1/bill-drafts/' + encodeURIComponent(draftId));
@@ -6830,16 +6819,7 @@
   });
 
   $('#btnSplitPersonIssue').onclick = () => withBusy($('#btnSplitPersonIssue'), FiscalAdminI18n.t('common.issuing'), async () => {
-      syncCurrentSharesFromDom();
-      applySplitMarkerNameFromInput();
-      if (!splitState.currentScopeId) { toast(FiscalAdminI18n.t('split.toast.need_marker'), 'error'); return; }
-      if (isSplitPersonIssued(splitState.currentScopeId)) { toast(FiscalAdminI18n.t('split.toast.person_issued'), 'error'); return; }
-      const ready = currentSplitPerson();
-      if (!ready || !(ready.shares || []).length) { toast(FiscalAdminI18n.t('split.toast.need_alloc'), 'error'); return; }
-      await commitSplitAllocationForIssue();
-      await issueBill('person', splitState.currentScopeId, {
-        nif: $('#splitNif').value, name: $('#splitName').value
-      });
+      toast('Split allocation is handled in Restaurant; issue whole table or via auto_issue.', 'error');
   });
 
   $('#splitPoolBody').addEventListener('click', e => {
