@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"strings"
 
@@ -78,8 +79,10 @@ func (p *Puller) ingestAndAck(ctx context.Context, job CloudJob) error {
 		if ie := AsIngestError(err); ie != nil {
 			code, msg = ie.Code, ie.Message
 		}
+		log.Printf("bill-sync: job=%s failed code=%s error=%s", job.ID, code, msg)
 		return p.ack(ctx, job.ID, "failed", code, msg, "", "")
 	}
+	log.Printf("bill-sync: job=%s succeeded invoice_no=%s document_id=%s", job.ID, res.InvoiceNo, res.DocumentID)
 	return p.ack(ctx, job.ID, "succeeded", "", "", res.InvoiceNo, res.DocumentID)
 }
 
