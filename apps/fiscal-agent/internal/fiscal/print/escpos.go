@@ -3,6 +3,7 @@ package print
 import (
 	"bytes"
 	"fmt"
+	"log"
 	"strconv"
 	"strings"
 	"time"
@@ -54,18 +55,53 @@ func receiptStreamBegin() []byte {
 }
 
 // RenderESCPOS is the ONLY fiscal receipt ESC/POS renderer (from frozen Payload).
-// Layout authority: docs/fiscal-ft-receipt-layout.zh.md
+// Uses DefaultTemplate() (byte-identical to docs/fiscal-ft-receipt-layout.zh.md).
+func RenderESCPOS(p *Payload) []byte {
+	return RenderESCPOSWithTemplate(p, nil)
+}
+
+// RenderESCPOSWithTemplate renders p using the given visual template.
+// If tpl is nil or fails validation, it safely falls back to DefaultTemplate() so printing never stalls.
 // Ticket chrome labels: ONLY receiptLabels(p.Locale) (scheme A).
 // Text encoding: ONLY emitThermalLine (docs/fiscal-thermal-text-encoding.zh.md).
-func RenderESCPOS(p *Payload) []byte {
+func RenderESCPOSWithTemplate(p *Payload, tpl *TemplateConfig) []byte {
+	cutDots := cutFeedDots
+	if tpl != nil {
+		if err := ValidateTemplate(*tpl); err != nil {
+			log.Printf("fiscal print: invalid template, falling back to default: %v", err)
+			tpl = nil
+		}
+	}
+	cfg := DefaultTemplate()
+	if tpl != nil {
+		cfg = *tpl
+	}
+	cutDots = byte(cfg.CutFeedDots)
 	if p == nil {
-		return []byte{0x1B, 0x40, 0x1D, 0x56, 0x42, cutFeedDots}
+		return []byte{0x1B, 0x40, 0x1D, 0x56, 0x42, cutDots}
 	}
 	L := receiptLabels(p.Locale)
 	var b bytes.Buffer
 	b.Write(receiptStreamBegin())
 
-	align := func(n byte) { b.Write([]byte{0x1B, 0x61, n}) }
+	curAlign := byte(0)
+	align := func(n byte) {
+		if n == curAlign {
+			return
+		}
+		curAlign = n
+		b.Write([]byte{0x1B, 0x61, n})
+	}
+	alignFor := func(a string) byte {
+		switch a {
+		case "center":
+			return 1
+		case "right":
+			return 2
+		default:
+			return 0
+		}
+	}
 	bold := func(on bool) {
 		if on {
 			b.Write([]byte{0x1B, 0x45, 1})
@@ -75,155 +111,251 @@ func RenderESCPOS(p *Payload) []byte {
 	}
 	boldOn := false
 	setBold := func(on bool) {
+		if on == boldOn {
+			return
+		}
 		boldOn = on
 		bold(on)
 	}
+	doubleW := false
 	doubleH := false
-	setDoubleH := func(on bool) {
-		doubleH = on
-		n := byte(0x00)
-		if on {
-			n = 0x01 // GS ! — double height only (width stays Font A cols)
+	curSize := "1x1"
+	setSize := func(mode string) {
+		if mode == "" {
+			mode = "1x1"
 		}
-		b.Write([]byte{0x1D, 0x21, n})
+		if mode == curSize {
+			return
+		}
+		curSize = mode
+		switch mode {
+		case "2x2":
+			doubleW, doubleH = true, true
+			b.Write([]byte{0x1D, 0x21, 0x11})
+		case "1x2":
+			doubleW, doubleH = false, true
+			b.Write([]byte{0x1D, 0x21, 0x01})
+		default:
+			doubleW, doubleH = false, false
+			b.Write([]byte{0x1D, 0x21, 0x00})
+		}
+	}
+	setDoubleH := func(on bool) {
+		if on {
+			setSize("1x2")
+		} else {
+			setSize("1x1")
+		}
 	}
 	w := func(s string) {
-		emitThermalLine(&b, s, thermalLineStyle{Bold: boldOn, DoubleH: doubleH})
+		emitThermalLine(&b, s, thermalLineStyle{
+			Bold:       boldOn,
+			DoubleW:    doubleW,
+			DoubleH:    doubleH,
+			BaseFontPx: cfg.HanBitmapFontPx,
+		})
 	}
 	rule := func() { w(strings.Repeat("-", receiptWidth)) }
+	feedBefore := func(dots int) {
+		if dots > 0 {
+			b.Write(escFeedDots(byte(dots)))
+		}
+	}
 
-	// ① merchant — LegalName only: 1×2 bold, then dot gap (address/NIF stay 1×1)
-	align(1)
-	setBold(true)
-	setDoubleH(true)
-	w(p.Merchant.LegalName)
-	setDoubleH(false)
-	setBold(false)
-	b.Write(escFeedDots(receiptTopGapDots))
-	if p.Merchant.BusinessName != "" && p.Merchant.BusinessName != p.Merchant.LegalName {
-		w(p.Merchant.BusinessName)
-	}
-	if p.Merchant.Address != "" {
-		w(p.Merchant.Address)
-	}
-	if p.Merchant.TaxRegistrationNumber != "" {
-		w("NIF: PT" + p.Merchant.TaxRegistrationNumber)
+	isDefaultOrder := tpl == nil
+	for _, blk := range cfg.Blocks {
+		if !blk.Visible {
+			continue
+		}
+		if !isDefaultOrder || blk.GapBeforeDots > 0 {
+			feedBefore(blk.GapBeforeDots)
+		}
+		switch blk.ID {
+		case "merchant_legal_name":
+			align(alignFor(blk.Align))
+			setBold(blk.Bold)
+			setSize(blk.SizeMode)
+			w(p.Merchant.LegalName)
+			setSize("1x1")
+			setBold(false)
+			if cfg.TopGapDots > 0 {
+				b.Write(escFeedDots(byte(cfg.TopGapDots)))
+			}
+		case "merchant_business_name":
+			if p.Merchant.BusinessName != "" && p.Merchant.BusinessName != p.Merchant.LegalName {
+				align(alignFor(blk.Align))
+				setBold(blk.Bold)
+				setSize(blk.SizeMode)
+				w(p.Merchant.BusinessName)
+				setSize("1x1")
+				setBold(false)
+			}
+		case "merchant_address":
+			if p.Merchant.Address != "" {
+				align(alignFor(blk.Align))
+				setBold(blk.Bold)
+				setSize(blk.SizeMode)
+				w(p.Merchant.Address)
+				setSize("1x1")
+				setBold(false)
+			}
+		case "merchant_nif":
+			if p.Merchant.TaxRegistrationNumber != "" {
+				align(alignFor(blk.Align))
+				setBold(blk.Bold)
+				setSize(blk.SizeMode)
+				w("NIF: PT" + p.Merchant.TaxRegistrationNumber)
+				setSize("1x1")
+				setBold(false)
+			}
+		case "custom_header", "custom_footer":
+			if txt := strings.TrimSpace(blk.CustomText); txt != "" {
+				align(alignFor(blk.Align))
+				setBold(blk.Bold)
+				setSize(blk.SizeMode)
+				w(txt)
+				setSize("1x1")
+				setBold(false)
+			}
+		case "doc_identity":
+			align(alignFor(blk.Align))
+			setBold(blk.Bold)
+			w(formatFaturaNoLine(p.Locale, p.DocumentType, p.InvoiceNo))
+			setBold(false)
+			if strings.EqualFold(p.DocumentType, "PF") {
+				w("PRO-FORMA")
+				w("Este documento não serve de fatura")
+			}
+			if strings.EqualFold(p.DocumentType, "GR") {
+				w("GUIA DE REMESSA")
+				if !p.Transport.RecipientIsVATPayer {
+					w("Destinatario nao sujeito a IVA")
+				}
+			}
+			if strings.EqualFold(p.DocumentType, "GT") {
+				w("GUIA DE TRANSPORTE")
+				if strings.EqualFold(p.Transport.MovementPurpose, "transfer") {
+					w("Transferencia")
+				}
+				if !p.Transport.RecipientIsVATPayer {
+					w("Destinatario nao sujeito a IVA")
+				}
+			}
+			if dt := formatIssuedAt(p.IssuedAt); dt != "" {
+				w(dt)
+			}
+			w(formatViaLine(L, p.PrintPurpose))
+			if orig := strings.TrimSpace(p.Compliance.OriginalInvoiceNo); orig != "" {
+				w(L.OriginalDocPrefix + orig)
+			}
+			if reason := strings.TrimSpace(p.Compliance.CreditReason); reason != "" {
+				w(L.ReasonPrefix + reason)
+			}
+		case "mesa":
+			if mesa := formatMesaLine(L, p.TableDisplayName); mesa != "" {
+				align(alignFor(blk.Align))
+				setBold(blk.Bold)
+				setSize(blk.SizeMode)
+				w(mesa)
+				setSize("1x1")
+				setBold(false)
+			}
+		case "customer":
+			align(alignFor(blk.Align))
+			if p.Customer.CompanyName != "" {
+				w(L.ClientePrefix + p.Customer.CompanyName)
+			}
+			if p.Customer.TaxID != "" {
+				w(L.NIFClientePrefix + p.Customer.TaxID)
+			}
+			if strings.EqualFold(p.DocumentType, "GR") || strings.EqualFold(p.DocumentType, "GT") {
+				if a := strings.TrimSpace(p.Transport.ShipFromAddress); a != "" {
+					w("Carga: " + a)
+				}
+				if a := strings.TrimSpace(p.Transport.ShipToAddress); a != "" {
+					w("Descarga: " + a)
+				}
+				if t := strings.TrimSpace(p.Transport.MovementStartAt); t != "" {
+					w("Inicio transporte: " + t)
+				}
+				if c := strings.TrimSpace(p.Transport.ATDocCodeID); c != "" {
+					w("ATDocCodeID: " + c)
+				}
+			}
+		case "items_table":
+			align(0)
+			rule()
+			w(moneyRow(formatItemLinesHeader(L), L.Sum, receiptWidth))
+			rule()
+			for _, ln := range p.Lines {
+				name := strings.TrimSpace(ln.DisplayName)
+				if name == "" {
+					name = strings.TrimSpace(ln.Description)
+				}
+				w(formatItemLine(ln.Quantity, ln.UnitPriceGross, ln.VATRate, name, ln.LineGross, receiptWidth))
+			}
+		case "totals_subtotal_tax":
+			align(0)
+			rule()
+			w(moneyRow(L.Net, p.Totals.NetTotal, receiptWidth))
+			w(moneyRow(L.VAT, p.Totals.TaxPayable, receiptWidth))
+		case "totals_grand":
+			align(alignFor(blk.Align))
+			setBold(blk.Bold)
+			if blk.SizeMode == "2x2" {
+				setSize("2x2")
+				w(moneyRow(L.Total, p.Totals.GrossTotal, receiptWidth/2))
+			} else if blk.SizeMode == "1x2" {
+				setDoubleH(true)
+				w(moneyRow(L.Total, p.Totals.GrossTotal, receiptWidth))
+			} else {
+				setSize("1x1")
+				w(moneyRow(L.Total, p.Totals.GrossTotal, receiptWidth))
+			}
+			setSize("1x1")
+			setBold(false)
+			if curAlign != 0 {
+				align(0)
+			}
+		case "payments":
+			align(0)
+			for _, pay := range p.Payments {
+				writePaymentBlock(w, L, pay, receiptWidth)
+			}
+		case "iva_summary":
+			align(0)
+			rule()
+			w(L.VATSummaryTitle)
+			w(padColumns([]string{L.ColRate, L.ColBase, L.ColVAT, L.ColTot}, ivaSummaryColWidths))
+			for _, row := range p.TaxSummary {
+				w(padColumns([]string{
+					formatVATPercent(row.VATRate),
+					row.TaxBase,
+					row.TaxAmount,
+					row.Gross,
+				}, ivaSummaryColWidths))
+			}
+		case "certification_line":
+			align(alignFor(blk.Align))
+			for _, line := range formatCertificationFaceLines(p.Compliance.HashControlChars, p.Compliance.CertificationLine, receiptWidth) {
+				w(line)
+			}
+		case "atcud":
+			if p.Compliance.ATCUD != "" {
+				align(alignFor(blk.Align))
+				w("ATCUD: " + p.Compliance.ATCUD)
+			}
+		case "qr_code":
+			if qr := strings.TrimSpace(p.Compliance.QR.Content); qr != "" {
+				align(alignFor(blk.Align))
+				writeQR(&b, qr, 6)
+			}
+		}
 	}
 	align(0)
 
-	// ② document identity — invoice no. bold only (layout P0 #1); date/via regular
-	setBold(true)
-	w(formatFaturaNoLine(p.Locale, p.DocumentType, p.InvoiceNo))
-	setBold(false)
-	if strings.EqualFold(p.DocumentType, "PF") {
-		w("PRO-FORMA")
-		w("Este documento não serve de fatura")
-	}
-	if strings.EqualFold(p.DocumentType, "GR") {
-		w("GUIA DE REMESSA")
-		if !p.Transport.RecipientIsVATPayer {
-			w("Destinatario nao sujeito a IVA")
-		}
-	}
-	if strings.EqualFold(p.DocumentType, "GT") {
-		w("GUIA DE TRANSPORTE")
-		if strings.EqualFold(p.Transport.MovementPurpose, "transfer") {
-			w("Transferencia")
-		}
-		if !p.Transport.RecipientIsVATPayer {
-			w("Destinatario nao sujeito a IVA")
-		}
-	}
-	if dt := formatIssuedAt(p.IssuedAt); dt != "" {
-		w(dt)
-	}
-	w(formatViaLine(L, p.PrintPurpose))
-	if orig := strings.TrimSpace(p.Compliance.OriginalInvoiceNo); orig != "" {
-		w(L.OriginalDocPrefix + orig)
-	}
-	if reason := strings.TrimSpace(p.Compliance.CreditReason); reason != "" {
-		w(L.ReasonPrefix + reason)
-	}
-	if mesa := formatMesaLine(L, p.TableDisplayName); mesa != "" {
-		w(mesa)
-	}
-
-	// ③ customer
-	if p.Customer.CompanyName != "" {
-		w(L.ClientePrefix + p.Customer.CompanyName)
-	}
-	if p.Customer.TaxID != "" {
-		w(L.NIFClientePrefix + p.Customer.TaxID)
-	}
-	if strings.EqualFold(p.DocumentType, "GR") || strings.EqualFold(p.DocumentType, "GT") {
-		if a := strings.TrimSpace(p.Transport.ShipFromAddress); a != "" {
-			w("Carga: " + a)
-		}
-		if a := strings.TrimSpace(p.Transport.ShipToAddress); a != "" {
-			w("Descarga: " + a)
-		}
-		if t := strings.TrimSpace(p.Transport.MovementStartAt); t != "" {
-			w("Inicio transporte: " + t)
-		}
-		if c := strings.TrimSpace(p.Transport.ATDocCodeID); c != "" {
-			w("ATDocCodeID: " + c)
-		}
-	}
-
-	// ⑤ items table — rule / header / rule / lines.
-	// P0: top & bottom rules hug the header (no blank lines); spacing must stay symmetric.
-	rule()
-	w(moneyRow(formatItemLinesHeader(L), L.Sum, receiptWidth))
-	rule()
-	for _, ln := range p.Lines {
-		name := strings.TrimSpace(ln.DisplayName)
-		if name == "" {
-			name = strings.TrimSpace(ln.Description)
-		}
-		w(formatItemLine(ln.Quantity, ln.UnitPriceGross, ln.VATRate, name, ln.LineGross, receiptWidth))
-	}
-
-	// ⑦ totals + payments — TOTAL emphasized (sample: larger/bold total line)
-	rule()
-	w(moneyRow(L.Net, p.Totals.NetTotal, receiptWidth))
-	w(moneyRow(L.VAT, p.Totals.TaxPayable, receiptWidth))
-	setBold(true)
-	setDoubleH(true)
-	w(moneyRow(L.Total, p.Totals.GrossTotal, receiptWidth))
-	setDoubleH(false)
-	setBold(false)
-	for _, pay := range p.Payments {
-		writePaymentBlock(w, L, pay, receiptWidth)
-	}
-
-	// ⑧ IVA summary
-	rule()
-	w(L.VATSummaryTitle)
-	w(padColumns([]string{L.ColRate, L.ColBase, L.ColVAT, L.ColTot}, ivaSummaryColWidths))
-	for _, row := range p.TaxSummary {
-		w(padColumns([]string{
-			formatVATPercent(row.VATRate),
-			row.TaxBase,
-			row.TaxAmount,
-			row.Gross,
-		}, ivaSummaryColWidths))
-	}
-
-	// foot: cert → ATCUD → QR (centered); nothing below QR but feed+cut
-	align(1)
-	for _, line := range formatCertificationFaceLines(p.Compliance.HashControlChars, p.Compliance.CertificationLine, receiptWidth) {
-		w(line)
-	}
-	if p.Compliance.ATCUD != "" {
-		w("ATCUD: " + p.Compliance.ATCUD)
-	}
-	if qr := strings.TrimSpace(p.Compliance.QR.Content); qr != "" {
-		writeQR(&b, qr, 6)
-	}
-	align(0)
-
-	// feed-then-cut: writeQR LF (30) + cutFeedDots = receiptBottomFeedTotal (56).
-	b.Write([]byte{0x1D, 0x56, 0x42, cutFeedDots})
+	// feed-then-cut: writeQR LF (30) + cutDots = receiptBottomFeedTotal (56 by default).
+	b.Write([]byte{0x1D, 0x56, 0x42, cutDots})
 	return b.Bytes()
 }
 

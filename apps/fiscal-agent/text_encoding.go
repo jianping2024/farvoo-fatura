@@ -17,4 +17,5 @@ func applyThermalEncodingFromConfig(cfg *config) {
 		enc = normalizeTextEncoding(cfg.TextEncoding)
 	}
 	fiscalprint.SetThermalEncoding(enc)
+	fiscalprint.SetHanBitmapFontPx(hanBitmapFontPxFromConfig())
 }

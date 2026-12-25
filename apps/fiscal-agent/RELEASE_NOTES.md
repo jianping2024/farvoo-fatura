@@ -2,6 +2,15 @@
 
 Each release section starts with `## X.Y.Z`. The release workflow reads the matching section and appends standard install instructions.
 
+## 0.5.79
+
+**新增 80mm 发票打印模板编辑模式（单机本地保存，保存即生效）**
+
+- **本地模板存储与安全校验**：新增 SQLite 迁移 `021_print_templates.sql` 及 `print_templates` 读写层（含乐观锁版本号）；新增模板校验器（锁定合规必留块、禁止 QR 下方可见文本、限制切纸留白安全下限、拦截伪造发票关键词、P0 仅开放 `1x1`/`1x2`/`2x2`）。
+- **唯一渲染入口升级**：`print.RenderESCPOSWithTemplate` 读取当前门店生效模板并实时生效，默认模板与既有 `fiscal-ft-receipt-layout.zh.md` 字节级一致，模板异常自动回退默认不阻塞开票。
+- **统一中文基准字号**：正式税票位图渲染接入门店 `han_bitmap_font_px` 配置（默认 22），与厨打联保持一致。
+- **管理接口与编辑界面**：新增 `/local/v1/setup/print-templates/*` 接口，并在后台「设置 → 打印模板（80mm 小票）」内嵌 3 套预设底稿（标准版 / 紧凑省纸版 / 大字总计版）、拖拽/上下排序、实时 48 列预览、样式调整、测试打印与恢复默认。
+
 ## 0.5.78
 
 **合并 0.5.75–0.5.77 功能并修复打包测试与发版说明**

@@ -62,6 +62,12 @@ func routeAuthFor(r *http.Request) routeAuth {
 	if p == "/local/v1/setup/cash-drawer" && r.Method == http.MethodPut {
 		return authManager
 	}
+	if p == "/local/v1/setup/print-templates/active" && r.Method == http.MethodPut {
+		return authManager
+	}
+	if (p == "/local/v1/setup/print-templates/reset" || p == "/local/v1/setup/print-templates/test-print") && r.Method == http.MethodPost {
+		return authManager
+	}
 	managerPaths := map[string]bool{
 		"/local/v1/setup/taxpayer":              true,
 		"/local/v1/setup/operator":              true,
