@@ -2,6 +2,16 @@
 
 Each release section starts with `## X.Y.Z`. The release workflow reads the matching section and appends standard install instructions.
 
+## 0.5.78
+
+**合并 0.5.75–0.5.77 功能并修复打包测试与发版说明**
+
+- **SAF-T 邮件发送（原 0.5.75）**：支持将已归档的 SAF-T 导出文件打包为 zip 并通过云端中继发送邮件。
+- **金额舍入修复**：统一签发、NC/ND 与汇总流程中的金额计算，消除 `float64`/`REAL` 舍入漂移。
+- **发票邮件发送（原 0.5.76）**：新增发票邮件云端中继、发送记录及 Admin 操作界面。
+- **清理旧分单接口**：移除未使用的本地 bill-split allocation 接口。
+- **修复弹窗与发版门禁**：统一发票邮件与 SAF-T 邮件弹窗的 `data-sheet-close` 关闭路径并接入 `closeModalById`；同步更新 `ui_toast_test.go` 断言；补齐发版说明。
+
 ## 0.5.74
 
 **内置安装包简体中文语言文件（修复 0.5.73 打包失败）**
