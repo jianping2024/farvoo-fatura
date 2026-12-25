@@ -1,0 +1,1290 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Han's BBQ — Buffet Livre | Bem-vindo</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@600;700&family=Cinzel:wght@600;700;800&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-base: #0c0a09;
+      --bg-card: rgba(255, 246, 232, 0.032);
+      --bg-card-elevated: rgba(255, 246, 232, 0.055);
+      --gold-light: #f0d492;
+      --gold: #d9b264;
+      --gold-deep: #b88b3b;
+      --gold-border: rgba(217, 178, 100, 0.34);
+      --gold-border-soft: rgba(217, 178, 100, 0.18);
+      --flame: #d94432;
+      --flame-soft: rgba(217, 68, 50, 0.16);
+      --text-main: #f7f2ea;
+      --text-sub: #c6bcb0;
+      --text-muted: #93887b;
+      --radius-lg: 18px;
+      --radius-md: 12px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html {
+      scroll-behavior: smooth;
+      background: #060504;
+    }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: #060504;
+      color: var(--text-main);
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      line-height: 1.45;
+    }
+
+    /* Mobile-first page shell */
+    .phone-shell {
+      position: relative;
+      width: 100%;
+      max-width: 440px;
+      min-height: 100vh;
+      background-color: var(--bg-base);
+      /* Subtle BBQ charcoal mesh texture matching reference poster */
+      background-image:
+        radial-gradient(ellipse 90% 34% at 50% 0%, rgba(217, 178, 100, 0.11) 0%, transparent 65%),
+        radial-gradient(ellipse 70% 25% at 50% 8%, rgba(217, 68, 50, 0.09) 0%, transparent 60%),
+        radial-gradient(rgba(255, 255, 255, 0.055) 1px, transparent 1px),
+        radial-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+      background-size: 100% 100%, 100% 100%, 8px 8px, 8px 8px;
+      background-position: 0 0, 0 0, 0 0, 4px 4px;
+      box-shadow: 0 0 60px rgba(0, 0, 0, 0.85);
+      padding-bottom: 104px;
+      overflow-x: hidden;
+    }
+
+    /* Subtle dark vignette edges */
+    .phone-shell::before {
+      content: '';
+      position: fixed;
+      top: 0;
+      bottom: 0;
+      width: 100%;
+      max-width: 440px;
+      pointer-events: none;
+      box-shadow: inset 0 0 48px rgba(0, 0, 0, 0.72);
+      z-index: 1;
+    }
+
+    .content {
+      position: relative;
+      z-index: 2;
+      padding: 14px 16px 24px;
+    }
+
+    /* Top utility bar */
+    .top-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .table-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 11px;
+      border-radius: 999px;
+      background: rgba(217, 178, 100, 0.1);
+      border: 1px solid var(--gold-border);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--gold-light);
+      letter-spacing: 0.02em;
+    }
+
+    .table-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #4ade80;
+      box-shadow: 0 0 8px rgba(74, 222, 128, 0.75);
+    }
+
+    .lang-switcher {
+      display: inline-flex;
+      align-items: center;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--gold-border-soft);
+      border-radius: 999px;
+      padding: 2px;
+      gap: 2px;
+    }
+
+    .lang-btn {
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      font-size: 11px;
+      font-weight: 700;
+      padding: 4px 8px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+
+    .lang-btn.active {
+      background: linear-gradient(135deg, var(--gold-light), var(--gold-deep));
+      color: #16110a;
+    }
+
+    /* Brand Header */
+    .hero {
+      text-align: center;
+      padding: 4px 6px 14px;
+    }
+
+    .brand-emblem {
+      width: 118px;
+      height: 98px;
+      margin: 0 auto 6px;
+      display: block;
+      filter: drop-shadow(0 6px 18px rgba(0, 0, 0, 0.65));
+    }
+
+    .hero-title {
+      font-family: 'Cinzel', Georgia, serif;
+      font-size: 27px;
+      font-weight: 800;
+      letter-spacing: 0.14em;
+      background: linear-gradient(180deg, #f7e4b2 0%, #d9b264 55%, #b6893a 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      line-height: 1.15;
+    }
+
+    .hero-script {
+      font-family: 'Caveat', cursive;
+      font-size: 30px;
+      font-weight: 700;
+      color: var(--flame);
+      margin-top: -4px;
+      letter-spacing: 0.02em;
+      text-shadow: 0 2px 12px rgba(217, 68, 50, 0.35);
+    }
+
+    .hero-welcome {
+      margin-top: 6px;
+      font-size: 12.5px;
+      color: var(--text-sub);
+      max-width: 330px;
+      margin-left: auto;
+      margin-right: auto;
+    }
+
+    /* Quick jump pills for all packages */
+    .package-nav {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      padding: 4px 0 14px;
+      scrollbar-width: none;
+    }
+    .package-nav::-webkit-scrollbar {
+      display: none;
+    }
+
+    .pkg-pill {
+      flex: 0 0 auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 13px;
+      border-radius: 999px;
+      border: 1px solid var(--gold-border);
+      background: rgba(217, 178, 100, 0.08);
+      color: var(--gold-light);
+      font-size: 12px;
+      font-weight: 600;
+      text-decoration: none;
+      transition: all 0.18s ease;
+    }
+
+    .pkg-pill:hover,
+    .pkg-pill.is-featured {
+      background: rgba(217, 178, 100, 0.18);
+      border-color: var(--gold);
+    }
+
+    .pkg-pill .pill-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--gold);
+    }
+
+    /* Package Card */
+    .package-card {
+      position: relative;
+      background: linear-gradient(180deg, rgba(255, 245, 228, 0.048) 0%, rgba(18, 14, 11, 0.72) 100%);
+      border: 1px solid var(--gold-border);
+      border-radius: var(--radius-lg);
+      padding: 16px 12px 14px;
+      margin-bottom: 16px;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+    }
+
+    .package-card.premium {
+      border-color: rgba(240, 212, 146, 0.52);
+      background: linear-gradient(180deg, rgba(217, 178, 100, 0.085) 0%, rgba(18, 14, 11, 0.78) 100%);
+    }
+
+    .package-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+      padding-bottom: 12px;
+      margin-bottom: 14px;
+      border-bottom: 1px solid var(--gold-border-soft);
+    }
+
+    .package-name {
+      font-family: 'Cinzel', Georgia, serif;
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: var(--gold-light);
+    }
+
+    .package-desc {
+      font-size: 11.5px;
+      color: var(--text-sub);
+      margin-top: 3px;
+    }
+
+    .package-tag {
+      flex-shrink: 0;
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      padding: 4px 8px;
+      border-radius: 999px;
+      background: var(--flame-soft);
+      border: 1px solid rgba(217, 68, 50, 0.48);
+      color: #ff9c8f;
+    }
+
+    .package-tag.gold-tag {
+      background: rgba(217, 178, 100, 0.16);
+      border-color: rgba(217, 178, 100, 0.5);
+      color: var(--gold-light);
+    }
+
+    /* 3-Column Adult Time Slots (matches reference poster) */
+    .section-micro-label {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      font-size: 10.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      color: var(--text-muted);
+      margin-bottom: 12px;
+    }
+
+    .section-micro-label::before,
+    .section-micro-label::after {
+      content: '';
+      height: 1px;
+      flex: 1;
+      background: linear-gradient(90deg, transparent, var(--gold-border-soft), transparent);
+    }
+
+    .slots-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      align-items: stretch;
+    }
+
+    .slot-col {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      padding: 6px 4px 4px;
+      border-radius: var(--radius-md);
+      position: relative;
+    }
+
+    .slot-col.current-slot {
+      background: rgba(217, 178, 100, 0.08);
+      box-shadow: inset 0 0 0 1px rgba(217, 178, 100, 0.28);
+    }
+
+    .now-badge {
+      position: absolute;
+      top: -8px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: linear-gradient(135deg, var(--gold-light), var(--gold-deep));
+      color: #16110a;
+      font-size: 9px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      padding: 2px 7px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    .slot-icon-ring {
+      width: 60px;
+      height: 60px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 8px;
+      border: 1.5px solid var(--gold);
+      background: rgba(217, 178, 100, 0.06);
+    }
+
+    .slot-icon-ring.solid-gold {
+      background: linear-gradient(145deg, #eccd86 0%, #c89c49 100%);
+      border-color: #f3dc9f;
+      box-shadow: 0 4px 14px rgba(217, 178, 100, 0.26);
+    }
+
+    .slot-title {
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.1em;
+      color: var(--text-main);
+      padding-bottom: 5px;
+      margin-bottom: 6px;
+      width: 100%;
+      border-bottom: 1px solid var(--gold-border);
+    }
+
+    .slot-schedule {
+      font-size: 10.5px;
+      color: var(--gold-light);
+      font-weight: 500;
+      line-height: 1.3;
+    }
+
+    .slot-note {
+      font-size: 9.5px;
+      color: var(--text-sub);
+      margin-top: 2px;
+      line-height: 1.25;
+      flex: 1;
+    }
+
+    .price {
+      margin-top: 8px;
+      font-variant-numeric: tabular-nums;
+      font-weight: 800;
+      color: var(--gold-light);
+      letter-spacing: -0.02em;
+      line-height: 1;
+    }
+
+    .price .eur-major {
+      font-size: 21px;
+    }
+
+    .price .eur-minor {
+      font-size: 13.5px;
+      font-weight: 700;
+    }
+
+    /* Gold horizontal divider inside card */
+    .gold-divider {
+      height: 1px;
+      background: linear-gradient(90deg, transparent 0%, var(--gold-border) 15%, var(--gold-border) 85%, transparent 100%);
+      margin: 14px 0;
+    }
+
+    /* Customer Groups Row (Infantil / Sénior) */
+    .group-row {
+      display: grid;
+      grid-template-columns: 1.05fr 1fr;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .group-identity {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .group-icon-ring {
+      width: 52px;
+      height: 52px;
+      flex-shrink: 0;
+      border-radius: 50%;
+      border: 1.5px solid var(--gold);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(217, 178, 100, 0.05);
+    }
+
+    .group-title {
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      color: var(--text-main);
+    }
+
+    .group-rule {
+      font-size: 10.5px;
+      color: var(--text-sub);
+      margin-top: 1px;
+    }
+
+    .group-free {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--gold-light);
+      margin-top: 3px;
+      line-height: 1.25;
+    }
+
+    .group-prices {
+      border-left: 1px dashed var(--gold-border);
+      padding-left: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .group-price-item {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .group-price-label {
+      font-size: 10px;
+      color: var(--text-sub);
+      line-height: 1.25;
+    }
+
+    .group-price-val {
+      font-variant-numeric: tabular-nums;
+      font-weight: 800;
+      color: var(--gold-light);
+      line-height: 1;
+    }
+
+    .group-price-val .eur-major {
+      font-size: 17px;
+    }
+
+    .group-price-val .eur-minor {
+      font-size: 11.5px;
+    }
+
+    /* Compact extra group strip (e.g. Sénior) */
+    .extra-group-strip {
+      margin-top: 10px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--gold-border-soft);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11px;
+    }
+
+    .extra-group-strip strong {
+      color: var(--gold-light);
+      letter-spacing: 0.04em;
+    }
+
+    .extra-group-strip span {
+      color: var(--text-sub);
+    }
+
+    /* Compact Drink / Add-on Package */
+    .addon-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+    }
+
+    .addon-box {
+      padding: 10px;
+      border-radius: var(--radius-md);
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--gold-border-soft);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .addon-name {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text-main);
+    }
+
+    .addon-sub {
+      font-size: 10.5px;
+      color: var(--text-sub);
+      line-height: 1.3;
+    }
+
+    /* Supplement Legend Box (exact dotted box style from reference) */
+    .legend-box {
+      border: 1.5px dashed rgba(217, 178, 100, 0.45);
+      border-radius: var(--radius-md);
+      padding: 12px;
+      background: rgba(12, 10, 9, 0.55);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-top: 6px;
+    }
+
+    .legend-icons {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .badge-circle {
+      width: 46px;
+      height: 46px;
+      border-radius: 50%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      border: 1.5px solid var(--gold);
+      background: #14110e;
+      color: var(--gold-light);
+      position: relative;
+    }
+
+    .badge-circle.solid {
+      background: linear-gradient(145deg, #eccd86, #c69a48);
+      color: #16110a;
+      border-color: #f3dc9f;
+      font-size: 15px;
+    }
+
+    .badge-circle .mini-cap {
+      font-size: 6.5px;
+      letter-spacing: 0.08em;
+      font-weight: 800;
+      text-transform: uppercase;
+      color: var(--gold-light);
+      margin-bottom: 1px;
+    }
+
+    .legend-text-title {
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      color: var(--text-main);
+      margin-bottom: 3px;
+    }
+
+    .legend-text-body {
+      font-size: 10.5px;
+      color: var(--gold-light);
+      line-height: 1.35;
+      opacity: 0.9;
+    }
+
+    /* Legal / Tax footer */
+    .footer-note {
+      text-align: center;
+      font-size: 10.5px;
+      color: var(--text-muted);
+      margin-top: 14px;
+      line-height: 1.45;
+    }
+
+    /* Sticky Bottom CTA */
+    .sticky-cta-wrap {
+      position: fixed;
+      bottom: 0;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 100%;
+      max-width: 440px;
+      padding: 12px 16px calc(14px + env(safe-area-inset-bottom, 0px));
+      background: linear-gradient(180deg, rgba(12, 10, 9, 0) 0%, rgba(12, 10, 9, 0.94) 32%, #0c0a09 100%);
+      z-index: 20;
+    }
+
+    .cta-btn {
+      width: 100%;
+      border: none;
+      border-radius: 14px;
+      padding: 14px 18px;
+      background: linear-gradient(135deg, #f1d696 0%, #d4aa58 55%, #b98a38 100%);
+      color: #16110a;
+      font-size: 15px;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      box-shadow: 0 8px 24px rgba(217, 178, 100, 0.34);
+      transition: transform 0.14s ease, filter 0.14s ease;
+    }
+
+    .cta-btn:active {
+      transform: scale(0.985);
+      filter: brightness(0.96);
+    }
+
+    /* Demo Toast */
+    .toast {
+      position: fixed;
+      top: 18px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-16px);
+      background: #1d1814;
+      border: 1px solid var(--gold);
+      color: var(--gold-light);
+      padding: 10px 16px;
+      border-radius: 12px;
+      font-size: 12.5px;
+      font-weight: 600;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.65);
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.25s ease;
+      z-index: 50;
+      max-width: 360px;
+      text-align: center;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+  </style>
+</head>
+<body>
+  <div class="phone-shell">
+    <div class="content">
+      <!-- Top Bar: Table Info + Language Switcher (PT Default) -->
+      <header class="top-bar">
+        <div class="table-badge">
+          <span class="table-dot"></span>
+          <span data-i18n="tableLabel">Mesa 12</span>
+        </div>
+        <div class="lang-switcher" role="group" aria-label="Idioma">
+          <button class="lang-btn active" data-lang="pt">PT</button>
+          <button class="lang-btn" data-lang="es">ES</button>
+          <button class="lang-btn" data-lang="en">EN</button>
+          <button class="lang-btn" data-lang="zh">中文</button>
+        </div>
+      </header>
+
+      <!-- Hero Brand Block -->
+      <section class="hero">
+        <!-- Custom inline SVG BBQ emblem matching reference poster -->
+        <svg class="brand-emblem" viewBox="0 0 180 148" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Han's BBQ Logo">
+          <!-- Flames -->
+          <path d="M90 10C96 24 106 30 104 46C109 40 112 33 112 28C121 38 122 54 114 66H66C58 54 60 39 70 29C69 36 73 41 77 45C75 30 82 20 90 10Z" fill="url(#flameGrad)" stroke="#F6E6C9" stroke-width="2" stroke-linejoin="round"/>
+          <!-- Fork (left) & Knife (right) -->
+          <path d="M46 46V64M51 46V64M56 46V64M51 64V94" stroke="#E8DFD3" stroke-width="2.4" stroke-linecap="round"/>
+          <path d="M132 45C137 54 137 68 132 76V94" stroke="#E8DFD3" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+          <!-- Grill Base -->
+          <ellipse cx="90" cy="84" rx="44" ry="18" fill="#181310" stroke="#DFB96E" stroke-width="2.2"/>
+          <path d="M56 85H124M62 91H118M68 79H112" stroke="#DFB96E" stroke-width="2" stroke-linecap="round"/>
+          <!-- Steak Cut -->
+          <path d="M56 76C56 62 74 52 94 54C113 56 125 65 123 76C121 86 105 90 88 89C70 88 56 85 56 76Z" fill="url(#steakGrad)" stroke="#F7EFE4" stroke-width="2"/>
+          <path d="M72 66C80 63 89 65 95 70M82 77C91 74 101 75 109 79M67 74C72 72 76 74 79 78" stroke="#F8E7D2" stroke-width="1.8" stroke-linecap="round" opacity="0.8"/>
+          <!-- Ribbon Banner -->
+          <path d="M36 99L50 107L44 119L62 115L90 123L118 115L136 119L130 107L144 99L118 103L90 110L62 103L36 99Z" fill="#14100D" stroke="#E8DFD3" stroke-width="1.8" stroke-linejoin="round"/>
+          <text x="90" y="114" text-anchor="middle" fill="#F8F2E7" font-family="Inter, sans-serif" font-size="13.5" font-weight="800" letter-spacing="0.5">Han's BBQ</text>
+          <defs>
+            <linearGradient id="flameGrad" x1="90" y1="10" x2="90" y2="66" gradientUnits="userSpaceOnUse">
+              <stop stop-color="#F59E3F"/>
+              <stop offset="0.55" stop-color="#D94432"/>
+              <stop offset="1" stop-color="#9E1E16"/>
+            </linearGradient>
+            <linearGradient id="steakGrad" x1="56" y1="54" x2="123" y2="89" gradientUnits="userSpaceOnUse">
+              <stop stop-color="#B93226"/>
+              <stop offset="1" stop-color="#7B1C15"/>
+            </linearGradient>
+          </defs>
+        </svg>
+
+        <h1 class="hero-title" data-i18n="heroTitle">BUFFET LIVRE</h1>
+        <div class="hero-script" data-i18n="heroScript">All You Can Eat</div>
+        <p class="hero-welcome" data-i18n="heroWelcome">
+          Bem-vindo! Consulte todos os nossos menus, horários e preços antes de começar a pedir.
+        </p>
+      </section>
+
+      <!-- Quick Jump Pills for All Packages -->
+      <nav class="package-nav" aria-label="Menus disponíveis">
+        <a href="#pkg-classico" class="pkg-pill is-featured">
+          <span class="pill-dot"></span>
+          <span data-i18n="navClassic">Buffet Clássico</span>
+        </a>
+        <a href="#pkg-premium" class="pkg-pill">
+          <span class="pill-dot"></span>
+          <span data-i18n="navPremium">Buffet Premium</span>
+        </a>
+        <a href="#pkg-bebidas" class="pkg-pill">
+          <span class="pill-dot"></span>
+          <span data-i18n="navDrinks">Menu Bebidas</span>
+        </a>
+      </nav>
+
+      <!-- =========================================================
+           PACKAGE 1: BUFFET CLÁSSICO (Core Reference Layout)
+           ========================================================= -->
+      <section id="pkg-classico" class="package-card">
+        <div class="package-header">
+          <div>
+            <h2 class="package-name" data-i18n="pkg1Name">BUFFET CLÁSSICO</h2>
+            <p class="package-desc" data-i18n="pkg1Desc">Churrasco coreano, pratos quentes, entradas e sushi clássico</p>
+          </div>
+          <span class="package-tag gold-tag" data-i18n="tagPopular">Mais Popular</span>
+        </div>
+
+        <div class="section-micro-label" data-i18n="adultLabel">Adultos · Por Horário</div>
+
+        <div class="slots-grid">
+          <!-- Almoço -->
+          <div class="slot-col current-slot">
+            <span class="now-badge" data-i18n="nowBadge">Agora</span>
+            <div class="slot-icon-ring solid-gold">
+              <!-- Sun SVG -->
+              <svg width="32" height="32" viewBox="0 0 32 32" fill="none">
+                <circle cx="16" cy="16" r="6.5" fill="#FFFDF8"/>
+                <g stroke="#FFFDF8" stroke-width="2.2" stroke-linecap="round">
+                  <line x1="16" y1="3.5" x2="16" y2="6.5"/>
+                  <line x1="16" y1="25.5" x2="16" y2="28.5"/>
+                  <line x1="3.5" y1="16" x2="6.5" y2="16"/>
+                  <line x1="25.5" y1="16" x2="28.5" y2="16"/>
+                  <line x1="7.2" y1="7.2" x2="9.3" y2="9.3"/>
+                  <line x1="22.7" y1="22.7" x2="24.8" y2="24.8"/>
+                  <line x1="24.8" y1="7.2" x2="22.7" y2="9.3"/>
+                  <line x1="9.3" y1="22.7" x2="7.2" y2="24.8"/>
+                </g>
+              </svg>
+            </div>
+            <div class="slot-title" data-i18n="slotLunch">ALMOÇO</div>
+            <div class="slot-schedule" data-i18n="schedLunch">Segunda a Sexta</div>
+            <div class="slot-note" data-i18n="noteNoHoliday">(Exceto feriados)</div>
+            <div class="price"><span class="eur-major">19</span><span class="eur-minor">,90€</span></div>
+          </div>
+
+          <!-- Jantar -->
+          <div class="slot-col">
+            <div class="slot-icon-ring">
+              <!-- Moon & Stars SVG -->
+              <svg width="32" height="32" viewBox="0 0 32 32" fill="none">
+                <path d="M21.5 21.5A8.5 8.5 0 0 1 11 9.8a8.5 8.5 0 1 0 11.7 11.7c-.4 0-.8 0-1.2 0Z" fill="#DFB96E"/>
+                <path d="M22 8l.9 2.1L25 11l-2.1.9L22 14l-.9-2.1L19 11l2.1-.9L22 8Z" fill="#F0D492"/>
+                <circle cx="25.5" cy="16" r="1.2" fill="#F0D492"/>
+              </svg>
+            </div>
+            <div class="slot-title" data-i18n="slotDinner">JANTAR</div>
+            <div class="slot-schedule" data-i18n="schedDinner">Segunda a Quinta à noite</div>
+            <div class="slot-note" data-i18n="noteNoHoliday">(Exceto feriados)</div>
+            <div class="price"><span class="eur-major">24</span><span class="eur-minor">,90€</span></div>
+          </div>
+
+          <!-- Feriado / Fim de Semana -->
+          <div class="slot-col">
+            <div class="slot-icon-ring">
+              <!-- Fireworks / Starburst SVG -->
+              <svg width="32" height="32" viewBox="0 0 32 32" fill="none">
+                <path d="M16 10.5l1.6 3.7 4 .4-3 2.6.9 3.9-3.5-2-3.5 2 .9-3.9-3-2.6 4-.4L16 10.5Z" fill="#DFB96E"/>
+                <g stroke="#F0D492" stroke-width="1.7" stroke-linecap="round">
+                  <line x1="16" y1="4" x2="16" y2="7"/>
+                  <line x1="16" y1="25" x2="16" y2="28"/>
+                  <line x1="4" y1="16" x2="7" y2="16"/>
+                  <line x1="25" y1="16" x2="28" y2="16"/>
+                  <line x1="7.5" y1="7.5" x2="9.8" y2="9.8"/>
+                  <line x1="22.2" y1="22.2" x2="24.5" y2="24.5"/>
+                  <line x1="24.5" y1="7.5" x2="22.2" y2="9.8"/>
+                  <line x1="9.8" y1="22.2" x2="7.5" y2="24.5"/>
+                </g>
+              </svg>
+            </div>
+            <div class="slot-title" data-i18n="slotHoliday">FERIADO</div>
+            <div class="slot-schedule" data-i18n="schedHoliday">Sexta à noite a Domingo</div>
+            <div class="slot-note" data-i18n="noteAllDay">(Feriados todo o dia)</div>
+            <div class="price"><span class="eur-major">29</span><span class="eur-minor">,90€</span></div>
+          </div>
+        </div>
+
+        <div class="gold-divider"></div>
+
+        <!-- Customer Group: Infantil -->
+        <div class="group-row">
+          <div class="group-identity">
+            <div class="group-icon-ring">
+              <!-- Child / Baby Face SVG -->
+              <svg width="30" height="30" viewBox="0 0 32 32" fill="none">
+                <circle cx="16" cy="17" r="9.5" stroke="#DFB96E" stroke-width="2"/>
+                <path d="M16 7.5C14.5 5 17.8 4.2 19 6.2" stroke="#DFB96E" stroke-width="1.8" stroke-linecap="round"/>
+                <path d="M6.5 16.5C5 16.5 5 19.5 6.8 19.5M25.5 16.5C27 16.5 27 19.5 25.2 19.5" stroke="#DFB96E" stroke-width="1.8" stroke-linecap="round"/>
+                <path d="M11.8 16.2C12.3 15.2 13.4 15.2 13.9 16.2M18.1 16.2C18.6 15.2 19.7 15.2 20.2 16.2" stroke="#DFB96E" stroke-width="1.8" stroke-linecap="round"/>
+                <path d="M13 20.5C14.2 22.1 17.8 22.1 19 20.5" stroke="#DFB96E" stroke-width="1.8" stroke-linecap="round"/>
+              </svg>
+            </div>
+            <div>
+              <div class="group-title" data-i18n="kidsTitle">INFANTIL</div>
+              <div class="group-rule" data-i18n="kidsHeight">Até 1,35 metros</div>
+              <div class="group-free" data-i18n="kidsFree">Menores de 3 anos GRÁTIS</div>
+            </div>
+          </div>
+
+          <div class="group-prices">
+            <div class="group-price-item">
+              <span class="group-price-label" data-i18n="kidsLunch">Almoço (Segunda a Sexta)</span>
+              <span class="group-price-val"><span class="eur-major">11</span><span class="eur-minor">,90€</span></span>
+            </div>
+            <div class="group-price-item">
+              <span class="group-price-label" data-i18n="kidsDinner">Jantar (Seg. a Dom. e Feriados)</span>
+              <span class="group-price-val"><span class="eur-major">15</span><span class="eur-minor">,90€</span></span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- =========================================================
+           PACKAGE 2: BUFFET PREMIUM (Shows Multi-Package Support)
+           ========================================================= -->
+      <section id="pkg-premium" class="package-card premium">
+        <div class="package-header">
+          <div>
+            <h2 class="package-name" data-i18n="pkg2Name">BUFFET PREMIUM BBQ</h2>
+            <p class="package-desc" data-i18n="pkg2Desc">Inclui cortes Wagyu, marisco grelhado, sashimi e sobremesas especiais</p>
+          </div>
+          <span class="package-tag" data-i18n="tagChef">Seleção Chef</span>
+        </div>
+
+        <div class="section-micro-label" data-i18n="adultLabel">Adultos · Por Horário</div>
+
+        <div class="slots-grid">
+          <!-- Almoço -->
+          <div class="slot-col">
+            <div class="slot-icon-ring solid-gold">
+              <svg width="30" height="30" viewBox="0 0 32 32" fill="none">
+                <circle cx="16" cy="16" r="6.5" fill="#FFFDF8"/>
+                <g stroke="#FFFDF8" stroke-width="2.2" stroke-linecap="round">
+                  <line x1="16" y1="3.5" x2="16" y2="6.5"/>
+                  <line x1="16" y1="25.5" x2="16" y2="28.5"/>
+                  <line x1="3.5" y1="16" x2="6.5" y2="16"/>
+                  <line x1="25.5" y1="16" x2="28.5" y2="16"/>
+                  <line x1="7.2" y1="7.2" x2="9.3" y2="9.3"/>
+                  <line x1="22.7" y1="22.7" x2="24.8" y2="24.8"/>
+                  <line x1="24.8" y1="7.2" x2="22.7" y2="9.3"/>
+                  <line x1="9.3" y1="22.7" x2="7.2" y2="24.8"/>
+                </g>
+              </svg>
+            </div>
+            <div class="slot-title" data-i18n="slotLunch">ALMOÇO</div>
+            <div class="slot-schedule" data-i18n="schedLunch">Segunda a Sexta</div>
+            <div class="slot-note" data-i18n="noteNoHoliday">(Exceto feriados)</div>
+            <div class="price"><span class="eur-major">26</span><span class="eur-minor">,90€</span></div>
+          </div>
+
+          <!-- Jantar -->
+          <div class="slot-col">
+            <div class="slot-icon-ring">
+              <svg width="30" height="30" viewBox="0 0 32 32" fill="none">
+                <path d="M21.5 21.5A8.5 8.5 0 0 1 11 9.8a8.5 8.5 0 1 0 11.7 11.7c-.4 0-.8 0-1.2 0Z" fill="#DFB96E"/>
+                <path d="M22 8l.9 2.1L25 11l-2.1.9L22 14l-.9-2.1L19 11l2.1-.9L22 8Z" fill="#F0D492"/>
+              </svg>
+            </div>
+            <div class="slot-title" data-i18n="slotDinner">JANTAR</div>
+            <div class="slot-schedule" data-i18n="schedDinner">Segunda a Quinta à noite</div>
+            <div class="slot-note" data-i18n="noteNoHoliday">(Exceto feriados)</div>
+            <div class="price"><span class="eur-major">32</span><span class="eur-minor">,90€</span></div>
+          </div>
+
+          <!-- Feriado -->
+          <div class="slot-col">
+            <div class="slot-icon-ring">
+              <svg width="30" height="30" viewBox="0 0 32 32" fill="none">
+                <path d="M16 10.5l1.6 3.7 4 .4-3 2.6.9 3.9-3.5-2-3.5 2 .9-3.9-3-2.6 4-.4L16 10.5Z" fill="#DFB96E"/>
+                <g stroke="#F0D492" stroke-width="1.7" stroke-linecap="round">
+                  <line x1="16" y1="4" x2="16" y2="7"/>
+                  <line x1="16" y1="25" x2="16" y2="28"/>
+                  <line x1="4" y1="16" x2="7" y2="16"/>
+                  <line x1="25" y1="16" x2="28" y2="16"/>
+                </g>
+              </svg>
+            </div>
+            <div class="slot-title" data-i18n="slotHoliday">FERIADO</div>
+            <div class="slot-schedule" data-i18n="schedHoliday">Sexta à noite a Domingo</div>
+            <div class="slot-note" data-i18n="noteAllDay">(Feriados todo o dia)</div>
+            <div class="price"><span class="eur-major">36</span><span class="eur-minor">,90€</span></div>
+          </div>
+        </div>
+
+        <div class="gold-divider"></div>
+
+        <!-- Customer Group: Infantil -->
+        <div class="group-row">
+          <div class="group-identity">
+            <div class="group-icon-ring">
+              <svg width="30" height="30" viewBox="0 0 32 32" fill="none">
+                <circle cx="16" cy="17" r="9.5" stroke="#DFB96E" stroke-width="2"/>
+                <path d="M16 7.5C14.5 5 17.8 4.2 19 6.2" stroke="#DFB96E" stroke-width="1.8" stroke-linecap="round"/>
+                <path d="M11.8 16.2C12.3 15.2 13.4 15.2 13.9 16.2M18.1 16.2C18.6 15.2 19.7 15.2 20.2 16.2" stroke="#DFB96E" stroke-width="1.8" stroke-linecap="round"/>
+                <path d="M13 20.5C14.2 22.1 17.8 22.1 19 20.5" stroke="#DFB96E" stroke-width="1.8" stroke-linecap="round"/>
+              </svg>
+            </div>
+            <div>
+              <div class="group-title" data-i18n="kidsTitle">INFANTIL</div>
+              <div class="group-rule" data-i18n="kidsHeight">Até 1,35 metros</div>
+              <div class="group-free" data-i18n="kidsFree">Menores de 3 anos GRÁTIS</div>
+            </div>
+          </div>
+
+          <div class="group-prices">
+            <div class="group-price-item">
+              <span class="group-price-label" data-i18n="kidsLunch">Almoço (Segunda a Sexta)</span>
+              <span class="group-price-val"><span class="eur-major">15</span><span class="eur-minor">,90€</span></span>
+            </div>
+            <div class="group-price-item">
+              <span class="group-price-label" data-i18n="kidsDinner">Jantar (Seg. a Dom. e Feriados)</span>
+              <span class="group-price-val"><span class="eur-major">19</span><span class="eur-minor">,90€</span></span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Example Extra Customer Group: Sénior -->
+        <div class="extra-group-strip">
+          <div>
+            <strong data-i18n="seniorTitle">SÉNIOR (+65 anos)</strong>
+            <span data-i18n="seniorRule"> · Todos os horários</span>
+          </div>
+          <span class="group-price-val"><span class="eur-major">24</span><span class="eur-minor">,90€</span></span>
+        </div>
+      </section>
+
+      <!-- =========================================================
+           PACKAGE 3: MENU BEBIDAS (Optional Drink Package)
+           ========================================================= -->
+      <section id="pkg-bebidas" class="package-card">
+        <div class="package-header">
+          <div>
+            <h2 class="package-name" data-i18n="pkg3Name">MENU BEBIDAS</h2>
+            <p class="package-desc" data-i18n="pkg3Desc">Opções adicionais de bebida à descrição por pessoa</p>
+          </div>
+        </div>
+
+        <div class="addon-grid">
+          <div class="addon-box">
+            <div>
+              <div class="addon-name" data-i18n="drink1Name">Refrigerantes &amp; Água</div>
+              <div class="addon-sub" data-i18n="drink1Desc">Água, chá frio e refrigerantes sem limite</div>
+            </div>
+            <div class="group-price-val"><span class="eur-major">+4</span><span class="eur-minor">,50€</span></div>
+          </div>
+          <div class="addon-box">
+            <div>
+              <div class="addon-name" data-i18n="drink2Name">Cerveja &amp; Vinho</div>
+              <div class="addon-sub" data-i18n="drink2Desc">Imperial, vinho da casa e sangria (+18 anos)</div>
+            </div>
+            <div class="group-price-val"><span class="eur-major">+7</span><span class="eur-minor">,90€</span></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- =========================================================
+           SUPPLEMENT ICONS LEGEND (Matches Reference Dotted Box)
+           ========================================================= -->
+      <section class="legend-box" aria-label="Ícones de suplemento">
+        <div class="legend-icons">
+          <div class="badge-circle solid">+1€</div>
+          <div class="badge-circle">
+            <span class="mini-cap" data-i18n="badgeNight">JANTAR</span>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+              <path d="M16 15.8A6.5 6.5 0 0 1 8.2 7a6.5 6.5 0 1 0 8.8 8.8c-.3 0-.7 0-1 0Z" fill="#DFB96E"/>
+              <circle cx="17.5" cy="7.5" r="1.2" fill="#F0D492"/>
+            </svg>
+          </div>
+          <div class="badge-circle">
+            <span class="mini-cap" data-i18n="badgeHoliday">FERIADO</span>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+              <path d="M12 6.5l1.3 3 3.2.3-2.4 2.1.7 3.1-2.8-1.6-2.8 1.6.7-3.1-2.4-2.1 3.2-.3L12 6.5Z" fill="#DFB96E"/>
+            </svg>
+          </div>
+        </div>
+        <div>
+          <div class="legend-text-title" data-i18n="legendTitle">ÍCONES DE SUPLEMENTO</div>
+          <div class="legend-text-body" data-i18n="legendBody">
+            Estes ícones indicam que determinados pratos só estão disponíveis em horários específicos e que alguns requerem suplemento.
+          </div>
+        </div>
+      </section>
+
+      <!-- Footer Note -->
+      <p class="footer-note" data-i18n="footerNote">
+        Preços por pessoa com IVA incluído à taxa legal em vigor.<br/>
+        Bebidas e sobremesas especiais não incluídas salvo indicação no menu.
+      </p>
+    </div>
+
+    <!-- Sticky Bottom CTA -->
+    <div class="sticky-cta-wrap">
+      <button id="startOrderBtn" class="cta-btn" type="button">
+        <span data-i18n="ctaOrder">Começar a Pedir</span>
+        <svg width="18" height="18" viewBox="0 0 20 20" fill="none">
+          <path d="M4.5 10H15.5M11 5.5L15.5 10L11 14.5" stroke="#16110A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    const i18n = {
+      pt: {
+        tableLabel: 'Mesa 12',
+        heroTitle: 'BUFFET LIVRE',
+        heroScript: 'All You Can Eat',
+        heroWelcome: 'Bem-vindo! Consulte todos os nossos menus, horários e preços antes de começar a pedir.',
+        navClassic: 'Buffet Clássico',
+        navPremium: 'Buffet Premium',
+        navDrinks: 'Menu Bebidas',
+        pkg1Name: 'BUFFET CLÁSSICO',
+        pkg1Desc: 'Churrasco coreano, pratos quentes, entradas e sushi clássico',
+        tagPopular: 'Mais Popular',
+        pkg2Name: 'BUFFET PREMIUM BBQ',
+        pkg2Desc: 'Inclui cortes Wagyu, marisco grelhado, sashimi e sobremesas especiais',
+        tagChef: 'Seleção Chef',
+        pkg3Name: 'MENU BEBIDAS',
+        pkg3Desc: 'Opções adicionais de bebida à descrição por pessoa',
+        adultLabel: 'Adultos · Por Horário',
+        nowBadge: 'Agora',
+        slotLunch: 'ALMOÇO',
+        slotDinner: 'JANTAR',
+        slotHoliday: 'FERIADO',
+        schedLunch: 'Segunda a Sexta',
+        schedDinner: 'Segunda a Quinta à noite',
+        schedHoliday: 'Sexta à noite a Domingo',
+        noteNoHoliday: '(Exceto feriados)',
+        noteAllDay: '(Feriados todo o dia)',
+        kidsTitle: 'INFANTIL',
+        kidsHeight: 'Até 1,35 metros',
+        kidsFree: 'Menores de 3 anos GRÁTIS',
+        kidsLunch: 'Almoço (Segunda a Sexta)',
+        kidsDinner: 'Jantar (Seg. a Dom. e Feriados)',
+        seniorTitle: 'SÉNIOR (+65 anos)',
+        seniorRule: ' · Todos os horários',
+        drink1Name: 'Refrigerantes & Água',
+        drink1Desc: 'Água, chá frio e refrigerantes sem limite',
+        drink2Name: 'Cerveja & Vinho',
+        drink2Desc: 'Imperial, vinho da casa e sangria (+18 anos)',
+        badgeNight: 'JANTAR',
+        badgeHoliday: 'FERIADO',
+        legendTitle: 'ÍCONES DE SUPLEMENTO',
+        legendBody: 'Estes ícones indicam que determinados pratos só estão disponíveis em horários específicos e que alguns requerem suplemento.',
+        footerNote: 'Preços por pessoa com IVA incluído à taxa legal em vigor.<br/>Bebidas e sobremesas especiais não incluídas salvo indicação no menu.',
+        ctaOrder: 'Começar a Pedir',
+        toastMsg: 'A abrir a carta da Mesa 12... (Pré-visualização estática)'
+      },
+      es: {
+        tableLabel: 'Mesa 12',
+        heroTitle: 'BUFFET LIBRE',
+        heroScript: 'All You Can Eat',
+        heroWelcome: '¡Bienvenido! Consulta todos nuestros menús, horarios y precios antes de empezar a pedir.',
+        navClassic: 'Buffet Clásico',
+        navPremium: 'Buffet Premium',
+        navDrinks: 'Menú Bebidas',
+        pkg1Name: 'BUFFET CLÁSICO',
+        pkg1Desc: 'Barbacoa coreana, platos calientes, entrantes y sushi clásico',
+        tagPopular: 'Más Popular',
+        pkg2Name: 'BUFFET PREMIUM BBQ',
+        pkg2Desc: 'Incluye cortes Wagyu, marisco a la brasa, sashimi y postres especiales',
+        tagChef: 'Selección Chef',
+        pkg3Name: 'MENÚ BEBIDAS',
+        pkg3Desc: 'Opciones adicionales de bebida ilimitada por persona',
+        adultLabel: 'Adultos · Por Horario',
+        nowBadge: 'Ahora',
+        slotLunch: 'ALMUERZO',
+        slotDinner: 'CENA',
+        slotHoliday: 'FESTIVO',
+        schedLunch: 'De Lunes a Viernes',
+        schedDinner: 'De Lunes a Jueves por la noche',
+        schedHoliday: 'Viernes noche a Domingo noche',
+        noteNoHoliday: '(No incluido los días festivos)',
+        noteAllDay: '(Festivos todo el día)',
+        kidsTitle: 'INFANTIL',
+        kidsHeight: 'Hasta 1,35 metros',
+        kidsFree: 'Menores de 3 años GRATIS',
+        kidsLunch: 'Mediodía (Lunes a Viernes)',
+        kidsDinner: 'Noche (Lunes a Domingo y Festivos)',
+        seniorTitle: 'SÉNIOR (+65 años)',
+        seniorRule: ' · Todos los horarios',
+        drink1Name: 'Refrescos y Agua',
+        drink1Desc: 'Agua, té frío y refrescos sin límite',
+        drink2Name: 'Cerveza y Vino',
+        drink2Desc: 'Caña, vino de la casa y sangría (+18 años)',
+        badgeNight: 'NOCHE',
+        badgeHoliday: 'FESTIVO',
+        legendTitle: 'ICONO DE SUPLEMENTOS',
+        legendBody: 'Estos iconos indican que estos platos solo están disponibles en determinados horarios y que algunos requieren suplemento.',
+        footerNote: 'Precios por persona con IVA incluido.<br/>Bebidas y postres especiales no incluidos salvo indicación.',
+        ctaOrder: 'Empezar a Pedir',
+        toastMsg: 'Abriendo la carta de la Mesa 12... (Vista previa estática)'
+      },
+      en: {
+        tableLabel: 'Table 12',
+        heroTitle: 'ALL YOU CAN EAT',
+        heroScript: 'Buffet Experience',
+        heroWelcome: 'Welcome! Check all our buffet packages, time slots and prices before ordering.',
+        navClassic: 'Classic Buffet',
+        navPremium: 'Premium Buffet',
+        navDrinks: 'Drink Packages',
+        pkg1Name: 'CLASSIC BUFFET',
+        pkg1Desc: 'Korean BBQ, hot dishes, starters and classic sushi',
+        tagPopular: 'Most Popular',
+        pkg2Name: 'PREMIUM BBQ BUFFET',
+        pkg2Desc: 'Includes Wagyu cuts, grilled seafood, sashimi and special desserts',
+        tagChef: "Chef's Choice",
+        pkg3Name: 'DRINK PACKAGES',
+        pkg3Desc: 'Optional unlimited drinks add-on per guest',
+        adultLabel: 'Adults · By Time Slot',
+        nowBadge: 'Now',
+        slotLunch: 'LUNCH',
+        slotDinner: 'DINNER',
+        slotHoliday: 'WEEKEND',
+        schedLunch: 'Monday to Friday',
+        schedDinner: 'Monday to Thursday evening',
+        schedHoliday: 'Friday night to Sunday night',
+        noteNoHoliday: '(Excluding holidays)',
+        noteAllDay: '(Public holidays all day)',
+        kidsTitle: 'KIDS',
+        kidsHeight: 'Up to 1.35 meters',
+        kidsFree: 'Under 3 years FREE',
+        kidsLunch: 'Lunch (Monday to Friday)',
+        kidsDinner: 'Dinner (Mon–Sun & Holidays)',
+        seniorTitle: 'SENIOR (+65 yrs)',
+        seniorRule: ' · All time slots',
+        drink1Name: 'Soft Drinks & Water',
+        drink1Desc: 'Unlimited water, iced tea and soft drinks',
+        drink2Name: 'Beer & Wine',
+        drink2Desc: 'Draft beer, house wine and sangria (18+)',
+        badgeNight: 'DINNER',
+        badgeHoliday: 'HOLIDAY',
+        legendTitle: 'SUPPLEMENT ICONS',
+        legendBody: 'These icons indicate dishes only available during specific time slots and items with an extra supplement.',
+        footerNote: 'Prices per person, VAT included.<br/>Drinks and special desserts not included unless specified.',
+        ctaOrder: 'Start Ordering',
+        toastMsg: 'Opening menu for Table 12... (Static preview)'
+      },
+      zh: {
+        tableLabel: '12 号桌',
+        heroTitle: '自助畅吃',
+        heroScript: 'All You Can Eat',
+        heroWelcome: '欢迎光临！点餐前可先查看所有自助套餐、不同时段及各类人群价格。',
+        navClassic: '经典自助',
+        navPremium: '臻选烤肉自助',
+        navDrinks: '饮品畅饮',
+        pkg1Name: '经典自助套餐',
+        pkg1Desc: '韩式烤肉、热菜、前菜及经典寿司无限畅吃',
+        tagPopular: '人气推荐',
+        pkg2Name: '臻选烤肉自助',
+        pkg2Desc: '含和牛精选、海鲜烧烤、刺身拼盘及限定甜品',
+        tagChef: '主厨臻选',
+        pkg3Name: '饮品畅饮加购',
+        pkg3Desc: '按位可选的酒水饮料无限续杯套餐',
+        adultLabel: '成人价格 · 按时段',
+        nowBadge: '当前时段',
+        slotLunch: '午餐',
+        slotDinner: '晚餐',
+        slotHoliday: '周末/节假日',
+        schedLunch: '周一至周五',
+        schedDinner: '周一至周四晚间',
+        schedHoliday: '周五晚至周日晚',
+        noteNoHoliday: '（节假日除外）',
+        noteAllDay: '（节假日全天适用）',
+        kidsTitle: '儿童票',
+        kidsHeight: '身高 1.35 米以下',
+        kidsFree: '3 岁以下免费',
+        kidsLunch: '工作日午餐（周一至周五）',
+        kidsDinner: '晚餐及节假日（周一至周日）',
+        seniorTitle: '长者票（65岁以上）',
+        seniorRule: ' · 全时段通用',
+        drink1Name: '软饮及矿泉水',
+        drink1Desc: '水、冰茶及各类汽水无限畅饮',
+        drink2Name: '啤酒及葡萄酒',
+        drink2Desc: '生啤、店藏红白酒及桑格利亚（18+）',
+        badgeNight: '晚餐',
+        badgeHoliday: '节假日',
+        legendTitle: '加价与时段图标说明',
+        legendBody: '带有这些图标的菜品仅在特定时段供应，部分菜品需额外支付加价费。',
+        footerNote: '以上为每位含税价格（IVA 已含）。<br/>除特别注明外，不含酒水及限定甜品。',
+        ctaOrder: '开始点餐',
+        toastMsg: '正在进入 12 号桌点餐菜单…（静态页面预览）'
+      }
+    };
+
+    let currentLang = 'pt';
+
+    function applyLang(lang) {
+      currentLang = lang;
+      const dict = i18n[lang] || i18n.pt;
+      document.documentElement.lang = lang;
+      document.querySelectorAll('[data-i18n]').forEach((el) => {
+        const key = el.getAttribute('data-i18n');
+        if (dict[key] !== undefined) {
+          el.innerHTML = dict[key];
+        }
+      });
+      document.querySelectorAll('.lang-btn').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.lang === lang);
+      });
+    }
+
+    document.querySelectorAll('.lang-btn').forEach((btn) => {
+      btn.addEventListener('click', () => applyLang(btn.dataset.lang));
+    });
+
+    const toastEl = document.getElementById('toast');
+    let toastTimer = null;
+    document.getElementById('startOrderBtn').addEventListener('click', () => {
+      const dict = i18n[currentLang] || i18n.pt;
+      toastEl.textContent = dict.toastMsg;
+      toastEl.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2400);
+    });
+  </script>
+</body>
+</html>
