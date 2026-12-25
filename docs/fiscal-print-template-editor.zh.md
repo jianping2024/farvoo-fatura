@@ -175,15 +175,17 @@ flowchart LR
 
 ---
 
-## 7. API 设计（最小集合）
+## 7. API 设计与权限边界（最小集合）
 
-| 方法 | 路径 | 说明 |
-|---|---|---|
-| GET | `/api/print-templates/presets` | 获取内置 3 套预设模板（`standard` / `compact` / `large_total`） |
-| GET | `/api/print-templates/active?scope=receipt_80mm` | 获取当前门店生效模板（无自定义则返回 `standard` 预设） |
-| PUT | `/api/print-templates/active` | 校验并保存当前门店生效模板（立即生效，带 `version` 乐观锁） |
-| POST | `/api/print-templates/reset?scope=receipt_80mm` | 重置回官方 `standard` 默认模板 |
-| POST | `/api/print-templates/test-print` | 用草稿 JSON + 示例 `Payload` 直接发一次测试打印（不落库） |
+全部 `/local/v1/setup/print-templates/*` 接口统一为 **`authAdmin`（仅 `admin` 可访问；`owner` 与 `cashier` 返回 `403 forbidden`）**；Admin 界面对应入口与面板统一使用 **`settings-admin-only`** 与 `canManageProvisioning()`，店主不可见。后台打印 worker 直接读取 SQLite 生效模板，不受界面权限影响。
+
+| 方法 | 路径 | 权限 | 说明 |
+|---|---|---|---|
+| GET | `/local/v1/setup/print-templates/presets` | `authAdmin` | 获取内置 3 套预设模板（`standard` / `compact` / `large_total`） |
+| GET | `/local/v1/setup/print-templates/active?scope=receipt_80mm` | `authAdmin` | 获取当前门店生效模板（无自定义则返回 `standard` 预设） |
+| PUT | `/local/v1/setup/print-templates/active` | `authAdmin` | 校验并保存当前门店生效模板（立即生效，带 `version` 乐观锁） |
+| POST | `/local/v1/setup/print-templates/reset?scope=receipt_80mm` | `authAdmin` | 重置回官方 `standard` 默认模板 |
+| POST | `/local/v1/setup/print-templates/test-print` | `authAdmin` | 用草稿 JSON + 示例 `Payload` 直接发一次测试打印（不落库） |
 
 ---
 

@@ -42,6 +42,11 @@ func TestRouteAuthFor_M32cTiers(t *testing.T) {
 		{"GET", "/local/v1/setup/cash-drawer", authSession},
 		{"PUT", "/local/v1/setup/cash-drawer", authManager},
 		{"POST", "/local/v1/cash-drawer/open", authSession},
+		{"GET", "/local/v1/setup/print-templates/presets", authAdmin},
+		{"GET", "/local/v1/setup/print-templates/active", authAdmin},
+		{"PUT", "/local/v1/setup/print-templates/active", authAdmin},
+		{"POST", "/local/v1/setup/print-templates/reset", authAdmin},
+		{"POST", "/local/v1/setup/print-templates/test-print", authAdmin},
 	}
 	for _, tc := range cases {
 		req := httptest.NewRequest(tc.method, tc.path, nil)

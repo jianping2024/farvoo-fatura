@@ -1126,7 +1126,7 @@
             <a href="#settings-section-operators" data-settings-nav="operators" data-i18n="settings.nav.operators">人员</a>
             <a href="#settings-section-audit" data-settings-nav="audit" class="settings-access-only" data-i18n="settings.nav.audit">操作记录</a>
             <a href="#settings-section-printers" data-settings-nav="printers" data-i18n="settings.nav.printers">设备</a>
-            <a href="#settings-section-print-template" data-settings-nav="print-template" class="settings-access-only">打印模板</a>
+            <a href="#settings-section-print-template" data-settings-nav="print-template" class="settings-admin-only">打印模板</a>
             <a href="#settings-section-terminals" data-settings-nav="terminals" class="settings-access-only" data-i18n="settings.nav.terminals">开票电脑</a>
             <a href="#settings-section-saft" data-settings-nav="saft" data-i18n="settings.nav.saft">合规</a>
             <a href="#settings-section-advanced" data-settings-nav="advanced" data-i18n="settings.nav.advanced">高级</a>
@@ -1138,7 +1138,7 @@
             <a href="#settings-section-operators" data-settings-nav="operators" data-i18n="settings.nav.operators">人员</a>
             <a href="#settings-section-audit" data-settings-nav="audit" class="settings-access-only" data-i18n="settings.nav.audit">操作记录</a>
             <a href="#settings-section-printers" data-settings-nav="printers" data-i18n="settings.nav.printers">设备</a>
-            <a href="#settings-section-print-template" data-settings-nav="print-template" class="settings-access-only">打印模板</a>
+            <a href="#settings-section-print-template" data-settings-nav="print-template" class="settings-admin-only">打印模板</a>
             <a href="#settings-section-terminals" data-settings-nav="terminals" class="settings-access-only" data-i18n="settings.nav.terminals">开票电脑</a>
             <a href="#settings-section-saft" data-settings-nav="saft" data-i18n="settings.nav.saft">合规</a>
             <a href="#settings-section-advanced" data-settings-nav="advanced" data-i18n="settings.nav.advanced">高级</a>
@@ -1321,7 +1321,7 @@
               </div>
             </details>
 
-            <details class="settings-panel settings-access-only" id="settings-section-print-template" data-settings-section="print-template">
+            <details class="settings-panel settings-admin-only" id="settings-section-print-template" data-settings-section="print-template">
               <summary>打印模板（80mm 小票）</summary>
               <div class="settings-panel-body">
                 <p class="hint">单机本地保存，保存后下一张小票立即生效。带 🔒 的税务必留块不能隐藏或删除，也不能放在 QR 二维码下方。</p>
@@ -7275,6 +7275,7 @@
   }
 
   async function ptLoad() {
+    if (!canManageProvisioning()) return;
     try {
       const [presetRes, activeRes] = await Promise.all([
         j('GET', '/local/v1/setup/print-templates/presets'),
@@ -7297,7 +7298,7 @@
   const ptPanel = $('#settings-section-print-template');
   if (ptPanel) {
     ptPanel.addEventListener('toggle', () => {
-      if (ptPanel.open && !ptState.loaded) void ptLoad();
+      if (ptPanel.open && !ptState.loaded && canManageProvisioning()) void ptLoad();
     });
     ptPanel.querySelectorAll('[data-pt-preset]').forEach(btn => {
       btn.onclick = () => {
