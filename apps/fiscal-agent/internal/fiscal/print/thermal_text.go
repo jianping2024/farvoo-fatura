@@ -12,15 +12,31 @@ import (
 // ONLY SetThermalEncoding mutates this.
 var thermalEncoding = "auto"
 
+// hanBitmapFontPx follows Agent config han_bitmap_font_px (clamped 16..40, default 22).
+// ONLY SetHanBitmapFontPx mutates this.
+var hanBitmapFontPx = escposbitmap.DefaultFontPx
+
 // SetThermalEncoding is the ONLY writer for FT thermal text_encoding policy.
 func SetThermalEncoding(raw string) {
 	thermalEncoding = escposenc.NormalizeThermalEncoding(raw)
 }
 
+// SetHanBitmapFontPx is the ONLY writer for FT thermal Han bitmap base px.
+func SetHanBitmapFontPx(px int) {
+	if px <= 0 {
+		hanBitmapFontPx = escposbitmap.DefaultFontPx
+		return
+	}
+	hanBitmapFontPx = escposbitmap.ClampFontPx(px)
+}
+
 type thermalLineStyle struct {
 	Bold bool
-	// DoubleH mirrors the caller's GS ! 0x01 so Han lines (bitmap or firmware) get the same 1×2.
+	// DoubleW / DoubleH mirror the caller's GS ! size so Han lines (bitmap or firmware) match.
+	DoubleW bool
 	DoubleH bool
+	// BaseFontPx overrides hanBitmapFontPx for this render call when > 0.
+	BaseFontPx int
 }
 
 // emitThermalLine is the ONLY FT receipt text emitter (docs/fiscal-thermal-text-encoding.zh.md).
@@ -36,7 +52,7 @@ func emitThermalLine(b *bytes.Buffer, s string, sty thermalLineStyle) {
 	case "han_firmware": // opt-in: printer Han font when the code page probe passes B
 		switch escposenc.LinePathFor(s) {
 		case escposenc.PathHanFirmware:
-			b.Write(escposenc.HanFirmwareLine(s, escposenc.FontASize(false, sty.DoubleH)))
+			b.Write(escposenc.HanFirmwareLine(s, escposenc.FontASize(sty.DoubleW, sty.DoubleH)))
 			b.WriteByte('\n')
 		case escposenc.PathRaster:
 			emitThermalRaster(b, s, sty)
@@ -57,7 +73,15 @@ func emitThermalLine(b *bytes.Buffer, s string, sty thermalLineStyle) {
 // emitThermalRaster — escposbitmap.Line at the caller's size; on render failure prints the
 // line in Font A with '?' placeholders (never dropped).
 func emitThermalRaster(b *bytes.Buffer, s string, sty thermalLineStyle) {
-	raster := escposbitmap.Line(s, escposbitmap.Style{Bold: sty.Bold, DoubleH: sty.DoubleH}, escposbitmap.DefaultFontPx)
+	basePx := hanBitmapFontPx
+	if sty.BaseFontPx > 0 {
+		basePx = escposbitmap.ClampFontPx(sty.BaseFontPx)
+	}
+	raster := escposbitmap.Line(s, escposbitmap.Style{
+		Bold:    sty.Bold,
+		DoubleW: sty.DoubleW,
+		DoubleH: sty.DoubleH,
+	}, basePx)
 	if len(raster) > 0 {
 		b.Write(raster)
 		return

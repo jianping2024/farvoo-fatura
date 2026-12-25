@@ -27,9 +27,10 @@ type StationPrintersFn func() map[string]string
 // CashDrawerPinFn returns live cash drawer pin (2 or 5); nil → pin2.
 type CashDrawerPinFn func() int
 
-// Worker claims local_print_jobs and renders via print.RenderESCPOS — ONLY print drain path.
+// Worker claims local_print_jobs and renders via print.RenderESCPOSWithTemplate — ONLY print drain path.
 type Worker struct {
 	DB                *store.DB
+	StoreID           string
 	Sink              Sink // optional Memory capture / fiscal-local tests
 	StationPrintersFn StationPrintersFn
 	PrintBytesFn      PrintBytesFn
@@ -51,7 +52,19 @@ func (w *Worker) RunOnce(ctx context.Context) (bool, error) {
 		_ = w.DB.CompletePrintJob(jobID, false, err.Error())
 		return true, err
 	}
-	bytes := fiscalprint.RenderESCPOS(&payload)
+	var tpl *fiscalprint.TemplateConfig
+	if w.DB != nil && strings.TrimSpace(w.StoreID) != "" {
+		if row, err := w.DB.GetActivePrintTemplate(w.StoreID, fiscalprint.ScopeReceipt80mm); err == nil && row != nil {
+			if parsed, perr := fiscalprint.ParseTemplateJSON(row.TemplateJSON); perr == nil {
+				tpl = parsed
+			} else {
+				log.Printf("fiscal print worker: invalid stored template %s, using default: %v", row.ID, perr)
+			}
+		} else if err != nil && !errors.Is(err, store.ErrNotFound) {
+			log.Printf("fiscal print worker: load template failed, using default: %v", err)
+		}
+	}
+	bytes := fiscalprint.RenderESCPOSWithTemplate(&payload, tpl)
 	if fiscalprint.ShouldAppendCashDrawerKick(&payload) {
 		pin := 2
 		if w.CashDrawerPinFn != nil {

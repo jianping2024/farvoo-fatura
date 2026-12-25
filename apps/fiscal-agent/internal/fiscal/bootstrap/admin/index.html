@@ -1219,6 +1219,7 @@
             <a href="#settings-section-operators" data-settings-nav="operators" data-i18n="settings.nav.operators">人员</a>
             <a href="#settings-section-audit" data-settings-nav="audit" class="settings-access-only" data-i18n="settings.nav.audit">操作记录</a>
             <a href="#settings-section-printers" data-settings-nav="printers" data-i18n="settings.nav.printers">设备</a>
+            <a href="#settings-section-print-template" data-settings-nav="print-template" class="settings-access-only">打印模板</a>
             <a href="#settings-section-terminals" data-settings-nav="terminals" class="settings-access-only" data-i18n="settings.nav.terminals">开票电脑</a>
             <a href="#settings-section-saft" data-settings-nav="saft" data-i18n="settings.nav.saft">合规</a>
             <a href="#settings-section-advanced" data-settings-nav="advanced" data-i18n="settings.nav.advanced">高级</a>
@@ -1230,6 +1231,7 @@
             <a href="#settings-section-operators" data-settings-nav="operators" data-i18n="settings.nav.operators">人员</a>
             <a href="#settings-section-audit" data-settings-nav="audit" class="settings-access-only" data-i18n="settings.nav.audit">操作记录</a>
             <a href="#settings-section-printers" data-settings-nav="printers" data-i18n="settings.nav.printers">设备</a>
+            <a href="#settings-section-print-template" data-settings-nav="print-template" class="settings-access-only">打印模板</a>
             <a href="#settings-section-terminals" data-settings-nav="terminals" class="settings-access-only" data-i18n="settings.nav.terminals">开票电脑</a>
             <a href="#settings-section-saft" data-settings-nav="saft" data-i18n="settings.nav.saft">合规</a>
             <a href="#settings-section-advanced" data-settings-nav="advanced" data-i18n="settings.nav.advanced">高级</a>
@@ -1408,6 +1410,53 @@
                 <div class="panel-footer" style="border:0;justify-content:flex-start;gap:0.5rem;padding:0.5rem 0 0">
                   <button type="button" id="btnCashDrawerPinSave" data-i18n="settings.drawer.save">保存钱箱设置</button>
                   <button type="button" class="secondary" id="btnCashDrawerTest" data-i18n="settings.drawer.test">测试开箱</button>
+                </div>
+              </div>
+            </details>
+
+            <details class="settings-panel settings-access-only" id="settings-section-print-template" data-settings-section="print-template">
+              <summary>打印模板（80mm 小票）</summary>
+              <div class="settings-panel-body">
+                <p class="hint">单机本地保存，保存后下一张小票立即生效。带 🔒 的税务必留块不能隐藏或删除，也不能放在 QR 二维码下方。</p>
+                <div style="display:flex;flex-wrap:wrap;gap:0.5rem;align-items:center;margin:0.5rem 0 0.75rem">
+                  <span class="hint" style="margin:0">预设底稿：</span>
+                  <button type="button" class="secondary" data-pt-preset="standard">标准版</button>
+                  <button type="button" class="secondary" data-pt-preset="compact">紧凑省纸版</button>
+                  <button type="button" class="secondary" data-pt-preset="large_total">大字总计版</button>
+                  <span id="ptVersionHint" class="hint" style="margin:0 0 0 auto"></span>
+                </div>
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0.75rem;align-items:start">
+                  <div>
+                    <div class="hint" style="margin:0 0 0.35rem;font-weight:600">① 积木顺序（拖拽或点 ↑ ↓）</div>
+                    <div id="ptBlockList" style="border:1px solid var(--border,#ddd);border-radius:8px;overflow:hidden"></div>
+                  </div>
+                  <div>
+                    <div class="hint" style="margin:0 0 0.35rem;font-weight:600">② 实时预览（48 列）</div>
+                    <div id="ptPreview" style="border:1px dashed var(--border,#ccc);border-radius:8px;padding:0.75rem;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;line-height:1.35;background:var(--card,#fff)"></div>
+                  </div>
+                  <div>
+                    <div class="hint" style="margin:0 0 0.35rem;font-weight:600">③ 选中块样式 &amp; 纸张间距</div>
+                    <div id="ptInspector" style="border:1px solid var(--border,#ddd);border-radius:8px;padding:0.75rem;display:flex;flex-direction:column;gap:0.5rem;font-size:13px"></div>
+                    <div style="border:1px solid var(--border,#ddd);border-radius:8px;padding:0.75rem;margin-top:0.5rem;display:flex;flex-direction:column;gap:0.4rem;font-size:12px">
+                      <label style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem">
+                        <span>店名后留白（0–40 点）</span>
+                        <input id="ptTopGap" type="number" min="0" max="40" style="width:72px" />
+                      </label>
+                      <label style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem">
+                        <span>切刀前留白（20–60 点）</span>
+                        <input id="ptCutFeed" type="number" min="20" max="60" style="width:72px" />
+                      </label>
+                      <label style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem">
+                        <span>中文基准字号（0=默认 22）</span>
+                        <input id="ptHanPx" type="number" min="0" max="40" style="width:72px" />
+                      </label>
+                    </div>
+                  </div>
+                </div>
+                <div class="panel-footer" style="border:0;justify-content:flex-start;gap:0.5rem;padding:0.75rem 0 0;flex-wrap:wrap">
+                  <button type="button" id="btnPtSave">保存并立即生效</button>
+                  <button type="button" class="secondary" id="btnPtTestPrint">测试打印</button>
+                  <button type="button" class="secondary" id="btnPtReset">恢复默认</button>
                 </div>
               </div>
             </details>
@@ -8001,6 +8050,284 @@
 
   void loadUILocale();
   void loadLoginOperators();
+
+  // ---- Print template editor (80mm local JSON template) ----
+  const ptState = {
+    loaded: false,
+    presets: [],
+    metaMap: {},
+    basePreset: 'standard',
+    name: '标准版',
+    version: 0,
+    selectedId: 'merchant_legal_name',
+    dragFrom: -1,
+    template: null,
+  };
+
+  function ptSampleText(b) {
+    switch (b.id) {
+      case 'merchant_legal_name': return 'RESTAURANTE FARVOO LDA';
+      case 'merchant_business_name': return 'Farvoo Bistro';
+      case 'merchant_address': return 'Rua da Prata 123, Lisboa';
+      case 'merchant_nif': return 'NIF: PT517535009';
+      case 'custom_header': return b.custom_text || '（自定义页头）';
+      case 'doc_identity': return 'Fatura No.: FT 2026/00128\n25/12/2026 13:30  Original';
+      case 'mesa': return 'MESA: 12';
+      case 'customer': return 'Consumidor Final | NIF: 999999990';
+      case 'items_table': return '--------------------------\nQtd  Preco  Desc     Total\n--------------------------\n2x   1.20   Cafe      2.40\n1x  14.50   Bacalhau 14.50';
+      case 'totals_subtotal_tax': return 'Liquido:             14.96\nIVA:                  1.94';
+      case 'totals_grand': return 'TOTAL:               16.90';
+      case 'payments': return 'Dinheiro:            16.90\nValor entregue:      20.00\nTroco:                3.10';
+      case 'iva_summary': return 'Resumo IVA\n13%  14.96   1.94   16.90';
+      case 'custom_footer': return b.custom_text || '（自定义页脚）';
+      case 'certification_line': return 'TEST-Processado por programa certificado n. 0000/AT';
+      case 'atcud': return 'ATCUD: TEST0000-1';
+      case 'qr_code': return '[ QR CODE (module=6) ]';
+      default: return b.id;
+    }
+  }
+
+  function ptRenderAll() {
+    if (!ptState.template) return;
+    const listEl = $('#ptBlockList');
+    const prevEl = $('#ptPreview');
+    const inspEl = $('#ptInspector');
+    const verEl = $('#ptVersionHint');
+    if (!listEl || !prevEl || !inspEl) return;
+
+    if (verEl) {
+      verEl.textContent = ptState.version > 0 ? ('当前版本 v' + ptState.version + '（自定义已生效）') : '当前：官方默认模板';
+    }
+    const topEl = $('#ptTopGap');
+    const cutEl = $('#ptCutFeed');
+    const hanEl = $('#ptHanPx');
+    if (topEl) topEl.value = String(ptState.template.top_gap_dots ?? 7);
+    if (cutEl) cutEl.value = String(ptState.template.cut_feed_dots ?? 26);
+    if (hanEl) hanEl.value = String(ptState.template.han_bitmap_font_px ?? 0);
+
+    listEl.innerHTML = '';
+    ptState.template.blocks.forEach((b, idx) => {
+      const meta = ptState.metaMap[b.id] || { label: b.id, locked: false, allowed_sizes: ['1x1'] };
+      const row = document.createElement('div');
+      row.draggable = true;
+      row.style.cssText = 'display:flex;align-items:center;gap:0.4rem;padding:0.4rem 0.5rem;border-bottom:1px solid var(--border,#eee);font-size:12px;cursor:pointer;' +
+        (b.id === ptState.selectedId ? 'background:rgba(37,99,235,0.08);' : '') +
+        (!b.visible ? 'opacity:0.55;' : '');
+      row.ondragstart = () => { ptState.dragFrom = idx; };
+      row.ondragover = (e) => { e.preventDefault(); };
+      row.ondrop = (e) => {
+        e.preventDefault();
+        if (ptState.dragFrom >= 0 && ptState.dragFrom !== idx) {
+          ptMoveBlock(ptState.dragFrom, idx);
+        }
+        ptState.dragFrom = -1;
+      };
+      row.onclick = () => { ptState.selectedId = b.id; ptRenderAll(); };
+      const nameDiv = document.createElement('div');
+      nameDiv.style.cssText = 'flex:1;min-width:0';
+      nameDiv.textContent = (meta.locked ? '🔒 ' : '') + meta.label;
+      const upBtn = document.createElement('button');
+      upBtn.type = 'button'; upBtn.className = 'secondary'; upBtn.textContent = '↑';
+      upBtn.style.cssText = 'padding:1px 6px;font-size:11px';
+      upBtn.onclick = (e) => { e.stopPropagation(); ptMoveBlock(idx, idx - 1); };
+      const dnBtn = document.createElement('button');
+      dnBtn.type = 'button'; dnBtn.className = 'secondary'; dnBtn.textContent = '↓';
+      dnBtn.style.cssText = 'padding:1px 6px;font-size:11px';
+      dnBtn.onclick = (e) => { e.stopPropagation(); ptMoveBlock(idx, idx + 1); };
+      const visBtn = document.createElement('button');
+      visBtn.type = 'button'; visBtn.className = 'secondary'; visBtn.textContent = b.visible ? '显' : '隐';
+      visBtn.style.cssText = 'padding:1px 6px;font-size:11px';
+      visBtn.disabled = !!meta.locked;
+      visBtn.onclick = (e) => { e.stopPropagation(); if (!meta.locked) { b.visible = !b.visible; ptRenderAll(); } };
+      row.appendChild(nameDiv); row.appendChild(upBtn); row.appendChild(dnBtn); row.appendChild(visBtn);
+      listEl.appendChild(row);
+    });
+
+    prevEl.innerHTML = '';
+    ptState.template.blocks.forEach((b) => {
+      if (!b.visible) return;
+      const d = document.createElement('div');
+      const scale = b.size_mode === '2x2' ? 'font-size:17px;font-weight:700;' : (b.size_mode === '1x2' ? 'font-size:14px;' : 'font-size:12px;');
+      d.style.cssText = 'white-space:pre-wrap;word-break:break-word;cursor:pointer;padding:2px 4px;border-radius:4px;' +
+        'text-align:' + (b.align || 'left') + ';' +
+        (b.bold ? 'font-weight:700;' : '') + scale +
+        'margin-top:' + Math.min(14, Math.round((b.gap_before_dots || 0) * 0.35)) + 'px;' +
+        (b.id === ptState.selectedId ? 'outline:1px dashed #2563eb;' : '');
+      d.textContent = ptSampleText(b);
+      d.onclick = () => { ptState.selectedId = b.id; ptRenderAll(); };
+      prevEl.appendChild(d);
+    });
+
+    const sel = ptState.template.blocks.find(x => x.id === ptState.selectedId);
+    inspEl.innerHTML = '';
+    if (!sel) return;
+    const meta = ptState.metaMap[sel.id] || { label: sel.id, locked: false, has_text: false, allowed_sizes: ['1x1'] };
+    const title = document.createElement('div');
+    title.style.fontWeight = '600';
+    title.textContent = meta.label + (meta.locked ? '（🔒 必留）' : '（可选）');
+    inspEl.appendChild(title);
+
+    const alignSel = document.createElement('select');
+    [['left', '左对齐'], ['center', '居中'], ['right', '右对齐']].forEach(([v, l]) => {
+      const o = document.createElement('option'); o.value = v; o.textContent = l;
+      if (sel.align === v) o.selected = true;
+      alignSel.appendChild(o);
+    });
+    alignSel.onchange = () => { sel.align = alignSel.value; ptRenderAll(); };
+    const alignRow = document.createElement('label');
+    alignRow.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:0.5rem';
+    alignRow.append('对齐', alignSel);
+    inspEl.appendChild(alignRow);
+
+    const sizeSel = document.createElement('select');
+    [['1x1', '1×1 普通'], ['1x2', '1×2 加高'], ['2x2', '2×2 大号']].forEach(([v, l]) => {
+      const o = document.createElement('option'); o.value = v; o.textContent = l;
+      o.disabled = !(meta.allowed_sizes || ['1x1']).includes(v);
+      if (sel.size_mode === v) o.selected = true;
+      sizeSel.appendChild(o);
+    });
+    sizeSel.onchange = () => { sel.size_mode = sizeSel.value; ptRenderAll(); };
+    const sizeRow = document.createElement('label');
+    sizeRow.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:0.5rem';
+    sizeRow.append('字体档位', sizeSel);
+    inspEl.appendChild(sizeRow);
+
+    const boldChk = document.createElement('input');
+    boldChk.type = 'checkbox'; boldChk.checked = !!sel.bold;
+    boldChk.onchange = () => { sel.bold = boldChk.checked; ptRenderAll(); };
+    const boldRow = document.createElement('label');
+    boldRow.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:0.5rem';
+    boldRow.append('加粗（ESC E）', boldChk);
+    inspEl.appendChild(boldRow);
+
+    const gapInp = document.createElement('input');
+    gapInp.type = 'number'; gapInp.min = '0'; gapInp.max = '40';
+    gapInp.value = String(sel.gap_before_dots || 0);
+    gapInp.style.width = '72px';
+    gapInp.onchange = () => { sel.gap_before_dots = Math.max(0, Math.min(40, parseInt(gapInp.value || '0', 10) || 0)); ptRenderAll(); };
+    const gapRow = document.createElement('label');
+    gapRow.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:0.5rem';
+    gapRow.append('块前间距（点）', gapInp);
+    inspEl.appendChild(gapRow);
+
+    if (meta.has_text) {
+      const txtInp = document.createElement('input');
+      txtInp.type = 'text'; txtInp.maxLength = 200;
+      txtInp.value = sel.custom_text || '';
+      txtInp.placeholder = '自定义文字（禁含发票/ATCUD词）';
+      txtInp.oninput = () => { sel.custom_text = txtInp.value; ptRenderAll(); };
+      const txtRow = document.createElement('label');
+      txtRow.style.cssText = 'display:flex;flex-direction:column;gap:0.25rem';
+      txtRow.append('自定义文字', txtInp);
+      inspEl.appendChild(txtRow);
+    }
+  }
+
+  function ptMoveBlock(fromIdx, toIdx) {
+    const blocks = ptState.template.blocks;
+    if (toIdx < 0 || toIdx >= blocks.length || fromIdx === toIdx) return;
+    const next = blocks.slice();
+    const [item] = next.splice(fromIdx, 1);
+    next.splice(toIdx, 0, item);
+    const qrIdx = next.findIndex(x => x.id === 'qr_code');
+    const certIdx = next.findIndex(x => x.id === 'certification_line');
+    const atcudIdx = next.findIndex(x => x.id === 'atcud');
+    if (certIdx > qrIdx || atcudIdx > qrIdx) {
+      toast('合规拦截：认证句和 ATCUD 必须在 QR 二维码之前', 'error');
+      return;
+    }
+    if (next.slice(qrIdx + 1).some(x => x.visible)) {
+      toast('合规拦截：QR 二维码下方不能放置任何可见块', 'error');
+      return;
+    }
+    ptState.template.blocks = next;
+    ptRenderAll();
+  }
+
+  async function ptLoad() {
+    try {
+      const [presetRes, activeRes] = await Promise.all([
+        j('GET', '/local/v1/setup/print-templates/presets'),
+        j('GET', '/local/v1/setup/print-templates/active?scope=receipt_80mm'),
+      ]);
+      ptState.presets = presetRes.presets || [];
+      ptState.metaMap = {};
+      (presetRes.blocks || []).forEach(m => { ptState.metaMap[m.id] = m; });
+      ptState.template = activeRes.template;
+      ptState.basePreset = activeRes.base_preset || 'standard';
+      ptState.name = activeRes.name || '标准版';
+      ptState.version = activeRes.version || 0;
+      ptState.loaded = true;
+      ptRenderAll();
+    } catch (er) {
+      reportError(er);
+    }
+  }
+
+  const ptPanel = $('#settings-section-print-template');
+  if (ptPanel) {
+    ptPanel.addEventListener('toggle', () => {
+      if (ptPanel.open && !ptState.loaded) void ptLoad();
+    });
+    ptPanel.querySelectorAll('[data-pt-preset]').forEach(btn => {
+      btn.onclick = () => {
+        const pid = btn.getAttribute('data-pt-preset');
+        const found = ptState.presets.find(p => p.id === pid);
+        if (!found) return;
+        ptState.template = JSON.parse(JSON.stringify(found.template));
+        ptState.basePreset = pid;
+        ptState.name = found.name;
+        ptRenderAll();
+        toast('已切换预设底稿：' + found.name, 'success');
+      };
+    });
+    const bindNum = (sel, key, min, max) => {
+      const el = $(sel);
+      if (el) el.onchange = () => {
+        if (!ptState.template) return;
+        const v = parseInt(el.value || '0', 10) || 0;
+        ptState.template[key] = v === 0 && key === 'han_bitmap_font_px' ? 0 : Math.max(min, Math.min(max, v));
+        ptRenderAll();
+      };
+    };
+    bindNum('#ptTopGap', 'top_gap_dots', 0, 40);
+    bindNum('#ptCutFeed', 'cut_feed_dots', 20, 60);
+    bindNum('#ptHanPx', 'han_bitmap_font_px', 16, 40);
+
+    const btnSave = $('#btnPtSave');
+    if (btnSave) btnSave.onclick = () => withBusy(btnSave, '保存中…', async () => {
+      if (!ptState.template) return;
+      const res = await j('PUT', '/local/v1/setup/print-templates/active', {
+        scope: 'receipt_80mm',
+        name: ptState.name,
+        base_preset: ptState.basePreset,
+        version: ptState.version,
+        template: ptState.template,
+      });
+      ptState.version = res.version || ptState.version;
+      ptState.template = res.template || ptState.template;
+      ptRenderAll();
+      toast('模板已保存，下一张小票立即生效', 'success');
+    });
+
+    const btnTest = $('#btnPtTestPrint');
+    if (btnTest) btnTest.onclick = () => withBusy(btnTest, '打印中…', async () => {
+      if (!ptState.template) return;
+      await j('POST', '/local/v1/setup/print-templates/test-print', { template: ptState.template });
+      toast('测试打印已发送', 'success');
+    });
+
+    const btnReset = $('#btnPtReset');
+    if (btnReset) btnReset.onclick = () => withBusy(btnReset, '恢复中…', async () => {
+      const res = await j('POST', '/local/v1/setup/print-templates/reset?scope=receipt_80mm');
+      ptState.version = res.version || 0;
+      ptState.basePreset = 'standard';
+      ptState.name = '标准版';
+      ptState.template = res.template;
+      ptRenderAll();
+      toast('已恢复默认模板', 'success');
+    });
+  }
 
   const uiLocaleSelect = $('#uiLocaleSelect');
   if (uiLocaleSelect) {

@@ -182,6 +182,21 @@ func registerFiscalRoutes(mux *http.ServeMux, deps HandlerDeps) {
 	mux.HandleFunc("GET /local/v1/setup/print-station", g(func(w http.ResponseWriter, r *http.Request) {
 		handleGetEffectivePrintStation(w, r, deps)
 	}))
+	mux.HandleFunc("GET /local/v1/setup/print-templates/presets", g(func(w http.ResponseWriter, r *http.Request) {
+		handleListPrintTemplatePresets(w, r, deps)
+	}))
+	mux.HandleFunc("GET /local/v1/setup/print-templates/active", g(func(w http.ResponseWriter, r *http.Request) {
+		handleGetActivePrintTemplate(w, r, deps)
+	}))
+	mux.HandleFunc("PUT /local/v1/setup/print-templates/active", g(func(w http.ResponseWriter, r *http.Request) {
+		handlePutActivePrintTemplate(w, r, deps)
+	}))
+	mux.HandleFunc("POST /local/v1/setup/print-templates/reset", g(func(w http.ResponseWriter, r *http.Request) {
+		handleResetActivePrintTemplate(w, r, deps)
+	}))
+	mux.HandleFunc("POST /local/v1/setup/print-templates/test-print", g(func(w http.ResponseWriter, r *http.Request) {
+		handleTestPrintTemplate(w, r, deps)
+	}))
 	mux.HandleFunc("PUT /local/v1/setup/terminals/max", g(func(w http.ResponseWriter, r *http.Request) {
 		handleSetTerminalMax(w, r, deps)
 	}))

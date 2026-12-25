@@ -161,7 +161,7 @@ func StartCore(opts Options) (*Runtime, error) {
 		sink = mem
 	}
 	w := &worker.Worker{
-		DB: db, Sink: sink,
+		DB: db, StoreID: opts.StoreID, Sink: sink,
 		StationPrintersFn: opts.StationPrintersFn,
 		PrintBytesFn:      opts.PrintBytesFn,
 		CashDrawerPinFn:   pinGet,
