@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import {
   DEFAULT_PIN, ensureAdminSession, envWithCookie, fiscalAgentTestEnv, loginOperator, runUat,
   setFiscalProfileViaDb,
+  startFiscalLocal, stopAgent,
 } from './fiscal-session-helper.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -108,7 +109,7 @@ async function main() {
     FISCAL_STATION_PRINTERS_JSON: JSON.stringify({ 'st-uat': 'memory:st-uat' }),
     FISCAL_STATION_META_JSON: JSON.stringify([{ id: 'st-uat', label: 'UAT' }]),
   });
-  const child = spawn('go', ['run', './cmd/fiscal-local'], { cwd: agent, env: childEnv, stdio: ['ignore', 'pipe', 'pipe'] });
+  const child = startFiscalLocal(agent, childEnv);
   let boot = '';
   child.stdout.on('data', (d) => (boot += d));
   child.stderr.on('data', (d) => (boot += d));
@@ -120,14 +121,14 @@ async function main() {
     catch { await new Promise((r) => setTimeout(r, 250)); }
   }
   record('stack-health', healthy, healthy ? base : boot.slice(-500));
-  if (!healthy) { child.kill('SIGTERM'); process.exit(1); }
+  if (!healthy) { stopAgent(child); process.exit(1); }
 
   try {
     await setupFiscal();
     record('setup-fiscal', true);
   } catch (e) {
     record('setup-fiscal', false, String(e));
-    child.kill('SIGTERM');
+    stopAgent(child);
     process.exit(1);
   }
 
@@ -277,7 +278,7 @@ async function main() {
     record('api-empty-doc-type-default-fs', false, String(e));
   }
 
-  child.kill('SIGTERM');
+  stopAgent(child);
   const failed = results.filter((r) => r.status === 'fail');
   console.log('\n--- summary ---');
   console.log(JSON.stringify({ pass: results.length - failed.length, fail: failed.length, results }, null, 2));

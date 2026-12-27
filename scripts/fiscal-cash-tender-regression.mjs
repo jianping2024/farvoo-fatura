@@ -9,6 +9,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   DEFAULT_PIN, ensureAdminSession, envWithCookie, fiscalAgentTestEnv,
+  startFiscalLocal, stopAgent,
 } from './fiscal-session-helper.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -93,9 +94,7 @@ async function main() {
     FISCAL_STATION_META_JSON: JSON.stringify([{ id: 'st-tender', label: 'Tender' }]),
   });
 
-  const child = spawn('go', ['run', './cmd/fiscal-local', '-fiscal-standalone'], {
-    cwd: agent, env: childEnv, stdio: ['ignore', 'pipe', 'pipe'],
-  });
+  const child = startFiscalLocal(agent, childEnv);
   let boot = '';
   child.stdout.on('data', (d) => (boot += d));
   child.stderr.on('data', (d) => (boot += d));
@@ -112,7 +111,7 @@ async function main() {
   }
   record('fiscal-local-uat stack-health', healthy, healthy ? base : boot.slice(-400));
   if (!healthy) {
-    child.kill('SIGTERM');
+    stopAgent(child);
     process.exit(1);
   }
 
@@ -143,7 +142,7 @@ async function main() {
     record('setup', true, 'taxpayer/series/activate/product');
   } catch (e) {
     record('setup', false, String(e).slice(0, 240));
-    child.kill('SIGTERM');
+    stopAgent(child);
     process.exit(1);
   }
 
@@ -241,15 +240,7 @@ async function main() {
 
   console.log('\n=== CASH-TENDER SUMMARY ===');
   for (const r of results) console.log(`${r.status}\t${r.name}\t${r.note}`);
-  child.kill('SIGTERM');
-  await new Promise((r) => {
-    const done = () => r();
-    child.once('close', done);
-    setTimeout(() => {
-      try { child.kill('SIGKILL'); } catch (_) { /* */ }
-      done();
-    }, 2000);
-  });
+  stopAgent(child);
   process.exit(results.some((x) => x.status === 'fail') ? 1 : 0);
 }
 

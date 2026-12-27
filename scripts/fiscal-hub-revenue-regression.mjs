@@ -10,13 +10,14 @@
  *  6) cross-day NC allowed; it lands on the day it is issued, not on the original's day
  *  7) invoice row has fiscal_terminal_id=loopback
  */
-import { spawn, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   DEFAULT_PIN, ensureAdminSession, fiscalAgentTestEnv, runUat, uatJson,
+  startFiscalLocal, stopAgent,
 } from './fiscal-session-helper.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -69,22 +70,10 @@ async function main() {
     FISCAL_UAT_BASE: base,
   });
 
-  const child = spawn('go', ['run', './cmd/fiscal-local', '-fiscal-standalone'], {
-    cwd: agentDir,
-    env,
-    stdio: ['ignore', 'pipe', 'pipe'],
-    detached: true,
-  });
+  const child = startFiscalLocal(agentDir, env);
   let boot = '';
   child.stdout.on('data', (b) => { boot += b.toString(); });
   child.stderr.on('data', (b) => { boot += b.toString(); });
-
-  const stopChild = () => {
-    try {
-      if (child.pid) process.kill(-child.pid, 'SIGKILL');
-    } catch { /* */ }
-    try { child.kill('SIGKILL'); } catch { /* */ }
-  };
 
   try {
     const healthy = await waitHealth();
@@ -196,7 +185,7 @@ async function main() {
       `${day}=${orig.gross_net_sum} today=${now.gross_net_sum}`);
 
   } finally {
-    stopChild();
+    stopAgent(child);
     try { rmSync(dir, { recursive: true, force: true }); } catch { /* */ }
   }
 

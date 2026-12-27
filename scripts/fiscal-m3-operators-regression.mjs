@@ -2,13 +2,14 @@
 /**
  * M3.2 operators + M3.2c RBAC + Ops policy regression (local fiscal agent).
  */
-import { spawn, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { mkdirSync, rmSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   loginOperator, envWithCookie, DEFAULT_PIN, runUat, uatJson,
   setFiscalProfileViaDb, ensureAdminSession, fiscalAgentTestEnv,
+  startFiscalLocal, stopAgent,
 } from './fiscal-session-helper.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -34,19 +35,15 @@ function uatFail(args, env) {
 }
 
 function startAgent() {
-  return spawn('go', ['run', './cmd/fiscal-local', '-fiscal-standalone'], {
-    cwd: agent,
-    env: fiscalAgentTestEnv({
-      FISCAL_BIND: bind,
-      FISCAL_DB: dbPath,
-      FISCAL_DATA_DIR: dataDir,
-      FISCAL_STORE_ID: storeId,
-      FISCAL_ALLOW_LOCAL_PROVISION: '1',
-      FISCAL_AT_ENV: 'mock',
-      FISCAL_SEED: '0',
-    }),
-    stdio: 'ignore',
-  });
+  return startFiscalLocal(agent, fiscalAgentTestEnv({
+    FISCAL_BIND: bind,
+    FISCAL_DB: dbPath,
+    FISCAL_DATA_DIR: dataDir,
+    FISCAL_STORE_ID: storeId,
+    FISCAL_ALLOW_LOCAL_PROVISION: '1',
+    FISCAL_AT_ENV: 'mock',
+    FISCAL_SEED: '0',
+  }));
 }
 
 async function waitHealth() {
@@ -233,7 +230,7 @@ async function main() {
     console.log('\nSummary:', results.length - failed.length, '/', results.length, 'passed');
     if (failed.length) process.exit(1);
   } finally {
-    proc.kill('SIGTERM');
+    stopAgent(proc);
   }
 }
 
