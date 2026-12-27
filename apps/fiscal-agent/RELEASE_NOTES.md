@@ -2,6 +2,18 @@
 
 Each release section starts with `## X.Y.Z`. The release workflow reads the matching section and appends standard install instructions.
 
+## 0.5.87
+
+**界面文案统一，中 / 英 / 葡三语补齐（包含未单独发布的 0.5.86）**
+
+- **升级前请先备份数据库**：从 0.5.85 或更早版本升级会改数据库（迁移 025），升级后不能直接退回旧版本。
+- **包含 0.5.86 的修复**：有 NIF 的客人不再写成「Consumidor Final」、客户「缺名称」标记与编辑、开钱箱按钮不挡列表，详见下节。
+- **统一叫法**：同一样东西只用一个名字，如开票员、主机、打印助手、档口、总部；开票电脑用「登记码」，打印助手用「配对码」。
+- **修正提示**：不再指向已经不存在的按钮。
+- **补齐三语**：打印模板、操作记录、「连接主机」窗口不再只有中文；「连接主机」窗口的语言跟随 Windows。
+- **左下角开票员名字**：切换界面语言后仍显示本人名字。
+- **接口变更**：`GET /local/v1/audit-log` 用 `summary_kind` / `summary_value` 取代 `action_label` / `summary`，`filter_actions` 改为代码列表；打印模板接口不再返回 `label` / `name`。
+
 ## 0.5.86
 
 **修复：有 NIF 的客人被写成「Consumidor Final」；开钱箱按钮挡住发票列表**
