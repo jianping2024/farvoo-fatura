@@ -35,7 +35,7 @@ const (
 	ErrCodeSignerNotReady       = "signer_not_ready"
 	ErrCodeOpsActivatePending   = "ops_activate_pending"
 	ErrCodeCloudNotPaired       = "cloud_not_paired"
-	ErrCodeUnauthorized         = "unauthorized"
+	ErrCodeCloudPairingRejected = "cloud_pairing_rejected"
 	ErrCodeATSOAPFailed         = "at_soap_failed"
 	ErrCodeReprintNotAllowed    = "reprint_not_allowed"
 	ErrCodeClockRollback        = "clock_rollback"
@@ -57,6 +57,15 @@ type CodedError struct {
 func (e *CodedError) Error() string { return e.Msg }
 
 func coded(code, msg string) error { return &CodedError{Code: code, Msg: msg} }
+
+// cloudCallErr is the ONLY mapping of a cloud 401 (pairing token rejected). It must never surface as
+// "unauthorized": that code belongs to the operator session gate and logs the Admin out.
+func cloudCallErr(err error) error {
+	if errors.Is(err, fiscalsigning.ErrUnauthorized) {
+		return coded(ErrCodeCloudPairingRejected, "cloud rejected agent pairing token; please re-pair print agent")
+	}
+	return err
+}
 
 func codedField(code, msg, field, part string) error {
 	return &CodedError{Code: code, Msg: msg, Field: field, Part: part}
@@ -369,7 +378,7 @@ func (s *FiscalService) RegisterCloudDevice(ctx context.Context) error {
 		return fmt.Errorf("fiscal: service nil")
 	}
 	if strings.TrimSpace(s.cloud.APIBase) == "" || strings.TrimSpace(s.cloud.JWT) == "" || strings.TrimSpace(s.cloud.DeviceID) == "" {
-		return fmt.Errorf("fiscal: cloud register requires pairing")
+		return coded(ErrCodeCloudNotPaired, "pair print agent with restaurant first")
 	}
 	dev, err := s.ensureDeviceKey()
 	if err != nil {
@@ -377,10 +386,7 @@ func (s *FiscalService) RegisterCloudDevice(ctx context.Context) error {
 	}
 	cli := &fiscalsigning.Client{APIBase: s.cloud.APIBase, JWT: s.cloud.JWT}
 	_, _, err = cli.RegisterDevicePublicKey(ctx, dev.PublicPEM)
-	if errors.Is(err, fiscalsigning.ErrUnauthorized) {
-		return coded(ErrCodeUnauthorized, "cloud rejected agent pairing token; please re-pair print agent")
-	}
-	return err
+	return cloudCallErr(err)
 }
 
 // ActivateFromCloud registers B' and pulls Ops-wrapped C — ONLY cloud activation entry.
@@ -424,10 +430,7 @@ func (s *FiscalService) ActivateFromCloud(ctx context.Context, storeID string) (
 		if errors.Is(err, fiscalsigning.ErrNotActive) {
 			return nil, coded(ErrCodeOpsActivatePending, "ops has not activated fiscal signing yet")
 		}
-		if errors.Is(err, fiscalsigning.ErrUnauthorized) {
-			return nil, coded(ErrCodeUnauthorized, "cloud rejected agent pairing token; please re-pair print agent")
-		}
-		return nil, err
+		return nil, cloudCallErr(err)
 	}
 	if err := s.db.SaveActivation(store.ActivationInput{
 		InstallationID:     bundle.InstallationID,
