@@ -97,9 +97,6 @@ func (s *FiscalService) IssueCreditNote(ctx context.Context, req domain.CreditNo
 	if errors.Is(err, store.ErrNCSeriesMissing) {
 		return nil, coded(ErrCodeSeriesMissing, "no ACTIVE NC series with validation_code")
 	}
-	if errors.Is(err, store.ErrCorrectiveCrossDay) {
-		return nil, coded(ErrCodeValidationFailed, "credit note must be same calendar day as original invoice")
-	}
 	if errors.Is(err, store.ErrClockRollback) {
 		return nil, coded(ErrCodeClockRollback, "system clock is earlier than last issued document")
 	}

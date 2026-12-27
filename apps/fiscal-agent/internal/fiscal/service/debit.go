@@ -94,9 +94,6 @@ func (s *FiscalService) IssueDebitNote(ctx context.Context, req domain.DebitNote
 	if errors.Is(err, store.ErrNDSeriesMissing) {
 		return nil, coded(ErrCodeSeriesMissing, "no ACTIVE ND series with validation_code")
 	}
-	if errors.Is(err, store.ErrCorrectiveCrossDay) {
-		return nil, coded(ErrCodeValidationFailed, "debit note must be same calendar day as original invoice")
-	}
 	if errors.Is(err, store.ErrClockRollback) {
 		return nil, coded(ErrCodeClockRollback, "system clock is earlier than last issued document")
 	}

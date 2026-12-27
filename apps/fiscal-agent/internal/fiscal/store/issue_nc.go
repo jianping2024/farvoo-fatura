@@ -142,9 +142,6 @@ func (d *DB) IssueNC(ctx context.Context, signer Signer, p IssueNCParams) (*Issu
 	if err := assertClockNotBeforeStoreLast(tx, p.StoreID, systemEntry); err != nil {
 		return nil, err
 	}
-	if err := assertCorrectiveSameInvoiceDate(orig.InvoiceDate, invoiceDate); err != nil {
-		return nil, err
-	}
 
 	var seriesID, seriesCode, validationCode, lastHash string
 	var lastNumber int64
