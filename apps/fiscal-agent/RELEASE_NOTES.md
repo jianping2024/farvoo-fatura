@@ -2,6 +2,16 @@
 
 Each release section starts with `## X.Y.Z`. The release workflow reads the matching section and appends standard install instructions.
 
+## 0.5.86
+
+**修复：有 NIF 的客人被写成「Consumidor Final」；开钱箱按钮挡住发票列表**
+
+- **升级前请先备份数据库**：本版会改数据库（迁移 025），升级后不能直接退回旧版本。
+- **购方名称**：填了 NIF、没填名称时，发票名称改用 NIF，不再写成散客。没有 NIF 的仍为 `Consumidor Final`。已签发的发票不会改动。
+- **客户列表**：以前存错名称的客户标为「缺名称」并排在最前；新增「编辑」按钮，可以补上名称。
+- **发货单 / 运输单（GR / GT）**：收货方是 IVA 纳税人时，接口也要求填写名称，返回 `recipient_name_required`。
+- **开钱箱按钮**：位置仍在左下角，改为单独占一行，不再挡住列表。
+
 ## 0.5.85
 
 **单页开票（扫码优先）、商品条码、FS 法定限额，以及断线丢票修复**
