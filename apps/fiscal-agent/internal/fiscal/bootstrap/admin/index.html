@@ -42,6 +42,8 @@
       --brand-mid: #8a5a28;
       --sidebar-mid: 138,90,40;
     }
+    /* Scanner and barcode parts: shops only, see scannerEnabled(). */
+    body:not(.mode-retail) .scanner-only { display: none !important; }
     * { box-sizing: border-box; }
     html, body { height: 100%; margin: 0; overflow-x: hidden; }
     body { font-family: var(--font); color: var(--ink); background: var(--paper); }
@@ -1033,7 +1035,7 @@
           </div>
           <div class="table-scroll">
             <table class="list-table">
-              <thead><tr><th data-i18n="col.code">编码</th><th data-i18n="common.name">名称</th><th data-i18n="product.field.barcodes">条码</th><th data-i18n="col.price">售价</th><th>IVA</th></tr></thead>
+              <thead><tr><th data-i18n="col.code">编码</th><th data-i18n="common.name">名称</th><th class="scanner-only" data-i18n="product.field.barcodes">条码</th><th data-i18n="col.price">售价</th><th>IVA</th></tr></thead>
               <tbody id="productsTbody"></tbody>
             </table>
           </div>
@@ -1680,7 +1682,7 @@
           <div class="field"><label data-i18n="product.field.price">售价（含税）</label><input id="pPrice" placeholder="4.50" /></div>
         </div>
         <div class="field"><label>IVA %</label><select id="pVat"></select></div>
-        <div class="field">
+        <div class="field scanner-only">
           <label for="pBarcode" data-i18n="product.field.barcodes">条码</label>
           <div class="barcode-add" id="pBarcodeAdd">
             <input id="pBarcode" autocomplete="off" placeholder="扫码，或输入后按回车" data-i18n="product.barcode_ph" data-i18n-attr="placeholder" />
@@ -2989,11 +2991,17 @@
     return !isNaN(d) && d >= todayStart();
   }
 
+  /** ONLY test for scanning and barcodes: shops scan, restaurants type or pick. */
+  function scannerEnabled() {
+    return mode === 'retail';
+  }
+
   function applyMode() {
     const profile = (setupStatusCache && setupStatusCache.fiscal_profile) || mode;
     mode = profile === 'retail' ? 'retail' : 'restaurant';
     document.body.classList.toggle('mode-restaurant', mode === 'restaurant');
     document.body.classList.toggle('mode-retail', mode === 'retail');
+    FiscalAdminI18n.setScanner(scannerEnabled());
     $('#sidebarMode').textContent = FiscalAdminI18n.t(mode === 'restaurant' ? 'mode.restaurant' : 'mode.retail');
   }
 
@@ -4615,6 +4623,7 @@
     t: FiscalAdminI18n.t, fmt: FiscalAdminI18n.fmt, esc: escHtml,
     productHtml: p => '<strong>' + escHtml(p.display_name || p.saft_name) + '</strong><span>' + escHtml(p.product_code) + ' · ' +
       fmtMoney(p.unit_price_gross) + '</span>',
+    scannerEnabled,
     isActive: orderPageIsActive,
     isCovered: () => orderPageIsShown() && !!topOpenModalBackdrop(),
     lookup: async code => {
@@ -4745,8 +4754,9 @@
       saveBtn.textContent = FiscalAdminI18n.t(miss ? 'picker.save_add' : 'common.save');
       clearProductFields();
       $('#productFormHint').textContent = FiscalAdminI18n.t(miss ? 'picker.hint.create' : 'picker.hint.local');
-      if (miss && /^\d{8,14}$/.test(miss.code)) { $('#pBarcode').value = miss.code; addTypedBarcode(); }
-      else if (miss) $('#pName').value = miss.code;
+      const longNumber = !!miss && /^\d{8,14}$/.test(miss.code);
+      if (longNumber && scannerEnabled()) { $('#pBarcode').value = miss.code; addTypedBarcode(); }
+      else if (miss) $(longNumber ? '#pCode' : '#pName').value = miss.code;
     }
     $('#productPicker').classList.remove('hidden');
     if (readOnly) {
@@ -4829,7 +4839,7 @@
       return;
     }
     tbody.innerHTML = list.map(p =>
-      '<tr class="clickable" data-product-code="' + escHtml(p.product_code) + '"><td>' + escHtml(p.product_code) + '</td><td>' + escHtml(p.display_name) + '</td><td>' + escHtml(productBarcodeSummary(p)) + '</td><td>' + escHtml(p.unit_price_gross) +
+      '<tr class="clickable" data-product-code="' + escHtml(p.product_code) + '"><td>' + escHtml(p.product_code) + '</td><td>' + escHtml(p.display_name) + '</td><td class="scanner-only">' + escHtml(productBarcodeSummary(p)) + '</td><td>' + escHtml(p.unit_price_gross) +
         '</td><td>' + escHtml(fmtVatPercent(p.vat_rate)) + '</td></tr>'
     ).join('');
   }
