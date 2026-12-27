@@ -810,12 +810,8 @@
           </div>
           <button type="button" class="secondary" id="btnOrderNewCancel" data-i18n="common.cancel">取消</button>
         </div>
-        <div class="panel">
-          <div class="field rest-only">
-            <label data-i18n="order.table">桌号（可选）</label>
-            <input id="orderTable" placeholder="例如 018" data-i18n="order.table_ph" data-i18n-attr="placeholder" />
-          </div>
-          <div class="field retail-only">
+        <div class="panel retail-only">
+          <div class="field">
             <label data-i18n="order.register">收银台（可选）</label>
             <select id="orderRegister">
               <option value="">—</option>
@@ -4422,7 +4418,6 @@
     $('#orderNewTitle').textContent = order.status === 'issued'
       ? (FiscalAdminI18n.t('col.order_no') + ' ' + order.id)
       : (order.id ? FiscalAdminI18n.fmt('order.edit_title', { no: order.id }) : FiscalAdminI18n.t('orders.new'));
-    $('#orderTable').value = order.tableNo || '';
     $('#orderRegister').value = order.registerNo || '';
     renderOrderLines();
     showView('order-new');
@@ -4435,7 +4430,6 @@
       createdAt: new Date().toISOString(),
       source: 'manual',
       sourceLabel: FiscalAdminI18n.t('orders.source.manual'),
-      tableNo: '',
       registerNo: '',
       lines: [],
       status: 'pending',
@@ -5330,7 +5324,6 @@
       customer_name: name,
       payment_method: pay,
       tendered: tender.tendered,
-      table_display_name: currentOrder.tableNo || '',
       lines
     };
     if (currentOrder.proformaId) body.proforma_id = currentOrder.proformaId;
@@ -6096,10 +6089,7 @@
     if (!currentOrder) return;
     if (!currentOrder.lines.length) { toast(FiscalAdminI18n.t('order.toast.need_lines'), 'error'); return; }
     if (mode === 'restaurant') {
-      currentOrder.tableNo = $('#orderTable').value.trim();
-      currentOrder.sourceLabel = currentOrder.tableNo
-        ? (FiscalAdminI18n.t('col.table') + ' ' + currentOrder.tableNo)
-        : FiscalAdminI18n.t('orders.source.manual');
+      currentOrder.sourceLabel = FiscalAdminI18n.t('orders.source.manual');
     } else {
       const reg = $('#orderRegister').value;
       currentOrder.registerNo = reg;
