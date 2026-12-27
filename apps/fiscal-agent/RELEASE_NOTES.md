@@ -2,6 +2,14 @@
 
 Each release section starts with `## X.Y.Z`. The release workflow reads the matching section and appends standard install instructions.
 
+## 0.5.92
+
+**安装包换了图标，不再和 Agent 混淆**
+
+- **升级前请先备份数据库**：从 0.5.85 或更早版本升级会改数据库（迁移 025），升级后不能直接退回旧版本。从 0.5.87 或更新版本升级不改数据库。
+- **安装包图标**：`FarvooFiscalAgent-Setup-amd64.exe` 改为橙色盒子加向下箭头。以前它和已安装的 Agent 图标一样，下载到桌面后容易被当成多出来的快捷方式。
+- **不变的**：已安装的 Agent、「OULIN 开票」和 Fiscal Client 安装包的图标。装完后，下载的安装包可以自行删除。
+
 ## 0.5.91
 
 **修复：现金收款后再打印发票，钱箱会弹第二次**
