@@ -32,6 +32,9 @@ func TestWaitPairingOnListenAddrSeesJWT(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("timed out waiting for pairing")
 	}
+	if got, want := lastOpenedURL.Load(), "http://127.0.0.1:17892/pair"; got != want {
+		t.Fatalf("pairing must open %s, got %v", want, got)
+	}
 }
 
 func TestWaitForAgentPairingUsesTrayWhenListenAddrSet(t *testing.T) {
