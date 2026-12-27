@@ -460,23 +460,6 @@
     .hash-detail { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.78rem; }
     .hash-detail-row dd { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
     .hash-detail-row .hash-preview { flex: 1 1 12rem; }
-    .flow-bar {
-      display: flex; gap: 0; margin-bottom: 1.25rem; border: 1px solid var(--line);
-      border-radius: 12px; overflow: hidden; background: #fff;
-    }
-    .flow-step {
-      flex: 1; padding: 0.65rem 0.5rem; text-align: center; font-size: 0.78rem;
-      color: var(--muted); border-right: 1px solid var(--line); position: relative;
-    }
-    .flow-step:last-child { border-right: 0; }
-    .flow-step.active { background: #f0f7f2; color: var(--mode); font-weight: 700; }
-    .flow-step.done { color: #1f7a4c; }
-    .flow-step .num {
-      display: block; width: 22px; height: 22px; line-height: 22px; border-radius: 50%;
-      background: var(--line); color: #fff; font-size: 0.72rem; margin: 0 auto 0.25rem;
-    }
-    .flow-step.active .num { background: var(--mode); }
-    .flow-step.done .num { background: #1f7a4c; }
     table { width: 100%; border-collapse: collapse; font-size: 0.875rem; color: var(--ink); }
     th, td { text-align: left; padding: 0.7rem 0.6rem; border-bottom: 1px solid var(--line); vertical-align: middle; }
     /* Headers use --head (readable); --muted is ONLY for true secondary copy. */
@@ -489,20 +472,7 @@
     tr.clickable:hover { background: #f7f3ea; }
     .actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.85rem; }
     .split { display: grid; grid-template-columns: 1.1fr 0.9fr; gap: 0.85rem; }
-    .cta-big {
-      display: inline-flex; align-items: center; text-align: left; padding: 0.65rem 1.25rem;
-      background: linear-gradient(135deg, var(--brand-dark), var(--brand-mid));
-      border: 0; border-radius: 8px; color: #fff; margin: 0 0.6rem 0.6rem 0;
-      box-shadow: 0 1px 3px rgba(11,61,46,.25);
-    }
-    .cta-big:focus { outline: 3px solid var(--brand-mid); outline-offset: 2px; }
-    .cta-big strong { display: inline; font-size: 0.9rem; }
-    .cta-big span { display: block; font-size: 0.8rem; color: rgba(255,255,255,.7); font-weight: 500; margin-top: 0.15rem; }
-    .retail-only, .rest-only, .settings-access-only, .settings-admin-only { display: none; }
-    body.mode-restaurant .rest-only { display: block; }
-    body.mode-restaurant .nav-btn.rest-only { display: flex; }
-    body.mode-retail .retail-only { display: block; }
-    body.mode-restaurant tr.rest-only, body.mode-retail tr.retail-only { display: table-row; }
+    .settings-access-only, .settings-admin-only { display: none; }
     body.operator-admin .settings-access-only,
     body.operator-admin .settings-admin-only,
     body.operator-manager .settings-access-only { display: block; }
@@ -599,7 +569,7 @@
     input.field-invalid, select.field-invalid, textarea.field-invalid {
       border-color: #e8a0a0; background: #fff8f8;
     }
-    #orderLines tr.line-invalid td, #invSummaryLines tr.line-invalid td { background: #fff1f1; }
+    #orderLines tr.line-invalid td { background: #fff1f1; }
     button.btn-saved { background: #1f7a4c !important; }
     .settings-wizard-bar {
       display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.85rem;
@@ -718,13 +688,58 @@
     }
     .modal > .sheet-body { padding: 1rem 1.25rem; }
     .modal > .sheet-foot { padding: 0.85rem 1.25rem 1.15rem; }
-    /* Order issue/confirm panels: same sheet shell, viewport-capped so foot stays visible. */
-    .panel.panel-sheet {
-      display: flex; flex-direction: column; overflow: hidden; padding: 0;
-      max-height: calc(100vh - 12.5rem); align-self: stretch;
+    /* ONLY order page layout: it fills the window above the docked cash drawer button. The panels take what
+       the last invoices leave and scroll inside, so total, issue button and print state stay in sight. */
+    #view-order { display: flex; flex-direction: column; height: calc(100vh - 6.5rem); }
+    #view-order > .split { flex: 0 1 auto; min-height: 0; grid-template-rows: minmax(0, 1fr); align-items: start; }
+    #view-order .split > * { min-width: 0; }
+    #view-order .panel { display: flex; flex-direction: column; margin: 0; max-height: 100%; }
+    #view-order .panel-sheet { overflow: hidden; padding: 0; }
+    .order-scan { position: relative; display: flex; gap: 0.5rem; }
+    .order-scan input { flex: 1; min-width: 0; font-size: 1.05rem; padding: 0.7rem 0.8rem; }
+    .order-options {
+      position: absolute; top: calc(100% + 0.25rem); left: 0; right: 0; z-index: 5; max-height: 22rem; overflow: auto;
+      background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); padding: 0.3rem;
     }
-    #view-order-new > .split,
-    #view-order-invoice > .split { align-items: stretch; }
+    .order-options [data-option] {
+      display: flex; width: 100%; justify-content: space-between; gap: 0.75rem; text-align: left;
+      background: none; box-shadow: none; color: var(--ink); font-weight: 500; padding: 0.55rem 0.6rem;
+    }
+    .order-options [data-option] span { color: var(--muted); font-size: 0.85rem; white-space: nowrap; }
+    .order-options [data-option]:hover, .order-options [aria-selected="true"] { background: #f0f7f2; }
+    .order-options [data-more] { width: 100%; }
+    .order-miss {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 0.5rem; padding: 0.5rem 0.7rem;
+      background: #fff1f1; color: #8b2e2e; border-radius: 8px; font-weight: 600; font-size: 0.9rem;
+    }
+    .order-miss span { flex: 1 1 11rem; min-width: 0; overflow-wrap: anywhere; }
+    .order-lines-scroll { flex: 1 1 auto; min-height: 7rem; overflow: auto; margin-top: 0.75rem; }
+    .order-lines-scroll thead th { position: sticky; top: 0; z-index: 1; }
+    #orderLines tr[aria-selected="true"] td { background: #f0f7f2; }
+    #orderLines td { white-space: nowrap; }
+    #orderLines td:first-child { white-space: normal; overflow-wrap: anywhere; min-width: 5rem; }
+    #orderLines .ghost { padding: 0.35rem 0.5rem; }
+    #orderMisses { flex: 0 0 auto; max-height: 9rem; overflow: auto; }
+    .order-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; margin-top: 0.75rem; }
+    /* narrow: the rate column gives way to the delete button; the total still shows the IVA */
+    @media (max-width: 1200px) {
+      .order-keys, .order-lines-scroll th:nth-child(4), #orderLines td:nth-child(4) { display: none; }
+    }
+    .order-total { display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem; }
+    .order-total strong { font-size: 1.9rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
+    .order-change { display: flex; justify-content: space-between; align-items: baseline; margin: 0.4rem 0 0; }
+    .order-change strong { font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+    #view-order kbd {
+      font: 600 0.7rem/1 var(--font); color: var(--muted); background: #f4f2ec; border: 1px solid var(--line);
+      border-radius: 4px; padding: 0.15rem 0.35rem; white-space: nowrap;
+    }
+    .order-recent { flex: 0 0 auto; max-height: 9rem; overflow: auto; margin-top: 0.75rem; }
+    .order-recent-row {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.75rem; margin-top: 0.4rem; padding: 0.55rem 0.8rem;
+      background: #eef7f1; color: #1f5a3c; border: 1px solid #cfe6d8; border-radius: 10px; font-size: 0.9rem;
+    }
+    .order-recent-row.bad { background: #fff1f1; color: #8b2e2e; border-color: #f2cccc; }
+    .order-recent-row span { flex: 1; min-width: 12rem; }
     #grFields .field { margin-bottom: 0.55rem; }
     .line-input { width: 4rem; padding: 0.35rem; }
     @media (max-width: 860px) {
@@ -737,7 +752,9 @@
       .main-scroll { height: auto; overflow: visible; }
       .main-chrome { left: 1.75rem; }
       .split, .mode-pick { grid-template-columns: 1fr; }
-      .flow-step { font-size: 0.68rem; padding: 0.5rem 0.25rem; }
+      #view-order { height: auto; }
+      #view-order .panel { max-height: none; }
+      #view-order .order-lines-scroll { overflow-x: auto; }
     }
   </style>
 </head>
@@ -787,6 +804,7 @@
         </div>
         <div class="mode-tag" id="sidebarMode" data-i18n="mode.restaurant">餐馆模式</div>
       </div>
+      <button type="button" class="nav-btn" data-nav="order"><span class="nav-icon" aria-hidden="true">＋</span><span data-i18n="orders.new">开票</span></button>
       <button type="button" class="nav-btn active" data-nav="invoices"><span class="nav-icon" aria-hidden="true">◫</span><span data-i18n="nav.invoices">发票</span></button>
       <button type="button" class="nav-btn" data-nav="products"><span class="nav-icon" aria-hidden="true">▦</span><span data-i18n="nav.products">商品</span></button>
       <button type="button" class="nav-btn" data-nav="customers"><span class="nav-icon" aria-hidden="true">◉</span><span data-i18n="nav.customers">客户</span></button>
@@ -807,101 +825,49 @@
       <div class="main-chrome" id="mainChrome" hidden>
         <button type="button" class="btn-drawer" id="btnOpenCashDrawer" data-i18n="drawer.open">开钱箱</button>
       </div>
-      <section class="view" id="view-order-new">
-        <div class="flow-bar" id="flowBarNew">
-          <div class="flow-step active" data-step="1"><span class="num">1</span><span data-i18n="order.flow.create">创建开票</span></div>
-          <div class="flow-step" data-step="2"><span class="num">2</span><span data-i18n="order.flow.add">添加商品</span></div>
-          <div class="flow-step" data-step="3"><span class="num">3</span><span data-i18n="order.flow.confirm">确认</span></div>
-          <div class="flow-step" data-step="4"><span class="num">4</span><span data-i18n="order.flow.issue">开票</span></div>
-        </div>
+      <section class="view" id="view-order">
         <div class="topbar">
-          <div>
-            <h1 id="orderNewTitle" data-i18n="orders.new">开票</h1>
-          </div>
-          <button type="button" class="secondary" id="btnOrderNewCancel" data-i18n="common.cancel">取消</button>
-        </div>
-        <div class="panel retail-only">
-          <div class="field">
-            <label data-i18n="order.register">收银台（可选）</label>
-            <select id="orderRegister">
-              <option value="">—</option>
-            </select>
-          </div>
+          <h1 data-i18n="orders.new">开票</h1>
         </div>
         <div class="split">
           <div class="panel">
-            <h2 data-i18n="order.lines_title">本单明细</h2>
-            <table>
-              <thead><tr><th data-i18n="nav.products">商品</th><th data-i18n="col.qty">数量</th><th data-i18n="col.unit">单价</th><th data-i18n="col.vat">IVA</th><th data-i18n="col.subtotal">小计</th><th></th></tr></thead>
-              <tbody id="orderLines"></tbody>
-            </table>
-            <div class="actions">
-              <button type="button" id="btnPickProduct" data-i18n="picker.title.add">添加商品</button>
+            <div class="field order-scan">
+              <input id="orderScan" autocomplete="off" autocapitalize="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="orderOptions" aria-autocomplete="list" placeholder="扫码，或输入编码、名称；3*编码 = 3 件" data-i18n="order.scan_ph" data-i18n-attr="placeholder aria-label" />
+              <button type="button" class="secondary" id="btnPickProduct" data-i18n="order.browse">选商品</button>
+              <div id="orderOptions" class="order-options hidden" role="listbox" data-i18n="nav.products" data-i18n-attr="aria-label"></div>
+            </div>
+            <div id="orderMisses" role="alert"></div>
+            <div class="order-lines-scroll">
+              <table>
+                <thead><tr><th data-i18n="nav.products">商品</th><th><span data-i18n="col.qty">数量</span> <kbd>F2</kbd></th><th data-i18n="col.unit">单价</th><th data-i18n="col.vat">IVA</th><th data-i18n="col.subtotal">小计</th><th></th></tr></thead>
+                <tbody id="orderLines"></tbody>
+              </table>
+            </div>
+            <div class="order-foot">
+              <span class="hint" id="orderCount" aria-live="polite"></span>
+              <span class="hint order-keys"><kbd>Esc</kbd> <span data-i18n="order.key_scan">扫码框</span> · <kbd>↑↓</kbd> <span data-i18n="order.key_line">选行</span> · <kbd>Del</kbd> <span data-i18n="common.delete">删除</span></span>
+              <button type="button" class="secondary" id="btnOrderClear" data-i18n="order.clear">清空本单</button>
             </div>
           </div>
           <div class="panel panel-sheet">
             <div class="sheet-head">
-              <h2 data-i18n="order.total">本单合计</h2>
+              <div class="order-total"><h2 data-i18n="order.gross">含税合计</h2><strong id="orderTotal">€0.00</strong></div>
+              <div class="hint"><span data-i18n="order.net">净额</span> <span id="orderNet">€0.00</span> · <span data-i18n="order.tax">IVA</span> <span id="orderTax">€0.00</span></div>
             </div>
             <div class="sheet-body">
-              <dl class="order-money" id="orderMoneyBox" style="margin:0.25rem 0">
-                <div class="detail-row" style="border:0;padding:0.2rem 0"><dt data-i18n="order.net">净额</dt><dd id="orderNet">€0.00</dd></div>
-                <div class="detail-row" style="border:0;padding:0.2rem 0"><dt data-i18n="order.tax">IVA</dt><dd id="orderTax">€0.00</dd></div>
-                <div class="detail-row" style="border:0;padding:0.35rem 0 0.2rem;font-family:var(--display);font-size:1.35rem"><dt data-i18n="order.gross">含税合计</dt><dd id="orderTotal">€0.00</dd></div>
-              </dl>
-              <p class="hint" data-i18n="order.total_hint">含 IVA · 未开票</p>
-            </div>
-            <div class="sheet-foot">
-              <div class="actions">
-                <button type="button" id="btnConfirmOrder" data-i18n="order.confirm_cta">确认，去开票</button>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section class="view hidden" id="view-order-invoice">
-        <div class="flow-bar">
-          <div class="flow-step done"><span class="num">✓</span><span data-i18n="order.flow.create">创建开票</span></div>
-          <div class="flow-step done"><span class="num">✓</span><span data-i18n="order.flow.add">添加商品</span></div>
-          <div class="flow-step done"><span class="num">✓</span><span data-i18n="order.flow.confirm">确认</span></div>
-          <div class="flow-step active"><span class="num">4</span><span data-i18n="order.flow.issue">开票</span></div>
-        </div>
-        <div class="topbar">
-          <div>
-            <h1><span data-i18n="order.issue_title">开票 ·</span> <span id="invOrderNo">—</span></h1>
-            <p class="hint" id="invOrderHint" style="display:none"></p>
-          </div>
-        </div>
-        <div class="split">
-          <div class="panel">
-            <h2 data-i18n="order.summary">本单摘要</h2>
-            <table>
-              <tbody id="invSummaryLines"></tbody>
-            </table>
-          </div>
-          <div class="panel panel-sheet">
-            <div class="sheet-head">
-              <h2 data-i18n="order.inv_info">发票信息</h2>
-            </div>
-            <div class="sheet-body">
-              <div class="detail-row" id="invLinkedRow" style="display:none;margin-bottom:0.75rem">
-                <dt style="font-size:0.8rem;color:var(--muted, #666)" data-i18n="order.linked">已关联发票</dt>
-                <dd style="margin:0.25rem 0 0"><button type="button" class="secondary" id="btnInvLinkedOpen">—</button></dd>
-              </div>
               <div class="field">
-                <label data-i18n="doc.type">发票类型</label>
+                <label for="docType" data-i18n="doc.type">发票类型</label>
                 <select id="docType"></select>
               </div>
               <div class="split">
                 <div class="field">
-                  <label data-i18n="buyer.nif">购方 NIF</label>
-                  <input id="invNif" placeholder="空 = 散客 999999990" data-i18n="buyer.nif_ph" data-i18n-attr="placeholder" list="customerNifList" />
+                  <label for="invNif"><span data-i18n="buyer.nif">购方 NIF</span> <kbd>F4</kbd></label>
+                  <input id="invNif" autocomplete="off" data-select-on-focus placeholder="空 = 散客 999999990" data-i18n="buyer.nif_ph" data-i18n-attr="placeholder" list="customerNifList" />
                   <datalist id="customerNifList"></datalist>
                 </div>
                 <div class="field">
-                  <label data-i18n="buyer.name">购方名称</label>
-                  <input id="invName" placeholder="Consumidor Final（票面购方）" data-i18n="buyer.name_ph" data-i18n-attr="placeholder" />
+                  <label for="invName" data-i18n="buyer.name">购方名称</label>
+                  <input id="invName" autocomplete="off" placeholder="Consumidor Final（票面购方）" data-i18n="buyer.name_ph" data-i18n-attr="placeholder" />
                 </div>
               </div>
               <div class="field hidden" id="invGrLinkWrap">
@@ -960,29 +926,23 @@
               </div>
               <div class="split">
                 <div class="field">
-                  <label data-i18n="pay.label">付款方式</label>
+                  <label for="invPay"><span data-i18n="pay.label">付款方式</span> <kbd>F6</kbd></label>
                   <select id="invPay"></select>
                 </div>
-                <div class="field">
-                  <label data-i18n="settings.printers.title">打印机</label>
-                  <p class="hint" id="invStationHint" data-i18n="settings.printers.loading">（加载中…）</p>
+                <div class="field cash-tender-wrap hidden" id="invCashTenderWrap">
+                  <label for="invTendered"><span data-i18n="pay.tendered">实收金额</span> <kbd>F8</kbd></label>
+                  <input id="invTendered" inputmode="decimal" autocomplete="off" data-select-on-focus placeholder="0.00" />
+                  <p class="order-change"><span data-i18n="pay.change">找零</span><strong id="invChange">—</strong></p>
                 </div>
-              </div>
-              <div class="field cash-tender-wrap hidden" id="invCashTenderWrap">
-                <label data-i18n="pay.tendered">实收金额</label>
-                <input id="invTendered" inputmode="decimal" autocomplete="off" placeholder="0.00" />
-                <p class="hint"><span data-i18n="pay.change">找零</span>: <strong id="invChange">—</strong></p>
               </div>
             </div>
             <div class="sheet-foot">
-              <div class="actions">
-                <button type="button" id="btnIssueInvoice" data-i18n="order.issue_print">签发发票并打印</button>
-                <button type="button" class="secondary hidden" id="btnOrderReprint" data-i18n="action.reprint">重打</button>
-                <button type="button" class="secondary" id="btnOrderInvoiceCancel" data-i18n="common.cancel">取消</button>
-              </div>
+              <p class="hint" style="margin:0 0 0.5rem"><span data-i18n="settings.printers.title">打印机</span>: <span id="invStationHint" data-i18n="settings.printers.loading">（加载中…）</span></p>
+              <button type="button" id="btnIssueInvoice" data-no-enter style="width:100%;padding:0.8rem" data-i18n="order.issue_print">签发并打印（F9）</button>
             </div>
           </div>
         </div>
+        <div class="order-recent" id="orderRecent" aria-live="polite"></div>
       </section>
 
       <section class="view" id="view-invoices">
@@ -1013,7 +973,7 @@
               </select>
             </div>
             <span class="hub-strip-spacer" aria-hidden="true"></span>
-            <button type="button" id="ctaNewOrder" data-goto="order-new" data-i18n="home.cta.new_order">＋ 开票</button>
+            <button type="button" id="ctaNewOrder" data-goto="order" data-i18n="home.cta.new_order">＋ 开票</button>
           </div>
           <p class="hub-stat-hint" id="hubStatHint" data-i18n="home.stat.hint">统计按开票日 · 全店（不受票种 / 搜索影响）</p>
           <div class="panel admin-list-panel invoice-list-panel">
@@ -1615,7 +1575,7 @@
   </div>
 
   <div id="confirmActionModal" class="modal-backdrop hidden">
-    <div class="modal" style="max-width:440px">
+    <div class="modal" tabindex="-1" style="max-width:440px">
       <div class="sheet-head">
         <h2 id="confirmActionTitle" data-i18n="common.confirm_title">确认操作</h2>
         <button type="button" class="ghost sheet-close" data-sheet-close data-i18n="common.close" data-i18n-attr="aria-label" aria-label="关闭">&times;</button>
@@ -1705,35 +1665,28 @@
   <div id="productPicker" class="modal-backdrop hidden">
     <div class="modal">
       <div class="sheet-head">
-        <h2 id="productPickerTitle" data-i18n="picker.title.add">添加商品</h2>
+        <h2 id="productPickerTitle" data-i18n="picker.title.create">新建商品</h2>
         <button type="button" class="ghost sheet-close" data-sheet-close data-i18n="common.close" data-i18n-attr="aria-label" aria-label="关闭">&times;</button>
       </div>
       <div class="sheet-body">
-        <div id="pickerSearchBlock">
-          <div class="field"><label data-i18n="picker.search">检索</label><input id="pickerSearch" placeholder="名称、编码或条码" data-i18n="picker.search_ph" data-i18n-attr="placeholder" autocomplete="off" /></div>
-          <div id="pickerList" style="max-height:12rem;overflow:auto;margin:0.75rem 0"></div>
-          <button type="button" class="secondary" id="btnShowProductCreate" style="margin-bottom:0.75rem" data-i18n="picker.create_link">没有？新建商品</button>
+        <p class="hint" id="productFormHint"></p>
+        <div class="row split">
+          <div class="field"><label data-i18n="product.field.code">编码</label><input id="pCode" placeholder="TEA-01" /></div>
+          <div class="field"><label data-i18n="product.field.name">名称</label><input id="pName" placeholder="花茶套餐" data-i18n="product.name_ph" data-i18n-attr="placeholder" /></div>
         </div>
-        <div id="productFormFields" class="hidden">
-          <p class="hint" id="productFormHint"></p>
-          <div class="row split">
-            <div class="field"><label data-i18n="product.field.code">编码</label><input id="pCode" placeholder="TEA-01" /></div>
-            <div class="field"><label data-i18n="product.field.name">名称</label><input id="pName" placeholder="花茶套餐" data-i18n="product.name_ph" data-i18n-attr="placeholder" /></div>
+        <div class="row split">
+          <div class="field"><label data-i18n="product.field.fiscal_name">葡语名称</label><input id="pSaft" placeholder="Cha sortido" /><p class="hint" data-i18n="product.fiscal_name_hint">写进 SAF-T 的葡语名称（2–200 字，不能含中文）；留空则用上面的名称</p></div>
+          <div class="field"><label data-i18n="product.field.price">售价（含税）</label><input id="pPrice" placeholder="4.50" /></div>
+        </div>
+        <div class="field"><label>IVA %</label><select id="pVat"></select></div>
+        <div class="field">
+          <label for="pBarcode" data-i18n="product.field.barcodes">条码</label>
+          <div class="barcode-add" id="pBarcodeAdd">
+            <input id="pBarcode" autocomplete="off" placeholder="扫码，或输入后按回车" data-i18n="product.barcode_ph" data-i18n-attr="placeholder" />
+            <button type="button" class="secondary" id="btnAddBarcode" data-i18n="product.barcode_add">添加</button>
           </div>
-          <div class="row split">
-            <div class="field"><label data-i18n="product.field.fiscal_name">葡语名称</label><input id="pSaft" placeholder="Cha sortido" /><p class="hint" data-i18n="product.fiscal_name_hint">写进 SAF-T 的葡语名称（2–200 字，不能含中文）；留空则用上面的名称</p></div>
-            <div class="field"><label data-i18n="product.field.price">售价（含税）</label><input id="pPrice" placeholder="4.50" /></div>
-          </div>
-          <div class="field"><label>IVA %</label><select id="pVat"></select></div>
-          <div class="field">
-            <label for="pBarcode" data-i18n="product.field.barcodes">条码</label>
-            <div class="barcode-add" id="pBarcodeAdd">
-              <input id="pBarcode" autocomplete="off" placeholder="扫码，或输入后按回车" data-i18n="product.barcode_ph" data-i18n-attr="placeholder" />
-              <button type="button" class="secondary" id="btnAddBarcode" data-i18n="product.barcode_add">添加</button>
-            </div>
-            <ul id="pBarcodeList" class="barcode-list"></ul>
-            <p class="hint" data-i18n="product.barcode_hint">排在最上面的标准条码（EAN）会写进税务文件，店内码不会</p>
-          </div>
+          <ul id="pBarcodeList" class="barcode-list"></ul>
+          <p class="hint" data-i18n="product.barcode_hint">排在最上面的标准条码（EAN）会写进税务文件，店内码不会</p>
         </div>
       </div>
       <div class="sheet-foot">
@@ -1817,6 +1770,7 @@
   <script src="/fiscal-ui/date-range.js"></script>
   <script src="/fiscal-ui/list-pagination.js"></script>
   <script src="/fiscal-ui/printer-station.js"></script>
+  <script src="/fiscal-ui/order-entry.js"></script>
   <script src="/fiscal-ui/admin-i18n.js"></script>
   <script>
 (function () {
@@ -2086,7 +2040,7 @@
     return list[0] || fallback || DEFAULT_SALE_DOC;
   }
 
-  /** ONLY refresh for sale-doc + pay + register selects (locale / enter). */
+  /** ONLY refresh for sale-doc + pay selects (locale / enter). */
   function refreshLocalizedSelects() {
     const docSel = $('#docType');
     if (docSel) {
@@ -2099,15 +2053,6 @@
       const cur = paySel.value || 'CASH';
       paySel.innerHTML = paymentMethodOptionsHtml();
       paySel.value = cur;
-    }
-    const reg = $('#orderRegister');
-    if (reg) {
-      const cur = reg.value;
-      reg.innerHTML = '<option value="">—</option>' +
-        [1, 2, 3].map(function (n) {
-          return '<option value="' + n + '">' + FiscalAdminI18n.fmt('order.register_n', { n: n }) + '</option>';
-        }).join('');
-      reg.value = cur;
     }
     syncSaleDocTypeSuggestion($('#docType'), $('#invNif'), $('#invPay'));
     syncCashTenderWrap($('#invPay'), $('#invCashTenderWrap'), $('#invTendered'), $('#invChange'), orderCashTenderDue);
@@ -2128,7 +2073,7 @@
     if (setupStatusCache) applySettingsStatusUI(setupStatusCache);
     [productListPaginationCtrl,
       customerListPaginationCtrl, invoiceListPaginationCtrl, auditLogPaginationCtrl,
-      invoiceDateFilterCtrl, saftDateRangeCtrl, movementDatePicker, movementTimePicker]
+      invoiceDateFilterCtrl, saftDateRangeCtrl, movementDatePicker, movementTimePicker, orderEntry]
       .forEach(function (c) { if (c && c.relabel) c.relabel(); });
     if ($('#app-shell') && $('#app-shell').classList.contains('on')) {
       void refreshOperatorsPanel();
@@ -2141,9 +2086,8 @@
       if (invoiceFiltersReady) void refreshInvoices().catch(function () {});
       if (productFiltersReady) void refreshProducts().catch(function () {});
       if (customerFiltersReady) void refreshCustomers().catch(function () {});
-      if (currentOrder && !$('#view-order-new').classList.contains('hidden')) {
-        renderOrderLines();
-      }
+      if (currentOrder) renderOrderLines();
+      renderRecentInvoices();
     }
   }
 
@@ -2151,11 +2095,11 @@
   let mode = 'restaurant';
   let loggedInOperator = null;
   let currentOrder = null;
-  let catalogProducts = [];
   let productListCache = [];
   let catalogCustomers = [];
-  /** product workbench mode: pick | create | edit — ONE form (#pCode…). */
-  let productWorkbenchMode = 'pick';
+  /** product workbench mode: order (a missed scan, saved onto the order) | create | edit — ONE form (#pCode…). */
+  let productWorkbenchMode = 'create';
+  let productWorkbenchMiss = null;
   /** Session SetupStatus only — NEVER anonymous SetupStatusPublic (P1-S). */
   let setupStatusCache = null;
   /** ONLY login-page anonymous /setup/status (bootstrap_required). */
@@ -2238,7 +2182,7 @@
       pin = '';
       $$('#pinDots i').forEach(d => d.classList.remove('on'));
       resetAdminListSessionState();
-      try { sessionStorage.clear(); } catch (_) { /* */ }
+      closeOrderSession(!!reason);
       $('#app-shell').classList.remove('on');
       $('#view-login').classList.remove('hidden');
       if (reason) toast(reason, 'error');
@@ -2309,6 +2253,9 @@
     $('#confirmActionModal').classList.remove('hidden');
     if (confirmActionNeedsReason && input) {
       setTimeout(() => { try { input.focus(); } catch (_) {} }, 0);
+    } else {
+      // Out of the page behind, but on no button: a scanner's Enter must not confirm anything.
+      $('#confirmActionModal .modal').focus();
     }
   }
 
@@ -2320,6 +2267,7 @@
     if (input) input.value = '';
     const wrap = $('#confirmActionReasonWrap');
     if (wrap) wrap.classList.add('hidden');
+    focusOrderScan();
   }
 
   async function runConfirmAction() {
@@ -2420,10 +2368,6 @@
     }
   }
 
-  function genOrderId() {
-    return 'ORD-' + Date.now().toString().slice(-6);
-  }
-
   function fmtMoney(n) {
     const v = Number(n);
     return '€' + (isFinite(v) ? v.toFixed(2) : '0.00');
@@ -2510,6 +2454,9 @@
     if (netEl) netEl.textContent = fmtMoney(b.net);
     if (taxEl) taxEl.textContent = fmtMoney(b.tax);
     if (totEl) totEl.textContent = fmtMoney(b.gross);
+    $('#orderCount').textContent = FiscalAdminI18n.fmt('order.count', {
+      n: order.lines.length, qty: Math.round(order.lines.reduce((sum, ln) => sum + ln.qty, 0) * 10000) / 10000
+    });
     syncCashTenderWrap($('#invPay'), $('#invCashTenderWrap'), $('#invTendered'), $('#invChange'), orderCashTenderDue);
   }
 
@@ -2558,7 +2505,7 @@
   if (invoiceListDocType && INVOICE_LIST_DOC_TYPE_CATALOG.indexOf(invoiceListDocType) < 0) invoiceListDocType = '';
   let invoiceFilterPanelOpen = false;
 
-  const CATALOG_PICKER_PAGE_SIZE = 500;
+  const CUSTOMER_LIST_PAGE_SIZE = 500;
   let productListPage = 1;
   let productListPageSize = FiscalUI.LIST_DEFAULT_PAGE_SIZE;
   let productListPaginationCtrl = null;
@@ -2992,6 +2939,7 @@
   function closeInvoiceDetail() {
     $('#invoiceDetailModal').classList.add('hidden');
     $('#invoiceDetailBody').innerHTML = '';
+    focusOrderScan();
   }
 
   async function copyInvoiceHash(copyKey) {
@@ -3289,33 +3237,35 @@
       return;
     }
     try {
-      const data = await j('GET', buildCustomersQueryPath('', 1, CATALOG_PICKER_PAGE_SIZE));
+      const data = await j('GET', buildCustomersQueryPath('', 1, CUSTOMER_LIST_PAGE_SIZE));
       catalogCustomers = data.customers || [];
       renderCustomerNifDatalist();
     } catch (_) { /* list may stay empty */ }
   }
 
-  async function pollPrintJob(jobId, baseMsg) {
-    if (!jobId) {
-      toast(baseMsg, 'success');
-      return;
-    }
-    const deadline = Date.now() + 8000;
-    while (Date.now() < deadline) {
+  /** ONLY reader of a print job's outcome: { state: 'printed' | 'failed' | 'pending', error }. */
+  async function waitPrintJob(jobId, ms) {
+    const deadline = Date.now() + ms;
+    while (jobId && Date.now() < deadline) {
       try {
         const job = await j('GET', '/local/v1/print-jobs/' + encodeURIComponent(jobId));
-        if (job.job_status === 'PRINTED') {
-          toast(baseMsg + FiscalAdminI18n.t('print.toast.printed'), 'success');
-          return;
-        }
+        if (job.job_status === 'PRINTED') return { state: 'printed' };
         if (job.job_status === 'FAILED' || job.job_status === 'PRINT_FAILED') {
-          toast(baseMsg + FiscalAdminI18n.fmt('print.toast.no_paper', { msg: (job.last_error || job.job_status) }), 'error');
-          return;
+          return { state: 'failed', error: job.last_error || job.job_status };
         }
       } catch (_) { /* retry */ }
       await new Promise(r => setTimeout(r, 500));
     }
-    toast(baseMsg + FiscalAdminI18n.t('print.toast.pending'), 'success');
+    return { state: 'pending' };
+  }
+
+  async function pollPrintJob(jobId, baseMsg) {
+    const res = await waitPrintJob(jobId, 8000);
+    if (!jobId) toast(baseMsg, 'success');
+    else if (res.state === 'printed') toast(baseMsg + FiscalAdminI18n.t('print.toast.printed'), 'success');
+    else if (res.state === 'failed') toast(baseMsg + FiscalAdminI18n.fmt('print.toast.no_paper', { msg: res.error }), 'error');
+    else toast(baseMsg + FiscalAdminI18n.t('print.toast.pending'), 'success');
+    return res.state;
   }
 
   function setActCloudStatus(kind, text) {
@@ -3417,16 +3367,16 @@
   }
 
   /** ONLY saft_text_invalid mark + focus path. er.field is the Agent's dotted path; ids maps the
-   *  paths this form owns to input ids; lines.<n>.* marks order line n (edit table + issue summary). The toast stays with
+   *  paths this form owns to input ids; lines.<n>.* marks order line n. The toast stays with
    *  reportError (caller rethrows). */
   function focusSAFTTextField(er, ids) {
     if (!er || er.error !== 'saft_text_invalid' || !er.field) return;
     const field = String(er.field);
     const line = /^lines\.(\d+)\./.exec(field);
     if (line) {
-      $$('#orderLines tr.line-invalid, #invSummaryLines tr.line-invalid').forEach((r) => r.classList.remove('line-invalid'));
+      $$('#orderLines tr.line-invalid').forEach((r) => r.classList.remove('line-invalid'));
       const sel = 'tr[data-line="' + (Number(line[1]) - 1) + '"]';
-      $$('#orderLines ' + sel + ', #invSummaryLines ' + sel).forEach((row) => {
+      $$('#orderLines ' + sel).forEach((row) => {
         row.classList.add('line-invalid');
         if (row.offsetParent) {
           try { row.scrollIntoView({ block: 'nearest' }); } catch (_) { /* */ }
@@ -4414,64 +4364,73 @@
     auditFiltersReady = true;
   }
 
-  async function loadCatalogProductsForPicker() {
-    const data = await j('GET', buildProductsQueryPath('', 1, CATALOG_PICKER_PAGE_SIZE));
-    catalogProducts = data.products || [];
-    return catalogProducts;
-  }
+  // ---- order page: one order (currentOrder), one form, one kept draft ----
 
   function renderOrderLines() {
-    const tbody = $('#orderLines');
-    if (!currentOrder || !currentOrder.lines.length) {
-      tbody.innerHTML = '<tr><td colspan="6" class="hint">' + FiscalAdminI18n.t('order.lines_empty') + '</td></tr>';
-      renderOrderMoneyBox(null);
-      return;
-    }
-    tbody.innerHTML = currentOrder.lines.map((ln, idx) => {
+    const lines = currentOrder.lines;
+    selectedLine = Math.max(0, Math.min(selectedLine, lines.length - 1));
+    $('#orderLines').innerHTML = lines.map((ln, idx) => {
       const money = orderLineMoney(ln);
-      return '<tr data-line="' + idx + '">' +
+      return '<tr data-line="' + idx + '" aria-selected="' + (idx === selectedLine) + '">' +
         '<td>' + escHtml(ln.name || ln.product_code || FiscalAdminI18n.t('nav.products')) +
         '<span data-line-discount>' + orderLineDiscountHtml(money.discount) + '</span></td>' +
-        '<td><input class="line-input" type="number" min="0.0001" step="any" value="' + ln.qty + '" data-qty="' + idx + '" /></td>' +
+        '<td><input class="line-input" inputmode="decimal" autocomplete="off" data-select-on-focus value="' + ln.qty + '" data-qty="' + idx +
+        '" aria-label="' + escHtml(FiscalAdminI18n.t('col.qty')) + '" /></td>' +
         '<td>' + Number(ln.price).toFixed(2) + '</td>' +
         '<td>' + fmtVatPercent(ln.vat) + '</td>' +
         '<td data-line-gross>' + money.gross.toFixed(2) + '</td>' +
-        '<td><button type="button" class="ghost" data-del-line="' + idx + '">' + FiscalAdminI18n.t('common.delete') + '</button></td></tr>';
-    }).join('');
+        '<td><button type="button" class="ghost" data-del-line="' + idx + '" aria-label="' + escHtml(FiscalAdminI18n.t('common.delete')) + '">✕</button></td></tr>';
+    }).join('') || '<tr><td colspan="6" class="hint">' + FiscalAdminI18n.t('order.lines_empty') + '</td></tr>';
     renderOrderMoneyBox(currentOrder);
   }
 
-  function renderInvoiceSummary(order) {
-    const tbody = $('#invSummaryLines');
-    if (!order) { tbody.innerHTML = ''; return; }
-    let html = order.lines.map((ln, idx) => {
-      const money = orderLineMoney(ln);
-      return '<tr data-line="' + idx + '"><td>' + escHtml(ln.name || ln.product_code) + orderLineDiscountHtml(money.discount) + '</td><td>' + ln.qty + ' × ' + Number(ln.price).toFixed(2) +
-        ' · ' + fmtVatPercent(ln.vat) + '</td><td>' + money.gross.toFixed(2) + '</td></tr>';
-    }).join('');
-    const b = orderMoneyBreakdown(order);
-    html += '<tr><td colspan="2">' + FiscalAdminI18n.t('order.net') + '</td><td>' + fmtMoney(b.net) + '</td></tr>';
-    html += '<tr><td colspan="2">' + FiscalAdminI18n.t('order.tax') + '</td><td>' + fmtMoney(b.tax) + '</td></tr>';
-    html += '<tr><td colspan="2"><strong>' + FiscalAdminI18n.t('order.gross') + '</strong></td><td><strong>' + fmtMoney(b.gross) + '</strong></td></tr>';
-    tbody.innerHTML = html;
+  let selectedLine = 0;
+  function selectOrderLine(idx) {
+    selectedLine = idx;
+    $$('#orderLines tr[data-line]').forEach(row => row.setAttribute('aria-selected', String(Number(row.dataset.line) === idx)));
+    const row = $('#orderLines tr[data-line="' + idx + '"]');
+    if (row) row.scrollIntoView({ block: 'nearest' });
   }
 
-  function openOrderEditor(order) {
-    currentOrder = order;
-    $('#orderNewTitle').textContent = order.status === 'issued'
-      ? (FiscalAdminI18n.t('col.order_no') + ' ' + order.id)
-      : (order.id ? FiscalAdminI18n.fmt('order.edit_title', { no: order.id }) : FiscalAdminI18n.t('orders.new'));
-    $('#orderRegister').value = order.registerNo || '';
-    renderOrderLines();
-    showView('order-new');
+  function focusOrderQuantity(idx) {
+    const inp = $('#orderLines [data-qty="' + idx + '"]');
+    if (inp) { inp.focus(); inp.select(); }
   }
+
+  function deleteOrderLine(idx) {
+    if (!currentOrder.lines[idx]) return;
+    currentOrder.lines.splice(idx, 1);
+    renderOrderLines();
+    saveOrderDraft();
+  }
+
+  /** ONLY way a catalogue product gets onto the order: the same product stays one line. */
+  function addProductToCurrentOrder(p, qty) {
+    if (!currentOrder) return; // the session ended while the scan was on its way
+    const price = Number(p.unit_price_gross);
+    let idx = currentOrder.lines.findIndex(ln => ln.product_code === p.product_code);
+    if (idx < 0) {
+      idx = currentOrder.lines.push({ product_code: p.product_code, name: p.display_name, saft_name: p.saft_name, qty: 0 }) - 1;
+    } else if (currentOrder.lines[idx].price !== price) {
+      toastPriceUpdated(currentOrder.lines[idx], price);
+    }
+    const ln = currentOrder.lines[idx];
+    ln.qty = Math.round((ln.qty + qty) * 10000) / 10000;
+    ln.price = price;
+    ln.vat = p.vat_rate;
+    renderOrderLines();
+    selectOrderLine(idx);
+    saveOrderDraft();
+  }
+
+  const ORDER_TEXT_FIELDS = ['invNif', 'invName',
+    'invGrAddress', 'invGrCity', 'invGrPostal',
+    'invShipFrom', 'invShipFromCity', 'invShipFromPostal',
+    'invShipTo', 'invShipToCity', 'invShipToPostal'];
 
   /** ONLY reset of the invoice form (buyer, type, payment, transport): every new order starts empty. */
   function resetOrderForm() {
-    ['invNif', 'invName', 'invTendered',
-      'invGrAddress', 'invGrCity', 'invGrPostal',
-      'invShipFrom', 'invShipFromCity', 'invShipFromPostal',
-      'invShipTo', 'invShipToCity', 'invShipToPostal'].forEach(id => { $('#' + id).value = ''; });
+    ORDER_TEXT_FIELDS.concat('invTendered').forEach(id => { $('#' + id).value = ''; });
     clearTransferPrefill();
     clearTransportAddressInvalid();
     clearSAFTTextField(ORDER_SAFT_FIELDS);
@@ -4482,70 +4441,200 @@
     syncRecipientVatFromNif(); // #invRecipientVat
   }
 
+  /** The form as typed. Cash received only when it is not simply the total. */
+  function captureOrderForm() {
+    const tendered = $('#invTendered');
+    return {
+      text: ORDER_TEXT_FIELDS.map(id => $('#' + id).value),
+      docType: $('#docType').value,
+      pay: $('#invPay').value,
+      purpose: $('#invMovementPurpose').value,
+      tendered: tendered.value === tendered.dataset.tenderDue ? '' : tendered.value,
+      recipientVat: $('#invRecipientVat').checked,
+      movement: movementStartTouched ? [movementDatePicker.getValue(), movementTimePicker.getValue()] : null,
+      deliveryNotes: linkedDeliveryNotes()
+    };
+  }
+
+  function restoreOrderForm(f) {
+    const setText = () => ORDER_TEXT_FIELDS.forEach((id, i) => { $('#' + id).value = f.text[i]; });
+    setText();
+    $('#invMovementPurpose').value = f.purpose;
+    setSelectValue($('#invPay'), f.pay);
+    if (enabledManualDocTypes(setupStatusCache).includes(f.docType)) setSelectValue($('#docType'), f.docType);
+    syncGrFieldsVisibility();
+    setText(); // the type may have filled in the shop as recipient
+    $('#invTendered').value = f.tendered;
+    $('#invRecipientVat').checked = f.recipientVat;
+    if (f.movement) {
+      movementDatePicker.setValue(f.movement[0]);
+      movementTimePicker.setValue(f.movement[1]);
+      movementStartTouched = true;
+    }
+    currentOrder.deliveryNotes = f.deliveryNotes;
+    syncGrLinkPicker();
+    renderOrderMoneyBox(currentOrder);
+  }
+
+  const ORDER_DRAFT_KEY = 'fiscal_order_draft_v1';
+  const orderDraft = FiscalUI.createOrderDraftStore(ORDER_DRAFT_KEY);
+  function saveOrderDraft() {
+    if (!currentOrder || !loggedInOperator) return;
+    orderDraft.save(loggedInOperatorId(), {
+      order: currentOrder, form: captureOrderForm(), misses: orderEntry.misses(), recent: recentInvoices
+    });
+  }
+
   function newBlankOrder() {
-    const id = genOrderId();
+    const rnd = Array.from(crypto.getRandomValues(new Uint8Array(6)), b => b.toString(16).padStart(2, '0')).join('');
     currentOrder = {
-      id,
-      createdAt: new Date().toISOString(),
-      source: 'manual',
-      sourceLabel: FiscalAdminI18n.t('orders.source.manual'),
-      registerNo: '',
       lines: [],
-      status: 'pending',
-      confirmedAt: null,
-      invoiceNo: null,
-      documentId: null,
       /** One id per order: a retry after a lost reply must not issue twice. */
-      requestId: 'req-order-' + id + '-' + Date.now()
+      requestId: 'req-order-' + Date.now() + '-' + rnd
     };
     resetOrderForm();
-    openOrderEditor(currentOrder);
+    orderEntry.reset();
+    renderOrderLines();
+    saveOrderDraft();
   }
 
-  function openOrderForInvoice(order) {
-    currentOrder = order;
-    $('#invOrderNo').textContent = order.id;
-    renderInvoiceSummary(order);
-    syncOrderInvoicePanel(order);
-    showView('order-invoice');
-    const dt = ($('#docType') && $('#docType').value) || '';
-    if (dt === 'GR' || dt === 'GT') refreshMovementStartDefaults();
-    syncGrLinkPicker();
+  /** ONLY opener of the order page's order: the operator's unfinished one, else a new one. */
+  function openKeptOrder() {
+    const kept = orderDraft.load(loggedInOperatorId());
+    if (!kept) { newBlankOrder(); return; }
+    currentOrder = kept.order;
+    recentInvoices = kept.recent;
+    resetOrderForm();
+    orderEntry.reset(kept.misses);
+    renderOrderLines();
+    restoreOrderForm(kept.form);
+    renderRecentInvoices();
+    recentInvoices.filter(r => r.print === 'pending').forEach(trackRecentPrint);
+    saveOrderDraft();
   }
 
-  /** ONLY sync for manual order-invoice panel: issued → link + reprint; else → issue CTA. */
-  function syncOrderInvoicePanel(order) {
-    const issued = !!(order && order.status === 'issued' && order.documentId);
-    const linkRow = $('#invLinkedRow');
-    const linkBtn = $('#btnInvLinkedOpen');
-    const issueBtn = $('#btnIssueInvoice');
-    const reprintBtn = $('#btnOrderReprint');
-    const hint = $('#invOrderHint');
-    const fields = [$('#docType'), $('#invNif'), $('#invName'), $('#invPay')];
-    fields.forEach(el => { if (el) el.disabled = issued; });
-    if (issued) {
-      if (hint) {
-        hint.style.display = '';
-        hint.textContent = FiscalAdminI18n.t('order.already_issued');
-      }
-      linkRow.style.display = '';
-      linkBtn.textContent = order.invoiceNo || order.documentId;
-      linkBtn._openOriginalDocId = order.documentId;
-      issueBtn.classList.add('hidden');
-      reprintBtn.classList.remove('hidden');
-      reprintBtn._reprintDocId = order.documentId;
-    } else {
-      if (hint) {
-        hint.style.display = 'none';
-        hint.textContent = '';
-      }
-      linkRow.style.display = 'none';
-      delete linkBtn._openOriginalDocId;
-      issueBtn.classList.remove('hidden');
-      reprintBtn.classList.add('hidden');
-      delete reprintBtn._reprintDocId;
-    }
+  /** Something else takes the place of the order: ask first when goods are on it. */
+  function replaceOrder(fill) {
+    if (!currentOrder) openKeptOrder();
+    if (!currentOrder.lines.length && !orderEntry.misses().length) { fill(); focusOrderScan(); return; }
+    openConfirmAction({
+      title: FiscalAdminI18n.t('order.replace_title'),
+      body: FiscalAdminI18n.fmt('order.replace_body', { n: currentOrder.lines.length }),
+      onConfirm: () => { fill(); focusOrderScan(); }
+    });
   }
+
+  /** ONLY end of the order page's session. An expired session keeps the draft for the same operator. */
+  function closeOrderSession(keepDraft) {
+    let kept = null;
+    try {
+      if (keepDraft) kept = sessionStorage.getItem(ORDER_DRAFT_KEY);
+      sessionStorage.clear();
+      if (kept) sessionStorage.setItem(ORDER_DRAFT_KEY, kept);
+    } catch (_) { /* */ }
+    currentOrder = null;
+    recentInvoices = [];
+    orderEntry.unlock(false);
+    orderEntry.reset();
+    renderRecentInvoices();
+  }
+
+  /** Issued on this page: the newest, and older ones whose print still needs a look. */
+  let recentInvoices = [];
+  function renderRecentInvoices() {
+    recentInvoices = recentInvoices.filter((r, i) => i === 0 || r.print !== 'printed');
+    $('#orderRecent').innerHTML = recentInvoices.map((r, i) => {
+      const bad = r.print === 'failed' || r.print === 'unknown';
+      return '<div class="order-recent-row' + (bad ? ' bad' : '') + '" data-recent="' + escHtml(r.documentId) + '"><span>' +
+        escHtml(FiscalAdminI18n.fmt('order.recent', { no: r.invoiceNo, total: fmtMoney(r.gross) })) +
+        (r.change ? ' · ' + escHtml(FiscalAdminI18n.t('pay.change')) + ' <strong>' + fmtMoney(r.change) + '</strong>' : '') +
+        ' · ' + escHtml(FiscalAdminI18n.fmt('order.recent_print.' + r.print, { msg: r.printError || '' })) + '</span>' +
+        '<button type="button" class="secondary btn-sm" data-recent-open>' + escHtml(FiscalAdminI18n.t('order.recent_open')) + '</button>' +
+        '<button type="button" class="secondary btn-sm" data-recent-print>' + escHtml(FiscalAdminI18n.t('action.reprint')) + '</button>' +
+        (bad || i > 0 ? '<button type="button" class="secondary btn-sm" data-recent-drop>' + escHtml(FiscalAdminI18n.t('common.close')) + '</button>' : '') +
+        '</div>';
+    }).join('');
+    saveOrderDraft();
+  }
+  function addRecentInvoice(r) {
+    recentInvoices.unshift(r);
+    renderRecentInvoices();
+    trackRecentPrint(r);
+  }
+  /** The next customer does not wait for paper; a failed print stays on the page. */
+  async function trackRecentPrint(r) {
+    const res = await waitPrintJob(r.printJobId, 60000);
+    if (r.print !== 'pending') return; // reprinted meanwhile
+    r.print = res.state === 'pending' ? 'unknown' : res.state;
+    r.printError = res.error || '';
+    renderRecentInvoices();
+  }
+
+  function orderPageIsShown() {
+    return appShellIsOn() && currentViewName() === 'order';
+  }
+  function orderPageIsActive() {
+    return orderPageIsShown() && !topOpenModalBackdrop();
+  }
+  function focusOrderScan() {
+    if (orderPageIsActive()) orderEntry.focus();
+  }
+
+  /** Enter in an order field: false keeps the cursor there. */
+  function commitOrderField(el) {
+    let ok = true;
+    if (el.hasAttribute('data-qty')) {
+      ok = FiscalUI.parseQuantity(el.value) > 0;
+      if (!ok) toast(FiscalAdminI18n.t('errors.bad_quantity'), 'error');
+    } else if (el.id === 'invNif') ok = assertCustomerNifOrToast(el.value);
+    else if (el.id === 'invTendered') ok = readCashTenderedOrToast($('#invPay'), el, orderCashTenderDue()).ok;
+    else if ($('#grFields').contains(el)) return false; // several address fields in a row
+    if (!ok) el.select();
+    return ok;
+  }
+
+  function focusPayment() {
+    const pay = $('#invPay');
+    if (document.activeElement === pay) setSelectValue(pay, PAYMENT_METHODS[(pay.selectedIndex + 1) % PAYMENT_METHODS.length]);
+    pay.focus();
+  }
+
+  const orderEntry = FiscalUI.createOrderEntry({
+    root: $('#view-order'), input: $('#orderScan'), list: $('#orderOptions'), missBox: $('#orderMisses'),
+    t: FiscalAdminI18n.t, fmt: FiscalAdminI18n.fmt, esc: escHtml,
+    productHtml: p => '<strong>' + escHtml(p.display_name || p.saft_name) + '</strong><span>' + escHtml(p.product_code) + ' · ' +
+      fmtMoney(p.unit_price_gross) + '</span>',
+    isActive: orderPageIsActive,
+    isCovered: () => orderPageIsShown() && !!topOpenModalBackdrop(),
+    lookup: async code => {
+      try { return await j('GET', '/local/v1/products/lookup?code=' + encodeURIComponent(code)); }
+      catch (er) { if (er && er.error === 'product_not_found') return null; throw er; }
+    },
+    search: async (q, page, size) => {
+      const data = await j('GET', buildProductsQueryPath(q, page, size));
+      return { products: data.products || [], total: data.total || 0 };
+    },
+    add: addProductToCurrentOrder,
+    createProduct: miss => { openProductWorkbench('order', null, miss).catch(reportError); },
+    moveLine: (step, inQuantity) => {
+      if (!currentOrder.lines.length) return;
+      selectOrderLine(Math.max(0, Math.min(currentOrder.lines.length - 1, selectedLine + step)));
+      if (inQuantity) focusOrderQuantity(selectedLine);
+    },
+    deleteLine: () => deleteOrderLine(selectedLine),
+    captureForm: captureOrderForm,
+    restoreForm: restoreOrderForm,
+    commitField: commitOrderField,
+    shortcuts: {
+      F2: () => focusOrderQuantity(selectedLine),
+      F4: () => { $('#invNif').focus(); $('#invNif').select(); },
+      F6: focusPayment,
+      F8: () => { if ($('#invPay').value === 'CASH') { $('#invTendered').focus(); $('#invTendered').select(); } },
+      F9: startIssue
+    },
+    onChange: saveOrderDraft,
+    onError: reportError
+  });
 
   function clearProductFields() {
     $('#pCode').value = '';
@@ -4614,43 +4703,6 @@
     };
   }
 
-  /** ONLY catalog filter for product workbench search. */
-  function filterCatalogProducts(query) {
-    const q = String(query || '').trim().toLowerCase();
-    if (!q) return catalogProducts.slice();
-    return catalogProducts.filter(p =>
-      String(p.product_code || '').toLowerCase().includes(q) ||
-      String(p.display_name || '').toLowerCase().includes(q) ||
-      String(p.saft_name || '').toLowerCase().includes(q) ||
-      (p.barcodes || []).some(b => b.barcode.toLowerCase().includes(q) || b.lookup_key === q.padStart(14, '0'))
-    );
-  }
-
-  function addProductToCurrentOrder(p) {
-    if (!currentOrder) newBlankOrder();
-    currentOrder.lines.push({
-      product_code: p.product_code,
-      name: p.display_name,
-      saft_name: p.saft_name,
-      qty: 1,
-      price: Number(p.unit_price_gross),
-      vat: p.vat_rate
-    });
-    renderOrderLines();
-  }
-
-  function renderPickerList(list) {
-    const el = $('#pickerList');
-    if (!list.length) {
-      el.innerHTML = '<p class="hint">' + FiscalAdminI18n.t('picker.no_match') + '</p>';
-      return;
-    }
-    el.innerHTML = list.map(p =>
-      '<button type="button" class="cta-big secondary" style="margin-bottom:0.5rem" data-pick="' + escHtml(p.product_code) + '">' +
-      '<strong>' + escHtml(p.display_name) + '</strong><span>' + escHtml(p.product_code) + ' · ' + escHtml(p.unit_price_gross) + ' · IVA ' + escHtml(fmtVatPercent(p.vat_rate)) + '</span></button>'
-    ).join('');
-  }
-
   /** ONLY lock/unlock for product workbench fields (REMOTE_SYNC is view-only). */
   function setProductFieldsLocked(locked) {
     ['pCode', 'pName', 'pSaft', 'pPrice', 'pVat', 'pBarcode'].forEach(id => {
@@ -4662,55 +4714,32 @@
     if (productWorkbenchMode === 'edit') $('#pCode').disabled = true;
   }
 
-  /** ONLY entry to open product workbench (order pick / catalog create / edit). */
-  async function openProductWorkbench(mode, product) {
+  /** ONLY entry to open product workbench (missed scan / catalog create / edit). */
+  async function openProductWorkbench(mode, product, miss) {
     productWorkbenchMode = mode;
-    if (mode === 'pick') await loadCatalogProductsForPicker().catch(() => {});
-    else await refreshProducts().catch(() => {});
-    const searchBlock = $('#pickerSearchBlock');
-    const fields = $('#productFormFields');
+    productWorkbenchMiss = miss || null;
+    if (mode !== 'order') await refreshProducts().catch(() => {});
     const saveBtn = $('#btnSaveProduct');
     const readOnly = mode === 'edit' && product && product.source === 'REMOTE_SYNC';
     clearSAFTTextField(PRODUCT_SAFT_FIELDS);
-    $('#pickerSearch').value = '';
     setProductFieldsLocked(readOnly);
-    if (mode === 'pick') {
-      $('#productPickerTitle').textContent = FiscalAdminI18n.t('picker.title.add');
-      searchBlock.classList.remove('hidden');
-      fields.classList.add('hidden');
-      saveBtn.classList.add('hidden');
-      renderPickerList(filterCatalogProducts(''));
-      if (!catalogProducts.length) {
-        fields.classList.remove('hidden');
-        saveBtn.classList.remove('hidden');
-        clearProductFields();
-        $('#productFormHint').textContent = FiscalAdminI18n.t('picker.empty');
-      } else {
-        $('#productFormHint').textContent = FiscalAdminI18n.t('picker.hint.create');
-      }
-    } else if (mode === 'edit' && product) {
+    saveBtn.classList.toggle('hidden', readOnly);
+    if (mode === 'edit' && product) {
       $('#productPickerTitle').textContent = FiscalAdminI18n.t(readOnly ? 'picker.title.readonly' : 'picker.title.edit');
-      searchBlock.classList.add('hidden');
-      fields.classList.remove('hidden');
-      saveBtn.classList.toggle('hidden', readOnly);
       if (!readOnly) saveBtn.textContent = FiscalAdminI18n.t('common.save');
       fillProductFields(product);
       $('#productFormHint').textContent = FiscalAdminI18n.t(readOnly ? 'picker.hint.readonly' : 'picker.hint.edit');
     } else {
       $('#productPickerTitle').textContent = FiscalAdminI18n.t('picker.title.create');
-      searchBlock.classList.add('hidden');
-      fields.classList.remove('hidden');
-      saveBtn.classList.remove('hidden');
-      saveBtn.textContent = FiscalAdminI18n.t('common.save');
+      saveBtn.textContent = FiscalAdminI18n.t(miss ? 'picker.save_add' : 'common.save');
       clearProductFields();
-      $('#productFormHint').textContent = FiscalAdminI18n.t('picker.hint.local');
+      $('#productFormHint').textContent = FiscalAdminI18n.t(miss ? 'picker.hint.create' : 'picker.hint.local');
+      if (miss && /^\d{8,14}$/.test(miss.code)) { $('#pBarcode').value = miss.code; addTypedBarcode(); }
+      else if (miss) $('#pName').value = miss.code;
     }
-    if (mode === 'pick') saveBtn.textContent = FiscalAdminI18n.t('picker.save_add');
     $('#productPicker').classList.remove('hidden');
     if (readOnly) {
       try { $('#productPicker [data-sheet-close]').focus(); } catch (_) { /* ignore */ }
-    } else if (mode === 'pick') {
-      try { $('#pickerSearch').focus(); } catch (_) { /* ignore */ }
     } else {
       try { $(mode === 'edit' ? '#pName' : '#pCode').focus(); } catch (_) { /* ignore */ }
     }
@@ -4719,7 +4748,6 @@
   /** ONLY list-row opener for a product (same workbench; source decides edit vs readonly). */
   async function openProductFromList(code) {
     let p = productListCache.find(x => x.product_code === code);
-    if (!p) p = catalogProducts.find(x => x.product_code === code);
     if (!p) {
       const data = await j('GET', buildProductsQueryPath(code, 1, 1));
       p = (data.products || []).find(x => x.product_code === code);
@@ -4733,6 +4761,7 @@
 
   function closeProductWorkbench() {
     $('#productPicker').classList.add('hidden');
+    focusOrderScan();
   }
 
   /** ONLY POST /local/v1/products writer from Admin UI. */
@@ -4829,14 +4858,14 @@
     const res = await j('POST', '/local/v1/fiscal-documents/' + encodeURIComponent(documentId) + '/reprints', {
       station_id: sid
     });
-    await pollPrintJob(res.print_job_id, FiscalAdminI18n.t('toast.reprint_submitted'));
+    return pollPrintJob(res.print_job_id, FiscalAdminI18n.t('toast.reprint_submitted'));
   }
 
   /** ONLY reprint click handler (withBusy + toast). */
-  function handleReprintClick(btn, documentId) {
+  function handleReprintClick(btn, documentId, onPrinted) {
     if (!btn || !documentId) return;
     withBusy(btn, FiscalAdminI18n.t('common.reprinting'), async () => {
-      await reprintInvoice(documentId);
+      if (await reprintInvoice(documentId) === 'printed' && onPrinted) onPrinted();
     });
   }
 
@@ -5305,26 +5334,37 @@
     }
   }
 
+  function toastPriceUpdated(ln, price) {
+    toast(FiscalAdminI18n.fmt('order.toast.price_updated', {
+      name: ln.name || ln.product_code, from: fmtMoney(ln.price), to: fmtMoney(price)
+    }), 'info');
+  }
+
   /** Refused as price_changed: show the current catalogue prices; the cashier confirms and issues again. */
   function applyCurrentPrices(prices) {
     currentOrder.lines.forEach(ln => {
       const now = ln.product_code && prices.find(p => p.product_code === ln.product_code);
       if (!now) return;
       const price = Number(now.unit_price_gross);
-      if (price !== ln.price) {
-        toast(FiscalAdminI18n.fmt('order.toast.price_updated', {
-          name: ln.name || ln.product_code, from: fmtMoney(ln.price), to: fmtMoney(price)
-        }), 'info');
-      }
+      if (price !== ln.price) toastPriceUpdated(ln, price);
       ln.price = price;
       ln.vat = now.vat_rate_percent;
     });
     renderOrderLines();
-    renderInvoiceSummary(currentOrder);
   }
 
   async function issueCurrentOrder() {
-    if (!currentOrder || currentOrder.status === 'issued') return;
+    if (!currentOrder.lines.length) {
+      toast(FiscalAdminI18n.t('order.toast.need_lines'), 'error');
+      orderEntry.focus();
+      return;
+    }
+    const badQty = currentOrder.lines.findIndex(ln => !(ln.qty > 0));
+    if (badQty >= 0) {
+      toast(FiscalAdminI18n.t('errors.bad_quantity'), 'error');
+      focusOrderQuantity(badQty);
+      return;
+    }
     const sid = requireStation();
     const nif = $('#invNif').value.trim();
     if (!assertCustomerNifOrToast(nif)) return;
@@ -5339,6 +5379,7 @@
     if (!isPf && !isGr && !isGt) {
       tender = readCashTenderedOrToast($('#invPay'), $('#invTendered'), orderCashTenderDue());
       if (!tender.ok) return;
+      if (!confirmLargeChange(tender.tendered)) return;
     }
     if (isGr || isGt) {
       clearTransportAddressInvalid();
@@ -5480,9 +5521,13 @@
     }
     let res;
     clearSAFTTextField(ORDER_SAFT_FIELDS);
+    const issuing = currentOrder;
+    orderEntry.lock();
     try {
       res = await j('POST', '/local/v1/fiscal-documents/manual', body);
     } catch (er) {
+      orderEntry.unlock(false);
+      if (currentOrder !== issuing) throw er; // signed out meanwhile
       focusSAFTTextField(er, ORDER_SAFT_FIELDS);
       if (er && er.error === 'price_changed') applyCurrentPrices(er.prices || []);
       if (er && er.error === 'transport_address_incomplete' && er.field && er.part) {
@@ -5496,25 +5541,52 @@
       }
       throw er;
     }
-    const docId = res.document_id || '';
-    const invNo = res.invoice_no || '';
-    currentOrder = null;
-    await pollPrintJob(res.print_job_id, FiscalAdminI18n.fmt('order.toast.issued', { no: (invNo || 'FT') }));
+    if (currentOrder !== issuing) { // signed out meanwhile: the page belongs to the next operator
+      toast(FiscalAdminI18n.fmt('order.recent', { no: res.invoice_no || docType, total: fmtMoney(body.expected_total) }), 'success');
+      return;
+    }
+    newBlankOrder();
+    addRecentInvoice({
+      documentId: res.document_id,
+      invoiceNo: res.invoice_no || docType,
+      gross: body.expected_total,
+      change: body.tendered ? centsToFixed2(parseMoneyCents(body.tendered) - parseMoneyCents(body.expected_total)) : '',
+      printJobId: res.print_job_id,
+      print: 'pending'
+    });
+    orderEntry.unlock(true);
+    orderEntry.focus();
     if (isGt && body.movement_purpose === 'customer') {
       toast(FiscalAdminI18n.t('gt.customer_sale_hint'), 'info');
     }
-    await refreshInvoiceHubStats();
-    await refreshInvoices();
-    if (docId) {
-      await openInvoiceDetail(docId);
-    }
-    showView('invoices');
   }
 
-  /** Discard in-progress manual order and return to invoice hub. */
-  function cancelManualOrderFlow() {
-    currentOrder = null;
-    showView('invoices');
+  /** ONLY way to issue: button and F9. Waits for scans still on their way. */
+  function startIssue() {
+    const btn = $('#btnIssueInvoice');
+    if (btn.disabled) return;
+    withBusy(btn, FiscalAdminI18n.t('common.issuing'), async () => {
+      if (await orderEntry.settle() && currentOrder) await issueCurrentOrder();
+    });
+  }
+
+  const LARGE_CHANGE_CENTS = 10000;
+  /** One zero too many in the cash received: ask before it is on an invoice. False = asked. */
+  function confirmLargeChange(tendered) {
+    const due = orderCashTenderDue().toFixed(2);
+    const change = tendered ? parseMoneyCents(tendered) - parseMoneyCents(due) : 0;
+    const key = tendered + '/' + due;
+    if (change <= LARGE_CHANGE_CENTS || currentOrder.changeConfirmed === key) return true;
+    openConfirmAction({
+      title: FiscalAdminI18n.t('order.change_title'),
+      body: FiscalAdminI18n.fmt('order.change_body', { tendered: fmtMoney(tendered), change: fmtMoney(change / 100) }),
+      onConfirm: () => {
+        currentOrder.changeConfirmed = key;
+        // After the running attempt has released the button.
+        setTimeout(startIssue, 0);
+      }
+    });
+    return false;
   }
 
   function currentViewName() {
@@ -5536,6 +5608,13 @@
       initInvoiceFilters();
       await refreshInvoices().catch(reportError);
       focusHomePrimaryCta();
+      return;
+    }
+    if (name === 'order') {
+      if (!currentOrder) openKeptOrder();
+      renderOrderLines();
+      syncGrLinkPicker();
+      focusOrderScan();
       return;
     }
     if (name === 'products') {
@@ -5562,20 +5641,15 @@
     }
   }
 
-  /** ONLY open-drawer dock visibility: invoices hub only (not settings/products/flows). */
+  /** ONLY open-drawer dock visibility: where cash is handled, invoices hub and order page. */
   function syncMainChrome(name) {
     const chrome = $('#mainChrome');
     if (!chrome) return;
-    chrome.hidden = name !== 'invoices';
+    chrome.hidden = name !== 'invoices' && name !== 'order';
   }
 
   /** ONLY view switch: chrome + visibility, then loadViewData. Always returns a Promise. */
   async function showView(name) {
-    const from = currentViewName();
-    if ((from === 'order-new' || from === 'order-invoice') &&
-        name !== 'order-new' && name !== 'order-invoice') {
-      currentOrder = null;
-    }
     if (name === 'settings' && !canAccessSettings()) {
       toast(FiscalAdminI18n.t('settings.toast.access_denied'), 'error');
       name = 'invoices';
@@ -5583,8 +5657,7 @@
     $$('.view').forEach(v => v.classList.add('hidden'));
     const el = $('#view-' + name);
     if (el) el.classList.remove('hidden');
-    const navName = name === 'order-new' || name === 'order-invoice' ? 'invoices' : name;
-    $$('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.nav === navName));
+    $$('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.nav === name));
     if (name === 'settings') {
       document.querySelector('.main').classList.add('settings-page');
     } else {
@@ -5600,6 +5673,12 @@
   function revealAppShell() {
     $('#view-login').classList.add('hidden');
     $('#app-shell').classList.add('on');
+  }
+
+  /** Shops go straight to the till; a restaurant's bills arrive from the tables. An unfinished order comes first. */
+  function landingView() {
+    const kept = orderDraft.load(loggedInOperatorId());
+    return mode === 'retail' || (kept && kept.order.lines.length) ? 'order' : 'invoices';
   }
 
   async function enterApp() {
@@ -5630,8 +5709,9 @@
     applyMode();
     refreshLocalizedSelects();
     // Landing view primes while shell is still display:none; reveal only when loadViewData settles.
-    await showView('invoices');
+    await showView(landingView());
     revealAppShell();
+    focusOrderScan();
     loadPrinterStations().catch(() => {});
     refreshEffectivePrintStation().catch(() => {});
     ensureCustomerCatalog().catch(() => {});
@@ -5945,7 +6025,14 @@
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
 
+  let loginRunning = false;
   async function tryLogin() {
+    if (loginRunning) return;
+    loginRunning = true;
+    try { await loginWithPin(); } finally { loginRunning = false; }
+  }
+
+  async function loginWithPin() {
     const operatorId = $('#loginOperator').value;
     if (!operatorId) { toast(FiscalAdminI18n.t('login.toast.pick_operator'), 'error'); return; }
     if (!/^\d{6}$/.test(pin)) { toast(FiscalAdminI18n.t('login.toast.pin_need'), 'error'); return; }
@@ -5961,15 +6048,27 @@
     }
   }
 
-  $('#pinPad').addEventListener('click', e => {
-    const btn = e.target.closest('button[data-k]');
-    if (!btn) return;
-    const k = btn.dataset.k;
+  /** ONLY PIN entry: pad and keyboard. k = digit, C, OK or Backspace. */
+  function pressPinKey(k) {
+    if (loginRunning) return;
     if (k === 'C') pin = '';
+    else if (k === 'Backspace') pin = pin.slice(0, -1);
     else if (k === 'OK') { void tryLogin(); }
     else if (pin.length < 6) pin += k;
     $$('#pinDots i').forEach((d, i) => d.classList.toggle('on', i < pin.length));
-    if (pin.length === 6 && k !== 'C' && k !== 'OK') setTimeout(() => void tryLogin(), 200);
+    if (pin.length === 6 && /^\d$/.test(k)) setTimeout(() => void tryLogin(), 200);
+  }
+  $('#pinPad').addEventListener('click', e => {
+    const btn = e.target.closest('button[data-k]');
+    if (btn) pressPinKey(btn.dataset.k);
+  });
+  document.addEventListener('keydown', e => {
+    if (appShellIsOn() || $('#loginExisting').classList.contains('hidden')) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || e.target.tagName === 'INPUT') return;
+    const k = e.key === 'Enter' ? 'OK' : e.key;
+    if (!/^(\d|OK|Backspace)$/.test(k)) return;
+    e.preventDefault(); // Enter would also press the pad button in focus
+    pressPinKey(k);
   });
 
   $('#btnLogout').onclick = () => { void forceLogout(); };
@@ -6009,8 +6108,7 @@
     if (nav && !nav.dataset.goto) { showView(nav.dataset.nav); return; }
     const goto = e.target.closest('[data-goto]');
     if (goto) {
-      if (goto.dataset.goto === 'order-new') newBlankOrder();
-      else showView(goto.dataset.goto);
+      showView(goto.dataset.goto);
       return;
     }
     const rowMenuTrigger = e.target.closest('[data-row-menu-trigger]');
@@ -6040,48 +6138,22 @@
   $('#orderLines').addEventListener('input', e => {
     const inp = e.target.closest('[data-qty]');
     if (!inp || !currentOrder) return;
-    const idx = Number(inp.dataset.qty);
-    currentOrder.lines[idx].qty = Number(inp.value) || 0;
-    syncOrderLineRow(inp.closest('tr'), currentOrder.lines[idx]);
+    const ln = currentOrder.lines[Number(inp.dataset.qty)];
+    ln.qty = FiscalUI.parseQuantity(inp.value) || 0;
+    syncOrderLineRow(inp.closest('tr'), ln);
   });
-
+  $('#orderLines').addEventListener('focusin', e => {
+    const row = e.target.closest('tr[data-line]');
+    if (row) selectOrderLine(Number(row.dataset.line));
+  });
   $('#orderLines').addEventListener('click', e => {
     const del = e.target.closest('[data-del-line]');
-    if (!del || !currentOrder) return;
-    currentOrder.lines.splice(Number(del.dataset.delLine), 1);
-    renderOrderLines();
+    if (del) { deleteOrderLine(Number(del.dataset.delLine)); orderEntry.focus(); return; }
+    const row = e.target.closest('tr[data-line]');
+    if (row) selectOrderLine(Number(row.dataset.line));
   });
 
-  $('#btnPickProduct').onclick = () => withBusy($('#btnPickProduct'), FiscalAdminI18n.t('common.opening'), async () => {
-    if (!currentOrder) newBlankOrder();
-    await openProductWorkbench('pick');
-  });
-
-  $('#pickerSearch').addEventListener('input', () => {
-    if (productWorkbenchMode !== 'pick') return;
-    renderPickerList(filterCatalogProducts($('#pickerSearch').value));
-  });
-
-  $('#btnShowProductCreate').onclick = () => {
-    $('#productFormFields').classList.remove('hidden');
-    $('#btnSaveProduct').classList.remove('hidden');
-    $('#btnSaveProduct').textContent = FiscalAdminI18n.t('picker.save_add');
-    clearProductFields();
-    const q = $('#pickerSearch').value.trim();
-    if (/^\d{8,14}$/.test(q)) { $('#pBarcode').value = q; addTypedBarcode(); }
-    else if (q) $('#pName').value = q;
-    try { $('#pCode').focus(); } catch (_) { /* ignore */ }
-  };
-
-  $('#pickerList').addEventListener('click', e => {
-    const pick = e.target.closest('[data-pick]');
-    if (!pick || productWorkbenchMode !== 'pick') return;
-    const p = catalogProducts.find(x => x.product_code === pick.dataset.pick);
-    if (!p) return;
-    addProductToCurrentOrder(p);
-    closeProductWorkbench();
-    toast(FiscalAdminI18n.fmt('picker.toast.added', { name: p.display_name }), 'success');
-  });
+  $('#btnPickProduct').onclick = () => orderEntry.browse();
 
   $('#btnClosePicker').onclick = () => closeProductWorkbench();
 
@@ -6144,6 +6216,9 @@
    *  link = { proformaId } or { deliveryNotes }. */
   function startOrderFromDocument(inv, link) {
     closeInvoiceDetail();
+    replaceOrder(() => fillOrderFromDocument(inv, link));
+  }
+  function fillOrderFromDocument(inv, link) {
     newBlankOrder();
     currentOrder.lines = (inv.item_lines || []).map(ln => ({
       name: ln.display_name,
@@ -6160,7 +6235,9 @@
     $('#invNif').value = isIdentifiedNif(c.tax_id) ? c.tax_id : '';
     $('#invName').value = c.company_name && c.company_name !== 'Consumidor Final' ? c.company_name : '';
     setSelectValue($('#docType'), 'FT');
-    renderOrderLines();
+    syncRecipientVatFromNif();
+    saveOrderDraft();
+    showView('order');
   }
   $('#btnInvoiceDetailIssueFromPf').onclick = () => {
     const inv = $('#btnInvoiceDetailIssueFromPf')._sourceDetail;
@@ -6240,43 +6317,22 @@
     closeAdjustModal();
   });
 
-  $('#btnConfirmOrder').onclick = () => withBusy($('#btnConfirmOrder'), FiscalAdminI18n.t('common.confirming'), async () => {
-    if (!currentOrder) return;
-    if (!currentOrder.lines.length) { toast(FiscalAdminI18n.t('order.toast.need_lines'), 'error'); return; }
-    const badQty = currentOrder.lines.findIndex(ln => !(ln.qty > 0));
-    if (badQty >= 0) {
-      toast(FiscalAdminI18n.t('order.toast.bad_qty'), 'error');
-      $('#orderLines [data-qty="' + badQty + '"]').focus();
-      return;
-    }
-    if (mode === 'restaurant') {
-      currentOrder.sourceLabel = FiscalAdminI18n.t('orders.source.manual');
+  $('#btnIssueInvoice').onclick = startIssue;
+  $('#btnOrderClear').onclick = () => replaceOrder(newBlankOrder);
+  ['input', 'change'].forEach(ev => $('#view-order').addEventListener(ev, saveOrderDraft));
+  $('#orderRecent').addEventListener('click', e => {
+    const btn = e.target.closest('button');
+    if (!btn) return;
+    const inv = recentInvoices.find(r => r.documentId === btn.closest('[data-recent]').dataset.recent);
+    if (btn.matches('[data-recent-open]')) { openInvoiceDetail(inv.documentId).catch(reportError); return; }
+    if (btn.matches('[data-recent-print]')) {
+      handleReprintClick(btn, inv.documentId, () => { inv.print = 'printed'; renderRecentInvoices(); });
     } else {
-      const reg = $('#orderRegister').value;
-      currentOrder.registerNo = reg;
-      currentOrder.sourceLabel = reg ? FiscalAdminI18n.fmt('order.register_n', { n: reg }) : FiscalAdminI18n.t('orders.source.manual');
+      recentInvoices = recentInvoices.filter(r => r !== inv);
+      renderRecentInvoices();
     }
-    currentOrder.status = 'confirmed';
-    currentOrder.confirmedAt = new Date().toISOString();
-    openOrderForInvoice(currentOrder);
-    toast(FiscalAdminI18n.t('order.toast.confirmed'), 'success');
+    orderEntry.focus();
   });
-
-  $('#btnOrderNewCancel').onclick = () => cancelManualOrderFlow();
-  $('#btnOrderInvoiceCancel').onclick = () => cancelManualOrderFlow();
-
-  $('#btnIssueInvoice').onclick = () => withBusy($('#btnIssueInvoice'), FiscalAdminI18n.t('common.issuing'), async () => {
-    await issueCurrentOrder();
-  });
-  $('#btnOrderReprint').onclick = () => {
-    handleReprintClick($('#btnOrderReprint'), $('#btnOrderReprint')._reprintDocId);
-  };
-  $('#btnInvLinkedOpen').onclick = () => {
-    const btn = $('#btnInvLinkedOpen');
-    const id = btn._openOriginalDocId;
-    if (!id) return;
-    openInvoiceDetail(id).catch(reportError);
-  };
 
   bindCustomerNifAutofill($('#invNif'), $('#invName'));
   ['input', 'change', 'blur'].forEach(ev => $('#invNif').addEventListener(ev, syncRecipientVatFromNif));
@@ -6315,8 +6371,8 @@
   $('#btnSaveProduct').onclick = () => withBusy($('#btnSaveProduct'), FiscalAdminI18n.t('common.saving'), async () => {
       const saved = await saveProductFromFields();
       if (!saved) return;
-      if (productWorkbenchMode === 'pick') {
-        addProductToCurrentOrder(saved);
+      if (productWorkbenchMiss) {
+        orderEntry.created(productWorkbenchMiss, saved);
         toast(FiscalAdminI18n.t('product.toast.saved_add'), 'success');
       } else {
         toast(FiscalAdminI18n.t('product.toast.saved'), 'success');

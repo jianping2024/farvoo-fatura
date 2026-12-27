@@ -21,17 +21,26 @@ func TestNewOrderClearsTheWholeInvoiceForm(t *testing.T) {
 	if !strings.Contains(adminFunc(t, "newBlankOrder"), "resetOrderForm();") {
 		t.Error("newBlankOrder must reset the form")
 	}
-	reset := adminFunc(t, "resetOrderForm")
-	_, view, _ := strings.Cut(adminHTML, `id="view-order-invoice"`)
+	_, fields, _ := strings.Cut(adminHTML, "const ORDER_TEXT_FIELDS = [")
+	fields, _, _ = strings.Cut(fields, "]")
+	reset := adminFunc(t, "resetOrderForm") + fields
+	kept := adminFunc(t, "captureOrderForm") + fields
+	_, view, _ := strings.Cut(adminHTML, `id="view-order"`)
 	view, _, _ = strings.Cut(view, "</section>")
 	n := 0
 	for _, tag := range []string{"<input ", "<select "} {
 		for _, part := range strings.Split(view, tag)[1:] {
 			_, id, _ := strings.Cut(part, `id="`)
 			id, _, _ = strings.Cut(id, `"`)
+			if id == "orderScan" { // orderEntry.reset
+				continue
+			}
 			n++
 			if !strings.Contains(reset, id) {
 				t.Errorf("resetOrderForm must cover #%s", id)
+			}
+			if !strings.Contains(kept, id) {
+				t.Errorf("the kept draft must cover #%s", id)
 			}
 		}
 	}
@@ -57,9 +66,48 @@ func TestIssueSendsTheShownTotal(t *testing.T) {
 		t.Error("issueCurrentOrder must send expected_total")
 	}
 	i18n := string(fiscalUIAdminI18nJS)
-	for _, key := range []string{"'errors.price_changed'", "'order.toast.bad_qty'"} {
+	for _, key := range []string{"'errors.price_changed'", "'errors.bad_quantity'"} {
 		if strings.Count(i18n, key) != 3 {
 			t.Errorf("%s needs zh, en and pt", key)
 		}
+	}
+}
+
+// One page: scan, pay, issue, next customer. The two old pages must not come back beside it.
+func TestOrderIsOnePage(t *testing.T) {
+	for _, gone := range []string{"view-order-new", "view-order-invoice", "btnConfirmOrder", "flow-step", "orderRegister", "renderInvoiceSummary"} {
+		if strings.Contains(adminHTML, gone) {
+			t.Errorf("%s belongs to the old order pages", gone)
+		}
+	}
+	js := string(fiscalUIOrderEntryJS)
+	for want, src := range map[string]string{
+		"/local/v1/products/lookup?code=": adminHTML,
+		"function submit(":                js,
+		"function startIssue(":            adminHTML,
+		"function newBlankOrder(":         adminHTML,
+		"function saveOrderDraft(":        adminHTML,
+	} {
+		if n := strings.Count(src, want); n != 1 {
+			t.Errorf("%s: want one, got %d", want, n)
+		}
+	}
+	if n := strings.Count(adminHTML, "issueCurrentOrder("); n != 2 { // definition + startIssue
+		t.Errorf("only startIssue may issue, got %d mentions", n)
+	}
+	if !strings.Contains(adminHTML, `id="btnIssueInvoice" data-no-enter`) {
+		t.Error("Enter must never issue, not even with the button in focus")
+	}
+}
+
+func TestLoginLandsOnTheTillForShops(t *testing.T) {
+	if !strings.Contains(adminFunc(t, "landingView"), "mode === 'retail'") {
+		t.Error("retail opens the order page")
+	}
+	if strings.Contains(adminFunc(t, "showView"), "currentOrder = null") {
+		t.Error("leaving the order page must keep the order")
+	}
+	if !strings.Contains(adminFunc(t, "forceLogout"), "closeOrderSession(") {
+		t.Error("logging out must drop the order")
 	}
 }

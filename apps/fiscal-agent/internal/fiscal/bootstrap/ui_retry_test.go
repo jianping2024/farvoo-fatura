@@ -24,7 +24,7 @@ func TestAdminRequestIDsAreMadeOnOpen(t *testing.T) {
 	}
 	for opener, want := range map[string]string{
 		"openReceiptModal": "receiptRequestId = 'rg-' + detail.document_id + '-' + Date.now();",
-		"newBlankOrder":    "requestId: 'req-order-' + id + '-' + Date.now()",
+		"newBlankOrder":    "requestId: 'req-order-' + Date.now() + '-' + rnd",
 	} {
 		if !strings.Contains(body(opener), want) {
 			t.Errorf("%s must make the request id", opener)

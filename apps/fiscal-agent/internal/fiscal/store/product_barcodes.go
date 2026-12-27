@@ -103,6 +103,26 @@ func (d *DB) loadBarcodes(items []FiscalProductRow) error {
 	return rows.Err()
 }
 
+// LookupFiscalProduct is the ONLY exact match for a scanned or typed code: a barcode in use wins over
+// a product code. ErrNotFound when neither matches an active product.
+func (d *DB) LookupFiscalProduct(code string) (*FiscalProductRow, error) {
+	code = strings.TrimSpace(code)
+	var productCode string
+	err := d.SQL.QueryRow(`SELECT product_code FROM (
+			SELECT p.product_code, 0 AS rank FROM product_barcodes b JOIN fiscal_products p ON p.id = b.product_id
+				WHERE b.lookup_key = ? AND b.active = 1 AND p.active = 1
+			UNION ALL
+			SELECT product_code, 1 FROM fiscal_products WHERE product_code = ? AND active = 1
+		) ORDER BY rank LIMIT 1`, domain.BarcodeLookupKey(code), code).Scan(&productCode)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return d.GetFiscalProductByCode(productCode)
+}
+
 // productEAN is the ONLY source of a new sale line's frozen EAN; empty when the product has none.
 func productEAN(tx *sql.Tx, productCode string) (string, error) {
 	var ean string

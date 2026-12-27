@@ -80,6 +80,11 @@ func (s *FiscalService) ListFiscalProductsPaged(q store.CatalogListQuery) (*stor
 	return s.db.ListFiscalProductsPaged(q)
 }
 
+// LookupFiscalProduct proxies store.
+func (s *FiscalService) LookupFiscalProduct(code string) (*store.FiscalProductRow, error) {
+	return s.db.LookupFiscalProduct(code)
+}
+
 // UpsertLocalProduct proxies store.
 func (s *FiscalService) UpsertLocalProduct(in store.LocalProductInput) (*store.FiscalProductRow, error) {
 	return s.db.UpsertLocalFiscalProduct(in)

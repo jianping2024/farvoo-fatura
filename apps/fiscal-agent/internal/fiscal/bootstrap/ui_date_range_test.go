@@ -129,7 +129,7 @@ func TestAdminHTMLInvoiceFiltersUnique(t *testing.T) {
 	if !strings.Contains(adminHTML, "getLocale:") {
 		t.Fatal("invoice date filter must pass getLocale for DatePicker labels")
 	}
-	if !strings.Contains(adminHTML, "invoiceDateFilterCtrl, saftDateRangeCtrl, movementDatePicker, movementTimePicker]") {
+	if !strings.Contains(adminHTML, "invoiceDateFilterCtrl, saftDateRangeCtrl, movementDatePicker, movementTimePicker, orderEntry]") {
 		t.Fatal("applyAdminLocale must include invoiceDateFilterCtrl + saftDateRangeCtrl + movementDatePicker + movementTimePicker in the shared relabel loop")
 	}
 	if strings.Contains(adminHTML, `type="datetime-local"`) || strings.Contains(adminHTML, `type="date"`) {

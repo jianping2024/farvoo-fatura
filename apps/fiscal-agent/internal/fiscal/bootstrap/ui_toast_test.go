@@ -340,9 +340,6 @@ func TestAdminHTMLSchemeACopyUnique(t *testing.T) {
 			t.Fatalf("scheme A unique copy %q must appear exactly once, got %d", s, n)
 		}
 	}
-	if n := strings.Count(adminHTML, "创建开票"); n != 2 {
-		t.Fatalf("创建开票 must appear twice (two flow bars), got %d", n)
-	}
 	if n := strings.Count(adminHTML, "＋ 开票"); n != 1 {
 		t.Fatalf("hub CTA ＋ 开票 must appear exactly once, got %d", n)
 	}
@@ -392,7 +389,6 @@ func TestAdminHTMLHomeWorkbenchUnique(t *testing.T) {
 		"function invoiceListEmptyCellHtml",
 		"function refreshInvoiceHubStats",
 		"function focusHomePrimaryCta",
-		"function cancelManualOrderFlow",
 		"function formatInvoiceNoCell",
 		"function formatInvoiceWhenCell",
 		"function formatInvoiceOrderCell",
@@ -408,8 +404,7 @@ func TestAdminHTMLHomeWorkbenchUnique(t *testing.T) {
 		`id="ctaNewOrder"`,
 		`id="statGrossNet"`,
 		`id="statCashSum"`,
-		`id="btnOrderNewCancel"`,
-		`id="btnOrderInvoiceCancel"`,
+		`id="btnOrderClear"`,
 	} {
 		if n := strings.Count(adminHTML, id); n != 1 {
 			t.Fatalf("%s must appear exactly once, got %d", id, n)
@@ -645,13 +640,13 @@ func TestAdminHTMLHomeCtaPeerAndFocus(t *testing.T) {
 		t.Fatal("missing enterApp")
 	}
 	enterBody := adminHTML[enterIdx : enterIdx+1600]
-	if !strings.Contains(enterBody, "await showView('invoices')") {
-		t.Fatal("enterApp must await showView('invoices') (landing) before reveal")
+	if !strings.Contains(enterBody, "await showView(landingView())") {
+		t.Fatal("enterApp must await showView(landingView()) before reveal")
 	}
 	if !strings.Contains(enterBody, "revealAppShell()") {
 		t.Fatal("enterApp must reveal via revealAppShell")
 	}
-	awaitView := strings.Index(enterBody, "await showView('invoices')")
+	awaitView := strings.Index(enterBody, "await showView(landingView())")
 	reveal := strings.Index(enterBody, "revealAppShell()")
 	if awaitView < 0 || reveal < 0 || awaitView > reveal {
 		t.Fatal("enterApp must await landing showView before revealAppShell")
@@ -664,7 +659,6 @@ func TestAdminHTMLProductWorkbenchUnique(t *testing.T) {
 	}
 	for _, fn := range []string{
 		"function openProductWorkbench",
-		"function filterCatalogProducts",
 		"function saveProductFromFields",
 		"function addProductToCurrentOrder",
 	} {
@@ -678,8 +672,8 @@ func TestAdminHTMLProductWorkbenchUnique(t *testing.T) {
 	if strings.Count(adminHTML, `id="btnPickProduct"`) != 1 {
 		t.Fatal("order CTA btnPickProduct must exist exactly once")
 	}
-	if !strings.Contains(adminHTML, `id="pickerSearch"`) {
-		t.Fatal("product workbench must include pickerSearch")
+	if strings.Contains(adminHTML, "pickerSearch") || strings.Contains(adminHTML, "CATALOG_PICKER_PAGE_SIZE") {
+		t.Fatal("products are found on the order page by the Agent; no second picker over a loaded page of the catalogue")
 	}
 	if strings.Contains(adminHTML, `id="productForm"`) {
 		t.Fatal("inline productForm panel must not return; use productFormFields in workbench")
@@ -723,13 +717,10 @@ func TestAdminHTMLProductWorkbenchUnique(t *testing.T) {
 	if strings.Count(adminHTML, `product.source === 'REMOTE_SYNC'`) != 1 {
 		t.Fatal("REMOTE_SYNC readonly must be decided once inside openProductWorkbench")
 	}
-	orderTotal := strings.Index(adminHTML, `data-i18n="order.total"`)
-	if orderTotal < 0 {
-		t.Fatal("missing order total sheet")
-	}
-	orderHead := adminHTML[orderTotal-80 : orderTotal+80]
-	if strings.Contains(orderHead, "data-sheet-close") {
-		t.Fatal("in-page order sheets must not get a modal close button")
+	_, order, _ := strings.Cut(adminHTML, `id="view-order"`)
+	order, _, _ = strings.Cut(order, "</section>")
+	if strings.Contains(order, "data-sheet-close") {
+		t.Fatal("in-page order sheet must not get a modal close button")
 	}
 }
 
@@ -772,7 +763,6 @@ func TestAdminHTMLInvoiceListColumnsUnique(t *testing.T) {
 		"function formatInvoiceBuyerCell",
 		"function renderInvoiceDetailModal",
 		"function openInvoiceDetail",
-		"function syncOrderInvoicePanel",
 		"function openAdjustModal",
 		"function invoiceCanCredit",
 		"function invoiceCanDebit",
@@ -795,11 +785,7 @@ func TestAdminHTMLInvoiceListColumnsUnique(t *testing.T) {
 	if strings.Count(adminHTML, `id="adjustModal"`) != 1 {
 		t.Fatal("adjustModal must exist exactly once")
 	}
-	if strings.Count(adminHTML, `id="btnOrderReprint"`) != 1 {
-		t.Fatal("btnOrderReprint must exist exactly once")
-	}
 	if strings.Contains(adminHTML, "btnInvoiceDetailReprint').dataset.reprint") ||
-		strings.Contains(adminHTML, "btnOrderReprint').dataset.reprint") ||
 		strings.Contains(adminHTML, "reprintBtn.dataset.reprint") {
 		t.Fatal("detail/order reprint buttons must not use data-reprint (delegation double-fire)")
 	}
@@ -811,7 +797,6 @@ func TestAdminHTMLInvoiceListColumnsUnique(t *testing.T) {
 		"btnInvoiceDetailDebit').dataset.debit",
 		"creditBtn.dataset.credit",
 		"debitBtn.dataset.debit",
-		"btnInvLinkedOpen').dataset.openOriginal",
 		"linkBtn.dataset.openOriginal",
 	}
 	for _, forbidden := range staticBtnDelegationMarkers {
@@ -830,21 +815,13 @@ func TestAdminHTMLInvoiceListColumnsUnique(t *testing.T) {
 			t.Fatalf("legacy shell class %q must not appear; use sheet-head/body/foot only", legacy)
 		}
 	}
-	if strings.Count(adminHTML, `class="panel panel-sheet"`) != 2 {
-		t.Fatal("order-new confirm + order-invoice info must use panel-sheet exactly twice")
-	}
-	if !strings.Contains(adminHTML, `id="btnIssueInvoice"`) || !strings.Contains(adminHTML, `id="btnConfirmOrder"`) {
-		t.Fatal("issue/confirm CTAs must remain")
+	if strings.Count(adminHTML, `class="panel panel-sheet"`) != 1 || strings.Count(adminHTML, `id="btnIssueInvoice"`) != 1 {
+		t.Fatal("the order page has one sheet with one issue button")
 	}
 	issueIdx := strings.Index(adminHTML, `id="btnIssueInvoice"`)
 	footBeforeIssue := strings.LastIndex(adminHTML[:issueIdx], `class="sheet-foot"`)
 	if footBeforeIssue < 0 {
 		t.Fatal("btnIssueInvoice must sit inside sheet-foot")
-	}
-	confirmIdx := strings.Index(adminHTML, `id="btnConfirmOrder"`)
-	footBeforeConfirm := strings.LastIndex(adminHTML[:confirmIdx], `class="sheet-foot"`)
-	if footBeforeConfirm < 0 {
-		t.Fatal("btnConfirmOrder must sit inside sheet-foot")
 	}
 	if !strings.Contains(adminHTML, "formatInvoiceBuyerCell(inv)") {
 		t.Fatal("invoice list must render buyer via formatInvoiceBuyerCell only")
@@ -1085,8 +1062,8 @@ func TestAdminHTMLConfirmActionSinglePath(t *testing.T) {
 		t.Fatalf("CONFIRM_ACTION_REASON_MAX must be declared once as 50, got %d", n)
 	}
 	nCalls := strings.Count(adminHTML, "openConfirmAction({") - strings.Count(adminHTML, "function openConfirmAction({")
-	if nCalls != 7 {
-		t.Fatalf("openConfirmAction must be called from exactly 7 sites, got %d", nCalls)
+	if nCalls != 9 {
+		t.Fatalf("openConfirmAction must be called from exactly 9 sites, got %d", nCalls)
 	}
 	// PF/GR/GT annul must collect reason from the confirm modal (SAF-T ≤50), not hard-code Cancelado.
 	annulIdx := strings.Index(adminHTML, "$('#btnInvoiceDetailAnnulPf').onclick")
