@@ -2,6 +2,14 @@
 
 Each release section starts with `## X.Y.Z`. The release workflow reads the matching section and appends standard install instructions.
 
+## 0.5.83
+
+**发票端界面显示当前程序版本号**
+
+- **健康检查接口返回版本**：`GET /local/v1/health` 响应新增 `version` 字段，直接复用 `software.Version()` 作为唯一来源。
+- **多位置展示版本**：登录卡片底部、侧边栏「退出」按钮下方及「设置 → 概览」底部右侧（支持中 / 英 / 葡多语言标签 `系统版本 / Version / Versão`）统一展示当前版本号。
+- **回归测试**：在 `mount_test.go` 中补充 `/local/v1/health` 版本字段与 Admin HTML 版本显示契约测试。
+
 ## 0.5.82
 
 **在 `agent.log` 中记录发票同步任务（bill-sync）的成功与失败详情**
