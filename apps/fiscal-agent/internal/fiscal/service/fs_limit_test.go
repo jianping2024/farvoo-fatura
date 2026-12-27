@@ -15,7 +15,7 @@ import (
 	"github.com/shopspring/decimal"
 )
 
-func TestIssueDocument_FSOver100BecomesFT(t *testing.T) {
+func TestIssueDocument_FSOverTheLimitBecomesFT(t *testing.T) {
 	dir := t.TempDir()
 	db, err := store.Open(filepath.Join(dir, "fiscal.db"))
 	if err != nil {
@@ -42,7 +42,7 @@ func TestIssueDocument_FSOver100BecomesFT(t *testing.T) {
 	}
 	svc := service.New(db, sig, nil, dir, "store-demo-001")
 
-	atLimit, err := svc.IssueDocument(context.Background(), issueReq("req-fs-100", "100.00"), domain.DocumentFS)
+	atLimit, err := svc.IssueDocument(context.Background(), issueReq("req-fs-100", "123.00"), domain.DocumentFS)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,7 +50,7 @@ func TestIssueDocument_FSOver100BecomesFT(t *testing.T) {
 		t.Fatalf("at limit: type=%s no=%s", atLimit.DocumentType, atLimit.InvoiceNo)
 	}
 
-	over, err := svc.IssueDocument(context.Background(), issueReq("req-fs-100-01", "60.00", "40.01"), domain.DocumentFS)
+	over, err := svc.IssueDocument(context.Background(), issueReq("req-fs-100-01", "60.00", "63.01"), domain.DocumentFS)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,7 +58,7 @@ func TestIssueDocument_FSOver100BecomesFT(t *testing.T) {
 		t.Fatalf("over limit: type=%s no=%s", over.DocumentType, over.InvoiceNo)
 	}
 
-	again, err := svc.IssueDocument(context.Background(), issueReq("req-fs-100-01", "60.00", "40.01"), domain.DocumentFS)
+	again, err := svc.IssueDocument(context.Background(), issueReq("req-fs-100-01", "60.00", "63.01"), domain.DocumentFS)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,10 +66,26 @@ func TestIssueDocument_FSOver100BecomesFT(t *testing.T) {
 		t.Fatalf("replay: hit=%v id=%s type=%s", again.IdempotentHit, again.DocumentID, again.DocumentType)
 	}
 
+	// The store profile set by Ops picks the ceiling: goods for a walk-in stay FS up to 1000 net in a shop.
+	if err := db.SaveOpsFiscalProfile("store-demo-001", "retail"); err != nil {
+		t.Fatal(err)
+	}
+	shop, err := svc.IssueDocument(context.Background(), issueReq("req-fs-retail", "1230.00"), domain.DocumentFS)
+	if err != nil || shop.DocumentType != domain.DocumentFS {
+		t.Fatalf("retail at limit: %+v %v", shop, err)
+	}
+	shopOver, err := svc.IssueDocument(context.Background(), issueReq("req-fs-retail-over", "1230.01"), domain.DocumentFS)
+	if err != nil || shopOver.DocumentType != domain.DocumentFT {
+		t.Fatalf("retail over limit: %+v %v", shopOver, err)
+	}
+	if err := db.SaveOpsFiscalProfile("store-demo-001", "restaurant"); err != nil {
+		t.Fatal(err)
+	}
+
 	if _, err := db.SQL.Exec(`UPDATE series SET status='CLOSED' WHERE document_type='FT'`); err != nil {
 		t.Fatal(err)
 	}
-	_, err = svc.IssueDocument(context.Background(), issueReq("req-fs-no-ft", "100.01"), domain.DocumentFS)
+	_, err = svc.IssueDocument(context.Background(), issueReq("req-fs-no-ft", "123.01"), domain.DocumentFS)
 	var ce *service.CodedError
 	if !errors.As(err, &ce) || ce.Code != service.ErrCodeSeriesMissing {
 		t.Fatalf("missing FT series: %v", err)

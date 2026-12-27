@@ -32,7 +32,7 @@ type Ticket struct {
 	SourceSystem        string        `json:"source_system"`
 	SourceSaleID        string        `json:"source_sale_id"`
 	TableDisplayName    string        `json:"table_display_name"`
-	DocumentType        string        `json:"document_type"` // FT | FS; IssueDocument promotes FS above €100
+	DocumentType        string        `json:"document_type"` // FT | FS; domain.ApplyFSLimit may turn FS into FT
 	CustomerNIF         string        `json:"customer_nif"`
 	CustomerName        string        `json:"customer_name"`
 	Lines               []TicketLine  `json:"lines"`

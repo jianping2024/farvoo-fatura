@@ -215,11 +215,8 @@ func TestAdminHTMLCustomerNifAndSaleHelpers(t *testing.T) {
 		t.Fatal("do not bind NIF blur ad-hoc; use bindCustomerNifAutofill only")
 	}
 
-	if n := strings.Count(adminHTML, "function suggestedSaleDocumentType"); n != 1 {
-		t.Fatalf("suggestedSaleDocumentType must be the ONLY soft FT/FS rule, got %d", n)
-	}
 	if n := strings.Count(adminHTML, "function syncSaleDocTypeSuggestion"); n != 1 {
-		t.Fatalf("syncSaleDocTypeSuggestion must appear exactly once, got %d", n)
+		t.Fatalf("syncSaleDocTypeSuggestion must be the ONLY soft FT/FS rule, got %d", n)
 	}
 	if n := strings.Count(adminHTML, "function bindSaleDocTypeSuggestion"); n != 1 {
 		t.Fatalf("bindSaleDocTypeSuggestion must be the ONLY soft FT/FS binder, got %d", n)

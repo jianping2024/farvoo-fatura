@@ -57,8 +57,8 @@ func (d *DB) SeedDemo(p SeedDemoParams) error {
 	_, err = tx.Exec(`INSERT OR IGNORE INTO taxpayer_settings (
 		id, store_id, tax_registration_number, legal_name, business_name,
 		address_detail, city, postal_code, country, timezone, phone,
-		fs_amount_threshold, tax_country_region, created_at, updated_at
-	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'PT', ?, NULL, '100.00', 'PT', ?, ?)`,
+		tax_country_region, created_at, updated_at
+	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'PT', ?, NULL, 'PT', ?, ?)`,
 		"tax-"+p.StoreID, p.StoreID, p.TaxpayerNIF, p.LegalName, p.LegalName,
 		p.Address, p.City, p.PostalCode, p.Timezone, now, now)
 	if err != nil {

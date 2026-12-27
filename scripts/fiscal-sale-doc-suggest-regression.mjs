@@ -142,7 +142,6 @@ async function main() {
       }
     })();
     const checks = [
-      ['suggestedSaleDocumentType once', (html.match(/function suggestedSaleDocumentType/g) || []).length === 1],
       ['syncSaleDocTypeSuggestion once', (html.match(/function syncSaleDocTypeSuggestion/g) || []).length === 1],
       ['bindSaleDocTypeSuggestion once', (html.match(/function bindSaleDocTypeSuggestion/g) || []).length === 1],
       ['DEFAULT_SALE_DOC FS once', (html.match(/const DEFAULT_SALE_DOC = 'FS'/g) || []).length === 1],

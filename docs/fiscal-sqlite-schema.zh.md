@@ -246,7 +246,6 @@ fiscal_products.product_code ◄── invoice_lines.product_code（历史行靠
 | software_certificate_number | TEXT | 是 | 未认证前可用 `0` |
 | product_id | TEXT | 是 | 如 `Farvoo/InvoiceEngine` |
 | product_version | TEXT | 是 | |
-| fs_amount_threshold | TEXT | 是 | 默认 `"100.00"`，可配置 |
 | tax_country_region | TEXT | 是 | 默认 `PT` |
 | fiscal_profile | TEXT | 否 | **Ops 下发**；`restaurant` 或 `retail`；**激活开票前须已有值**；Agent 只读（§3.9） |
 | max_fiscal_terminals | INTEGER | 否 | **本地 admin** 写入；默认语义 `1`；Ops 下发值**忽略**（§3.8.1） |

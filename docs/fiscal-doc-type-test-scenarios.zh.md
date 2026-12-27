@@ -92,7 +92,7 @@ GT ──(通常无)──► （可无销售票）
 | FT-06 | 边界 | 有 PF | 开 FT 时引用 PF | 可选成功；金额可与 PF 不等（见 PF-05） |
 | FT-07 | 边界 | 有同一购方 GR | 开 FT 引用 1..N 张 GR | 可选成功；金额不必轧平（见 GR-04、GR-11） |
 | FT-08 | 正 | — | 散客开 FT（NIF 空） | **允许**（消费者 NIF 可选，CIVA art. 36）；SAF-T 用 `999999990` |
-| FT-09 | UI | FS 已选 | 填有效 NIF 或改非现金 | 自动升 FT；已选 FT 时清空 NIF / 改现金**不**降回 FS；FR/PF/GR/GT 不受影响 |
+| FT-09 | UI | FS 已选 | 填有效 NIF | 自动升 FT；已选 FT 时清空 NIF **不**降回 FS；改付款方式不影响类型；FR/PF/GR/GT 不受影响 |
 
 **回归锚点（已有）：** `fiscal-local-regression.mjs`、`fiscal-manual-ft-regression.mjs`、`go test ./internal/fiscal/service -run Ticket`、`fiscal-reprint-regression.mjs`。
 
@@ -124,6 +124,9 @@ GT ──(通常无)──► （可无销售票）
 | FS-04 | 正 | 已签 FS | ND 借记 | 原票 DEBITED_*；ND 引用正确 |
 | FS-05 | 负 | （未来 RG 落地后） | 对 FS 开 RG | **拒绝**（P0 仅 FT） |
 | FS-06 | UI | Admin | 账单分单类型下拉 | 仅 FT、FS；无 FR |
+| FS-07 | 边界 | 餐馆 | FS 净额 €100.00 / €100.01 | FS / 改开 FT |
+| FS-08 | 边界 | 零售，未填 NIF | FS 净额 €1000.00 / €1000.01 | FS / 改开 FT |
+| FS-09 | 边界 | 零售，买方有 NIF | FS 净额 €100.01（经 API） | 改开 FT |
 
 **回归锚点（已有）：** `fiscal-m6-regression.mjs`、`fiscal-d62-cert-regression.mjs`、手测 [`fiscal-m6-manual-uat.zh.md`](fiscal-m6-manual-uat.zh.md) H1。
 

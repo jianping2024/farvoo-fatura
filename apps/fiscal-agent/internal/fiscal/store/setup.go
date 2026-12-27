@@ -22,8 +22,8 @@ func (d *DB) UpsertTaxpayer(p TaxpayerInput) error {
 		_, err = d.SQL.Exec(`INSERT INTO taxpayer_settings (
 			id, store_id, tax_registration_number, legal_name, business_name,
 			address_detail, city, postal_code, country, timezone, phone, email,
-			fs_amount_threshold, tax_country_region, created_at, updated_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, '100.00', 'PT', ?, ?)`,
+			tax_country_region, created_at, updated_at
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, 'PT', ?, ?)`,
 			id, p.StoreID, p.TaxRegistrationNumber, p.LegalName, nullStr(p.BusinessName),
 			p.AddressDetail, p.City, p.PostalCode, p.Country, p.Timezone, nullStr(email), now, now)
 		return err

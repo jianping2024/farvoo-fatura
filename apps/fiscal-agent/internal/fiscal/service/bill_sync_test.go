@@ -130,8 +130,8 @@ func TestTicketFSLimitUsesPaidTotal(t *testing.T) {
 		id, line string
 		want     domain.DocumentType
 	}{
-		{"at-limit", "M|Menu|13.00|1|110.00|110.00|10.00|100.00", domain.DocumentFS},
-		{"above-limit", "M|Menu|13.00|1|110.00|110.00|9.99|100.01", domain.DocumentFT},
+		{"at-limit", "M|Menu|13.00|1|123.00|123.00|10.00|113.00", domain.DocumentFS},
+		{"above-limit", "M|Menu|13.00|1|123.00|123.00|9.99|113.01", domain.DocumentFT},
 	} {
 		if res := issueTicket(t, svc, ticketOf(t, c.id, "FS", c.line)); res.DocumentType != c.want {
 			t.Errorf("%s: %s, want %s", c.id, res.DocumentType, c.want)
