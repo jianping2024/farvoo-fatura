@@ -2,6 +2,16 @@
 
 Each release section starts with `## X.Y.Z`. The release workflow reads the matching section and appends standard install instructions.
 
+## 0.5.84
+
+**安全加固、错误码规范化与本地服务可靠性提升**
+
+- **终端备注权限收紧**：`PUT /local/v1/setup/terminals/{terminalId}/label` 改为 `authManager`，收银员不再能修改终端备注名。
+- **Admin 界面防 XSS**：补齐商品列表、客户列表、客户 NIF 下拉联想、开票商品选择器与发票行 `data-inv` 属性的 `escHtml` 转义。
+- **云端 401 错误码结构化**：`fiscalsigning` 新增 `ErrUnauthorized`，在 `service` / `api` 层映射为标准 `unauthorized`（HTTP `401`），前端可直接显示重新配对提示。
+- **HTTP 超时、请求体上限与配对限流**：主 HTTP 服务补齐读写/空闲超时与 `10 MiB` 请求体上限；`fiscalsigning`、`billsync`、`cashdrawer` 统一增加 `30s` 默认超时；`POST /local/v1/setup/terminals/pair` 增加单 IP 失败限流（15 分钟 10 次）。
+- **回归测试升级**：`scripts/fiscal-reprint-regression.mjs` 接入登录 Session 与虚拟工位并验证通过。
+
 ## 0.5.83
 
 **发票端界面显示当前程序版本号**
