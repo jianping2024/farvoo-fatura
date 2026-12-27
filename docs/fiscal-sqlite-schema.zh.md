@@ -42,7 +42,8 @@
 | 不做 | 权威在哪 |
 |------|----------|
 | 库存 / 流水 / 预留 | 零售 POS / Farvoo 业务 |
-| 条码 / 采购价 / 供应商 | 同上 |
+| 采购价 / 供应商 | 同上 |
+| 条码的批次、保质期、称重码解析 | 未来平台；本机只认「条码 → 商品」（§6.8.1） |
 | Order / Payment 业务主档 / 履约 | Farvoo / POS |
 | 云端 `print_jobs` 权威队列 | Farvoo（仅业务热敏） |
 | 云端已签发票副本 / 票库镜像 | **不在产品范围**；见 §1.1；禁止依赖 `sync_outbox` 推票 |
@@ -403,7 +404,33 @@ fiscal_products.product_code ◄── invoice_lines.product_code（历史行靠
 | created_at | TEXT | 是 | UTC |
 | updated_at | TEXT | 是 | UTC |
 
-**不含：** 库存数量、条码、采购价。
+**不含：** 库存数量、采购价。条码见 §6.8.1。
+
+`id` 是商品的固定标识，系统之间对接用它；`product_code` 是写进 SAF-T 的编码，建好后界面不再允许改。整箱与单件是两个商品，各有各的编码和条码。
+
+### 6.8.1 `product_barcodes`（迁移 023）
+
+一个商品可有多个条码；**启用中**的一个条码只属于一个商品。移除 = `active = 0`，不删行；移除后可给别的商品用。
+
+| 列 | 类型 | 必填 | 说明 |
+|----|------|------|------|
+| id | TEXT PK | 是 | |
+| product_id | TEXT FK | 是 | → fiscal_products |
+| barcode | TEXT | 是 | 印在商品上的原文，1–60 位可见 ASCII，保留前导 0 |
+| lookup_key | TEXT | 是 | 比对用：标准长度且校验位正确的补足 14 位，其余原样 |
+| kind | TEXT | 是 | `STANDARD`（EAN-8 / UPC-A / EAN-13 / GTIN-14）或 `INTERNAL`（店内码） |
+| is_primary | INTEGER | 是 | 主码，即写进税务文件的 EAN；只能是启用中的标准码 |
+| active | INTEGER | 是 | 默认 1 |
+| created_at / updated_at | TEXT | 是 | UTC |
+
+唯一：`(product_id, lookup_key)`；`lookup_key`（`active = 1`）；`product_id`（`is_primary = 1`）。
+
+- 8 / 12 / 13 / 14 位纯数字必须校验位正确，否则拒绝（防扫错、输错）；店里自编的同长度号码须勾「店内码」。
+- GS1 留给店内用的号段（020–029、040–049、200–299，EAN-8 以 0 或 2 开头，含称重码）一律算店内码。称重码里的重量或金额目前不解析。
+- 条码随商品整单保存：`POST /local/v1/products` 的 `barcodes` 是完整列表，列表里第一个标准码为主码；不传 `barcodes` 则不动。`create: true` 时编码已存在返回 `product_exists`。
+- 收银同步来的商品（`REMOTE_SYNC`）只读，不能录条码。
+
+**唯一写法：** 规则 `domain.ParseBarcode` / `domain.BarcodeLookupKey`；写表 `store.setProductBarcodes`；开票取 EAN `store.productEAN`。
 
 ### 6.9 `series`
 
@@ -483,6 +510,7 @@ fiscal_products.product_code ◄── invoice_lines.product_code（历史行靠
 | invoice_id | TEXT FK | 是 | |
 | line_number | INTEGER | 是 | 从 1 |
 | product_code | TEXT | 是 | |
+| product_ean | TEXT | 否 | 开票时冻结的主码（迁移 023）；空 = 当时没有标准码，或是迁移前的旧票；NC/ND 抄原票 |
 | product_description | TEXT | 是 | = saft_name 冻结 |
 | display_name | TEXT | 否 | 小票中文 |
 | quantity | TEXT | 是 | |
@@ -503,6 +531,8 @@ fiscal_products.product_code ◄── invoice_lines.product_code（历史行靠
 | product_type | TEXT | 是 | 默认 P |
 
 唯一：`(invoice_id, line_number)`。
+
+**SAF-T `ProductNumberCode`：** 有 `product_ean` 填它，没有填 `product_code`（Portaria 302/2016 表 2.4 第 2.4.5 项）。同一商品在导出期内出现多次时，商品名称和 EAN 取该期**最后一次销售**的那行；冲销/借记单只在该期没有销售时才用。
 
 ### 6.12 `invoice_customer_snapshots`
 

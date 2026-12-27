@@ -6,6 +6,7 @@ import "farvoo-fiscal-agent/internal/fiscal/domain"
 type SAFTLine struct {
 	LineNumber               int
 	ProductCode              string
+	ProductEAN               string // empty: none
 	ProductDescription       string
 	Quantity                 string
 	UnitOfMeasure            string
@@ -131,7 +132,7 @@ func (d *DB) LoadSAFTInvoicesForPeriod(storeID, startDate, endDate string) ([]SA
 }
 
 func (d *DB) loadSAFTLines(invoiceID string) ([]SAFTLine, error) {
-	rows, err := d.SQL.Query(`SELECT il.line_number, il.product_code, il.product_description, il.quantity,
+	rows, err := d.SQL.Query(`SELECT il.line_number, il.product_code, COALESCE(il.product_ean,''), il.product_description, il.quantity,
 		il.unit_of_measure, il.unit_price_net, il.line_net, il.line_tax, il.line_gross, il.discount_amount,
 		il.vat_rate, il.tax_type, il.tax_country_region, il.tax_code,
 		COALESCE(il.tax_exemption_code,''), COALESCE(il.tax_exemption_reason,''), il.product_type
@@ -145,7 +146,7 @@ func (d *DB) loadSAFTLines(invoiceID string) ([]SAFTLine, error) {
 	for rows.Next() {
 		var ln SAFTLine
 		if err := rows.Scan(
-			&ln.LineNumber, &ln.ProductCode, &ln.ProductDescription, &ln.Quantity,
+			&ln.LineNumber, &ln.ProductCode, &ln.ProductEAN, &ln.ProductDescription, &ln.Quantity,
 			&ln.UnitOfMeasure, &ln.UnitPriceNet, &ln.LineNet, &ln.LineTax, &ln.LineGross, &ln.DiscountAmount,
 			&ln.VATRate, &ln.TaxType, &ln.TaxCountryRegion, &ln.TaxCode,
 			&ln.TaxExemptionCode, &ln.TaxExemptionReason, &ln.ProductType,

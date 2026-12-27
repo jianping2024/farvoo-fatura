@@ -64,7 +64,10 @@ func Build(in BuildInput) (*BuildResult, error) {
 	totalDebit := decimal.Zero
 
 	customers := map[string]customerEntry{}
+	// Each product once, as on its latest sale in the period: a credit or debit note repeats what the
+	// original invoice said, so it only counts for a product with no sale here.
 	products := map[string]store.SAFTLine{}
+	productFrom := map[string]string{}
 	taxes := map[taxKey]struct{}{}
 
 	var b strings.Builder
@@ -73,11 +76,17 @@ func Build(in BuildInput) (*BuildResult, error) {
 	writeHeader(&b, in)
 
 	b.WriteString(`<MasterFiles>`)
-	collectLine := func(docNo string, ln store.SAFTLine) {
+	collectLine := func(docNo, docType, entryDate string, ln store.SAFTLine) {
 		if utf8.RuneCountInString(strings.TrimSpace(ln.ProductDescription)) < domain.SAFTMinProductDesc {
 			valErrs = append(valErrs, fmt.Sprintf("%s line %d: ProductDescription needs at least %d characters", docNo, ln.LineNumber, domain.SAFTMinProductDesc))
 		}
-		products[ln.ProductCode] = ln
+		from := "1" + entryDate
+		if docType == "NC" || docType == "ND" {
+			from = "0" + entryDate
+		}
+		if from >= productFrom[ln.ProductCode] {
+			products[ln.ProductCode], productFrom[ln.ProductCode] = ln, from
+		}
 		taxes[taxKeyFromLine(ln)] = struct{}{}
 		if isZeroRate(ln.VATRate) && (strings.TrimSpace(ln.TaxExemptionReason) == "" || strings.TrimSpace(ln.TaxExemptionCode) == "") {
 			valErrs = append(valErrs, fmt.Sprintf("%s line %d: 0%% VAT requires TaxExemptionReason and TaxExemptionCode", docNo, ln.LineNumber))
@@ -87,14 +96,14 @@ func Build(in BuildInput) (*BuildResult, error) {
 		c := saftCustomer(mov.Customer)
 		customers[c.ID] = c
 		for _, ln := range mov.Lines {
-			collectLine(mov.DocumentNumber, ln)
+			collectLine(mov.DocumentNumber, mov.MovementType, mov.SystemEntryDate, ln)
 		}
 	}
 	for _, inv := range in.Invoices {
 		c := saftCustomer(inv.Customer)
 		customers[c.ID] = c
 		for _, ln := range inv.Lines {
-			collectLine(inv.InvoiceNo, ln)
+			collectLine(inv.InvoiceNo, inv.DocumentType, inv.SystemEntryDate, ln)
 			n, _ := compliance.ParseDecimal(ln.LineNet)
 			if lineIsDebit(inv.DocumentType) {
 				totalDebit = totalDebit.Add(n)
@@ -123,7 +132,7 @@ func Build(in BuildInput) (*BuildResult, error) {
 		c := saftCustomer(wd.Customer)
 		customers[c.ID] = c
 		for _, ln := range wd.Lines {
-			collectLine(wd.DocumentNumber, ln)
+			collectLine(wd.DocumentNumber, "PF", wd.SystemEntryDate, ln)
 		}
 	}
 	writeMasterFiles(&b, customers, products, taxes)
@@ -297,7 +306,11 @@ func writeMasterFiles(b *strings.Builder, customers map[string]customerEntry, pr
 		writeElem(b, "ProductType", p.ProductType)
 		writeText(b, "ProductCode", p.ProductCode, domain.SAFTMaxProductCode)
 		writeText(b, "ProductDescription", p.ProductDescription, domain.SAFTMaxProductDesc)
-		writeText(b, "ProductNumberCode", p.ProductCode, domain.SAFTMaxProductCode)
+		number := p.ProductEAN
+		if number == "" {
+			number = p.ProductCode
+		}
+		writeText(b, "ProductNumberCode", number, domain.SAFTMaxProductCode)
 		b.WriteString(`</Product>`)
 	}
 	tkeys := make([]taxKey, 0, len(taxes))

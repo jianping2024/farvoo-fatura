@@ -257,10 +257,8 @@ func (d *DB) IssueGR(ctx context.Context, signer Signer, p IssueGRParams) (*Issu
 		return nil, fmt.Errorf("store: insert GR invoice: %w", err)
 	}
 
-	for _, ln := range lines {
-		if _, err := insertInvoiceLine(tx, docID, taxRegion, ln); err != nil {
-			return nil, err
-		}
+	if err := insertSaleLines(tx, docID, taxRegion, lines); err != nil {
+		return nil, err
 	}
 
 	_, err = tx.Exec(`INSERT INTO invoice_customer_snapshots (

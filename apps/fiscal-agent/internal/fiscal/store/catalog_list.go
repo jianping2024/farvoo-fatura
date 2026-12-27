@@ -3,6 +3,8 @@ package store
 import (
 	"math"
 	"strings"
+
+	"farvoo-fiscal-agent/internal/fiscal/domain"
 )
 
 // CatalogListQuery filters paginated product/customer catalog lists (Admin).
@@ -59,8 +61,10 @@ func (d *DB) ListFiscalProductsPaged(q CatalogListQuery) (*ProductListResult, er
 		like := catalogSearchLike(q.Q)
 		where += ` AND (product_code LIKE ? ESCAPE '\'
 			OR IFNULL(display_name,'') LIKE ? ESCAPE '\'
-			OR saft_name LIKE ? ESCAPE '\')`
-		args = append(args, like, like, like)
+			OR saft_name LIKE ? ESCAPE '\'
+			OR id IN (SELECT product_id FROM product_barcodes
+				WHERE active = 1 AND (barcode LIKE ? ESCAPE '\' OR lookup_key = ?)))`
+		args = append(args, like, like, like, like, domain.BarcodeLookupKey(q.Q))
 	}
 
 	var total int
@@ -93,6 +97,10 @@ func (d *DB) ListFiscalProductsPaged(q CatalogListQuery) (*ProductListResult, er
 		items = append(items, r)
 	}
 	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	if err := d.loadBarcodes(items); err != nil {
 		return nil, err
 	}
 	return &ProductListResult{

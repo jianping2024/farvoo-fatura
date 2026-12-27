@@ -148,6 +148,11 @@
       }
     }
 
+    // The message names the refused barcode and, when taken, the product that has it.
+    if (err.barcode != null && global.FiscalAdminI18n) {
+      return global.FiscalAdminI18n.fmt('errors.' + code, { barcode: err.barcode, name: err.product_name });
+    }
+
     if (code === 'saft_text_invalid') {
       var st = saftTextMessage(err);
       if (st) return st;

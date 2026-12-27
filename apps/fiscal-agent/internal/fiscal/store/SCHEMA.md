@@ -19,7 +19,7 @@
 
 ```text
 taxpayer_settings, at_credentials, signing_keys, agent_installations, operators
-customers, fiscal_product_categories, fiscal_products
+customers, fiscal_product_categories, fiscal_products, product_barcodes
 series, invoices, invoice_lines, invoice_customer_snapshots,
   invoice_payments, invoice_line_references
 idempotency_keys, local_print_jobs, print_attempts, audit_log
@@ -49,7 +49,9 @@ idempotency → series 占号 → invoice(+lines/snapshot/payments) → ORIGINAL
 
 **REMOTE 商品同步唯一写路径：** `ProcessBillSyncJob`（开票成功后）→ `UpsertFiscalProductByCode`（不覆盖 LOCAL）。
 
-**LOCAL 商品唯一写路径：** `UpsertLocalFiscalProduct`（API `POST /local/v1/products`）。
+**LOCAL 商品唯一写路径：** `UpsertLocalFiscalProduct`（API `POST /local/v1/products`），条码同事务经 `setProductBarcodes`。
+
+**开票行 EAN 唯一来源：** 新单 `insertSaleLines` → `productEAN`；NC/ND 抄原票行。导出只读 `invoice_lines.product_ean`，不读现在的商品库。
 
 **LOCAL 客户唯一写路径：** `UpsertLocalCustomer`（API `POST /local/v1/customers`）；开票绑 `customer_id` 仅 `ensureCustomerIDTx`。
 
