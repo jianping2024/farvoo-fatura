@@ -430,7 +430,7 @@ fiscal_products.product_code ◄── invoice_lines.product_code（历史行靠
 - 条码随商品整单保存：`POST /local/v1/products` 的 `barcodes` 是完整列表，列表里第一个标准码为主码；不传 `barcodes` 则不动。`create: true` 时编码已存在返回 `product_exists`。
 - 收银同步来的商品（`REMOTE_SYNC`）只读，不能录条码。
 
-**唯一写法：** 规则 `domain.ParseBarcode` / `domain.BarcodeLookupKey`；写表 `store.setProductBarcodes`；开票取 EAN `store.productEAN`。
+**唯一写法：** 规则 `domain.ParseBarcode` / `domain.BarcodeLookupKey`；写表 `store.setProductBarcodes`；开票取 EAN `store.productEAN`；扫码查商品 `store.LookupFiscalProduct`（先条码、后商品编码）。
 
 ### 6.9 `series`
 

@@ -269,7 +269,7 @@ M2（主进程 + 开票可用）；账单同步入草稿（已有）。宜在 **
 
 | # | 交付物 | 定义「完成」 | 状态 |
 |---|--------|----------------|------|
-| D2.6.1 | **LOCAL 商品 API** | `GET/POST /local/v1/products`；`UpsertLocalFiscalProduct` 唯一写路径 | **已完成**（0.3.99） |
+| D2.6.1 | **LOCAL 商品 API** | `GET/POST /local/v1/products`；`GET /local/v1/products/lookup?code=` 按条码、再按商品编码精确查一个（只限在售，查不到 404 `product_not_found`）；`UpsertLocalFiscalProduct` 唯一写路径 | **已完成**（0.3.99） |
 | D2.6.2 | **LOCAL 客户 API** | `GET/POST /local/v1/customers`；开票 `ensureCustomerIDTx` | **已完成**（0.3.99） |
 | D2.6.3 | **手动 FT API** | `POST /local/v1/fiscal-documents/manual` → `BuildManualSaleSnapshot` → `IssueDocument`；可选 `expected_total` = 屏幕显示的应收，与服务端算出的不一致时返回 409 `price_changed` + `prices`，不开票 | **已完成**（0.3.99） |
 | D2.6.4 | **手动 FT 回归** | `scripts/fiscal-manual-ft-regression.mjs` 全绿 | **已完成**（0.3.99） |

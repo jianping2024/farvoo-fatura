@@ -56,6 +56,24 @@ func handleListProducts(w http.ResponseWriter, r *http.Request, deps HandlerDeps
 	})
 }
 
+// handleLookupProduct answers a scan: one product or product_not_found, never a list.
+func handleLookupProduct(w http.ResponseWriter, r *http.Request, deps HandlerDeps) {
+	if deps.Fiscal == nil {
+		writeErr(w, http.StatusServiceUnavailable, "fiscal_unavailable", "fiscal service not configured")
+		return
+	}
+	row, err := deps.Fiscal.LookupFiscalProduct(r.URL.Query().Get("code"))
+	if errors.Is(err, store.ErrNotFound) {
+		writeErr(w, http.StatusNotFound, "product_not_found", "no active product with this barcode or code")
+		return
+	}
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "lookup_failed", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, row)
+}
+
 func handleUpsertProduct(w http.ResponseWriter, r *http.Request, deps HandlerDeps) {
 	if deps.Fiscal == nil {
 		writeErr(w, http.StatusServiceUnavailable, "fiscal_unavailable", "fiscal service not configured")

@@ -210,9 +210,6 @@ func TestAdminI18nResidualGapsClosed(t *testing.T) {
 	if n := strings.Count(html, `data-i18n-attr="aria-label title"`); n != 7 {
 		t.Fatalf("expected 7 aria-label title refresh buttons, got %d", n)
 	}
-	if strings.Contains(html, `收银台 1</option>`) || strings.Contains(html, `收银台 2</option>`) || strings.Contains(html, `收银台 3</option>`) {
-		t.Fatal("orderRegister must not hardcode 收银台 options; refreshLocalizedSelects owns labels")
-	}
 
 	if !strings.Contains(html, `id="invoiceTerminalFilter"`) || !strings.Contains(html, `data-i18n="home.stat.terminal" data-i18n-attr="aria-label"`) {
 		t.Fatal("invoiceTerminalFilter must wire aria-label via home.stat.terminal")

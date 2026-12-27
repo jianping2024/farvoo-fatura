@@ -222,6 +222,9 @@ func registerFiscalRoutes(mux *http.ServeMux, deps HandlerDeps) {
 	mux.HandleFunc("GET /local/v1/products", g(func(w http.ResponseWriter, r *http.Request) {
 		handleListProducts(w, r, deps)
 	}))
+	mux.HandleFunc("GET /local/v1/products/lookup", g(func(w http.ResponseWriter, r *http.Request) {
+		handleLookupProduct(w, r, deps)
+	}))
 	mux.HandleFunc("POST /local/v1/products", g(func(w http.ResponseWriter, r *http.Request) {
 		handleUpsertProduct(w, r, deps)
 	}))

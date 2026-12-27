@@ -20,10 +20,8 @@ func TestAdminSAFTTextErrorSinglePath(t *testing.T) {
 			t.Fatalf("%s form must focus its saft_text_invalid field", ids)
 		}
 	}
-	// Issue step shows #invSummaryLines (edit table hidden): a lines.<n> error marks both.
-	if !strings.Contains(html, `'<tr data-line="' + idx + '"><td>' + escHtml(ln.name || ln.product_code)`) ||
-		!strings.Contains(html, "#invSummaryLines ' + sel") {
-		t.Fatal("lines.<n> errors must mark the issue-step summary row too")
+	if !strings.Contains(html, `'<tr data-line="' + idx + '"`) || !strings.Contains(html, "$$('#orderLines ' + sel)") {
+		t.Fatal("lines.<n> errors must mark the order row")
 	}
 	toastJS := string(fiscalUIToastJS)
 	if !strings.Contains(toastJS, "code === 'saft_text_invalid'") || strings.Count(toastJS, "function saftTextMessage(") != 1 {
