@@ -69,6 +69,7 @@
   /**
    * o.root, o.input, o.list, o.missBox   elements (page, scan box, candidates, missed codes)
    * o.t(key), o.fmt(key, vars), o.esc(s), o.productHtml(p)
+   * o.scannerEnabled() false: nothing typed is ever taken for a scan
    * o.isActive()      page shown and no dialog open
    * o.isCovered()     page shown under a dialog
    * o.lookup(code)    → product, or null when no product has this exact code
@@ -92,6 +93,8 @@
     var searchTimer = null;
     var fieldBefore = { el: null, value: '', form: null };
     var selectOnClick = false;
+
+    function isBarcode(text) { return o.scannerEnabled() && BARCODE.test(text); }
 
     /** Scans run one after the other: none is lost and none overtakes another. */
     function enqueue(job) {
@@ -209,7 +212,7 @@
         var product;
         try {
           product = await o.lookup(entry.code);
-          if (!product && !BARCODE.test(entry.code)) {
+          if (!product && !isBarcode(entry.code)) {
             var n = await showMatches(entry.code, 1);
             // The next scan may already be in the box: then this text can only be reported as missed.
             if (n > 0 && !input.value) {
@@ -237,7 +240,7 @@
       searchSeq++;
       var text = input.value.trim();
       var code = parseOrderEntry(text).code;
-      if (!text || /^\d{6,}$/.test(code)) { closeList(); return; } // a number this long is a scan arriving
+      if (!text || (o.scannerEnabled() && /^\d{6,}$/.test(code))) { closeList(); return; } // a number this long is a scan arriving
       searchTimer = setTimeout(function () { showMatches(code, 1).catch(o.onError); }, SEARCH_DELAY_MS);
     });
     // The list must not take the focus: the next scan belongs in the box.
@@ -293,7 +296,7 @@
       }
       if (!isTextField(el)) return;
       e.preventDefault();
-      var scan = fieldBefore.el === el ? misplacedScan(el.value, fieldBefore.value) : null;
+      var scan = o.scannerEnabled() && fieldBefore.el === el ? misplacedScan(el.value, fieldBefore.value) : null;
       if (scan) {
         setField(el, fieldBefore.value);
         o.restoreForm(fieldBefore.form); // the digits may also have changed the type or the buyer
@@ -312,7 +315,7 @@
       if (behind && (e.key.length === 1 || e.key === 'Enter' || o.shortcuts[e.key])) e.preventDefault();
       if (!behind && isTextField(e.target)) { strayScan = ''; return; }
       if (e.key.length === 1) { strayScan += e.key; return; }
-      if (e.key === 'Enter' && BARCODE.test(strayScan)) {
+      if (e.key === 'Enter' && isBarcode(strayScan)) {
         e.preventDefault();
         errorBeep();
         o.onError({ error: 'order_dialog_open' });

@@ -523,12 +523,15 @@
       'order.tax': 'IVA',
       'order.gross': '含税合计',
       'order.lines_empty': '还没有商品 · 直接扫码就行',
+      'order.lines_empty.typed': '还没有商品 · 输入编码、名称，或点「选商品」',
       'order.scan_ph': '扫码，或输入编码、名称；3*编码 = 3 件',
+      'order.scan_ph.typed': '输入编码或名称；3*编码 = 3 件',
       'order.browse': '选商品',
       'order.list_more': '再显示一些（还有 {n} 个）',
       'order.miss': '没找到 {code}（{qty} 件），没有加进本单',
       'order.miss_drop': '不要了',
       'order.key_scan': '扫码框',
+      'order.key_scan.typed': '输入框',
       'order.key_line': '选行',
       'order.count': '{n} 种商品 · {qty} 件',
       'order.clear': '清空本单',
@@ -545,9 +548,11 @@
       'errors.product_not_found': '没有找到商品',
       'errors.bad_quantity': '数量不对，请重新输入',
       'errors.order_busy': '签发时扫的商品没有加进去，请再扫一次',
+      'errors.order_busy.typed': '签发时输入的内容没有加进去，请重新输入',
       'errors.order_dialog_open': '窗口开着，刚才扫的没有加进本单。请先关掉窗口再扫',
       'errors.order_misses': '有商品没找到，请先处理红色提示再签发',
       'errors.order_entry_open': '扫码框里还有内容没加进本单，请先按回车或清掉',
+      'errors.order_entry_open.typed': '输入框里还有内容没加进本单，请先按回车或清掉',
       'order.issue_print': '签发并打印（F9）',
       'order.toast.need_lines': '请先添加商品',
       'order.toast.price_updated': '{name} 价格已更新：{from} → {to}',
@@ -647,6 +652,7 @@
       'adjust.toast.ok_nc': '冲销成功',
       'products.new': '新建商品',
       'products.search_ph': '编码 / 名称 / 条码',
+      'products.search_ph.typed': '编码 / 名称',
       'products.empty_match': '未找到匹配商品',
       'products.empty': '暂无商品',
       'customers.new': '新建客户',
@@ -1250,12 +1256,15 @@
       'order.tax': 'IVA',
       'order.gross': 'Gross total',
       'order.lines_empty': 'No goods yet · just scan',
+      'order.lines_empty.typed': 'No goods yet · type a code or name, or press "Products"',
       'order.scan_ph': 'Scan, or type a code or name; 3*code = 3 units',
+      'order.scan_ph.typed': 'Type a code or name; 3*code = 3 units',
       'order.browse': 'Products',
       'order.list_more': 'Show more ({n} left)',
       'order.miss': '{code} not found ({qty}), not on this order',
       'order.miss_drop': 'Skip it',
       'order.key_scan': 'scan box',
+      'order.key_scan.typed': 'input box',
       'order.key_line': 'line',
       'order.count': '{n} products · {qty} units',
       'order.clear': 'Clear order',
@@ -1272,9 +1281,11 @@
       'errors.product_not_found': 'No product found',
       'errors.bad_quantity': 'Wrong quantity, please enter it again',
       'errors.order_busy': 'Goods scanned while issuing were not added. Please scan them again',
+      'errors.order_busy.typed': 'What was typed while issuing was not added. Please type it again',
       'errors.order_dialog_open': 'A window is open, so the scan was not added. Close it and scan again',
       'errors.order_misses': 'Some goods were not found. Deal with the red notice before issuing',
       'errors.order_entry_open': 'The scan box still holds text. Press Enter or clear it first',
+      'errors.order_entry_open.typed': 'The input box still holds text. Press Enter or clear it first',
       'order.issue_print': 'Issue & print (F9)',
       'order.toast.need_lines': 'Add items first',
       'order.toast.price_updated': '{name} price updated: {from} → {to}',
@@ -1374,6 +1385,7 @@
       'adjust.toast.ok_nc': 'Credit issued',
       'products.new': 'New product',
       'products.search_ph': 'Code / name / barcode',
+      'products.search_ph.typed': 'Code / name',
       'products.empty_match': 'No matching products',
       'products.empty': 'No products',
       'customers.new': 'New customer',
@@ -1977,12 +1989,15 @@
       'order.tax': 'IVA',
       'order.gross': 'Total com IVA',
       'order.lines_empty': 'Sem artigos · basta ler o código',
+      'order.lines_empty.typed': 'Sem artigos · escreva código ou nome, ou prima "Produtos"',
       'order.scan_ph': 'Leia o código, ou escreva código ou nome; 3*código = 3 unidades',
+      'order.scan_ph.typed': 'Escreva código ou nome; 3*código = 3 unidades',
       'order.browse': 'Produtos',
       'order.list_more': 'Mostrar mais (faltam {n})',
       'order.miss': '{code} não encontrado ({qty}), não está nesta venda',
       'order.miss_drop': 'Ignorar',
       'order.key_scan': 'leitura',
+      'order.key_scan.typed': 'caixa de entrada',
       'order.key_line': 'linha',
       'order.count': '{n} produtos · {qty} unidades',
       'order.clear': 'Limpar venda',
@@ -1999,9 +2014,11 @@
       'errors.product_not_found': 'Nenhum produto encontrado',
       'errors.bad_quantity': 'Quantidade errada, introduza-a de novo',
       'errors.order_busy': 'Os artigos lidos durante a emissão não foram adicionados. Leia-os de novo',
+      'errors.order_busy.typed': 'O que escreveu durante a emissão não foi adicionado. Escreva de novo',
       'errors.order_dialog_open': 'Há uma janela aberta e a leitura não foi adicionada. Feche-a e leia de novo',
       'errors.order_misses': 'Há artigos não encontrados. Resolva o aviso vermelho antes de emitir',
       'errors.order_entry_open': 'A caixa de leitura ainda tem texto. Prima Enter ou limpe-a',
+      'errors.order_entry_open.typed': 'A caixa de entrada ainda tem texto. Prima Enter ou limpe-a',
       'order.issue_print': 'Emitir e imprimir (F9)',
       'order.toast.need_lines': 'Adicione artigos primeiro',
       'order.toast.price_updated': 'Preço de {name} atualizado: {from} → {to}',
@@ -2101,6 +2118,7 @@
       'adjust.toast.ok_nc': 'Crédito emitido',
       'products.new': 'Novo produto',
       'products.search_ph': 'Código / nome / código de barras',
+      'products.search_ph.typed': 'Código / nome',
       'products.empty_match': 'Sem produtos correspondentes',
       'products.empty': 'Sem produtos',
       'customers.new': 'Novo cliente',
@@ -2188,6 +2206,7 @@
   };
 
   let current = 'zh';
+  let scanner = true;
 
   function normalize(raw) {
     const s = String(raw || '').toLowerCase();
@@ -2198,6 +2217,7 @@
 
   function t(key) {
     const b = BUNDLES[current] || BUNDLES.zh;
+    if (!scanner && b[key + '.typed'] != null) return b[key + '.typed'];
     if (b[key] != null) return b[key];
     const zh = BUNDLES.zh[key];
     return zh != null ? zh : key;
@@ -2212,11 +2232,11 @@
     });
   }
 
-  function apply(root) {
+  function apply(root, onlyKeys) {
     const scope = root || document;
     scope.querySelectorAll('[data-i18n]').forEach((el) => {
       const key = el.getAttribute('data-i18n');
-      if (!key) return;
+      if (!key || (onlyKeys && !onlyKeys(key))) return;
       const type = el.getAttribute('data-i18n-type');
       const val = type ? fmt(key, { type: type }) : t(key);
       const attr = el.getAttribute('data-i18n-attr');
@@ -2236,7 +2256,7 @@
     });
     scope.querySelectorAll('[data-i18n-html]').forEach((el) => {
       const key = el.getAttribute('data-i18n-html');
-      if (!key) return;
+      if (!key || (onlyKeys && !onlyKeys(key))) return;
       el.innerHTML = t(key);
     });
     document.documentElement.lang = current === 'zh' ? 'zh-Hans' : current;
@@ -2249,6 +2269,14 @@
     return current;
   }
 
+  /** Without a scanner, '<key>.typed' takes the place of '<key>'. Only those texts are redrawn: others
+   *  on the page may show a live state by now. */
+  function setScanner(on) {
+    if (scanner === !!on) return;
+    scanner = !!on;
+    apply(document, function (key) { return BUNDLES.zh[key + '.typed'] != null; });
+  }
+
   function getLocale() {
     return current;
   }
@@ -2257,5 +2285,5 @@
     return Object.keys(BUNDLES.zh);
   }
 
-  global.FiscalAdminI18n = { t, fmt, apply, setLocale, getLocale, normalize, bundleKeys };
+  global.FiscalAdminI18n = { t, fmt, apply, setLocale, setScanner, getLocale, normalize, bundleKeys };
 })(typeof window !== 'undefined' ? window : globalThis);
