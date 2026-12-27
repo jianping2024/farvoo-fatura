@@ -116,6 +116,9 @@ func handleLogout(w http.ResponseWriter, r *http.Request, deps HandlerDeps) {
 		writeErr(w, http.StatusServiceUnavailable, "session_unavailable", "session manager not configured")
 		return
 	}
+	if s := SessionFromContext(r.Context()); s != nil {
+		sm.End(*s)
+	}
 	sm.ClearSessionCookie(w)
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
