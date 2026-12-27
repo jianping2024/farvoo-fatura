@@ -2,13 +2,14 @@
 /**
  * Audit log UI + GET /local/v1/audit-log regression (design D-A.6).
  */
-import { spawn, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { mkdirSync, rmSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   loginOperator, envWithCookie, DEFAULT_PIN, uatJson, ensureAdminSession,
   fiscalAgentTestEnv,
+  startFiscalLocal, stopAgent,
 } from './fiscal-session-helper.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -27,20 +28,16 @@ function record(name, ok, note) {
 }
 
 function startAgent() {
-  return spawn('go', ['run', './cmd/fiscal-local'], {
-    cwd: agent,
-    env: fiscalAgentTestEnv({
-      FISCAL_BIND: bind,
-      FISCAL_DB: dbPath,
-      FISCAL_DATA_DIR: dataDir,
-      FISCAL_STORE_ID: storeId,
-      FISCAL_ALLOW_LOCAL_PROVISION: '1',
-      FISCAL_AT_ENV: 'mock',
-      FISCAL_SEED: '0',
-      FISCAL_ALLOW_DEV_KEY: '1',
-    }),
-    stdio: 'ignore',
-  });
+  return startFiscalLocal(agent, fiscalAgentTestEnv({
+    FISCAL_BIND: bind,
+    FISCAL_DB: dbPath,
+    FISCAL_DATA_DIR: dataDir,
+    FISCAL_STORE_ID: storeId,
+    FISCAL_ALLOW_LOCAL_PROVISION: '1',
+    FISCAL_AT_ENV: 'mock',
+    FISCAL_SEED: '0',
+    FISCAL_ALLOW_DEV_KEY: '1',
+  }));
 }
 
 async function waitHealth() {
@@ -127,8 +124,7 @@ async function main() {
     const beforePurge = spawnSync('sqlite3', [dbPath, `SELECT COUNT(*) FROM audit_log WHERE id='audit-old-1'`], { encoding: 'utf8' });
     record('seeded old audit row', String(beforePurge.stdout).trim() === '1');
 
-    proc.kill('SIGTERM');
-    try { spawnSync('pkill', ['-f', 'fiscal-local']); } catch { /* */ }
+    stopAgent(proc);
     await new Promise((r) => setTimeout(r, 1200));
     proc = startAgent();
     await waitHealth();
@@ -172,7 +168,7 @@ async function main() {
 
     finish();
   } finally {
-    try { proc.kill('SIGTERM'); } catch { /* */ }
+    stopAgent(proc);
   }
 }
 

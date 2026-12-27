@@ -2,13 +2,14 @@
 /**
  * P1-S security hardening regression (IP rate limit, session secret, anonymous status).
  */
-import { spawn, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { mkdirSync, rmSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   loginOperator, envWithCookie, DEFAULT_PIN, runUat, uatJson,
   ensureAdminSession, fiscalAgentTestEnv, FISCAL_UAT_SESSION_SECRET,
+  startFiscalLocal, stopAgent,
 } from './fiscal-session-helper.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -28,20 +29,16 @@ function record(name, ok, note) {
 }
 
 function startAgent(extraEnv = {}) {
-  return spawn('go', ['run', './cmd/fiscal-local', '-fiscal-standalone'], {
-    cwd: agent,
-    env: fiscalAgentTestEnv({
-      FISCAL_BIND: bind,
-      FISCAL_DB: dbPath,
-      FISCAL_DATA_DIR: dataDir,
-      FISCAL_STORE_ID: storeId,
-      FISCAL_ALLOW_LOCAL_PROVISION: '1',
-      FISCAL_AT_ENV: 'mock',
-      FISCAL_SEED: '0',
-      ...extraEnv,
-    }),
-    stdio: 'ignore',
-  });
+  return startFiscalLocal(agent, fiscalAgentTestEnv({
+    FISCAL_BIND: bind,
+    FISCAL_DB: dbPath,
+    FISCAL_DATA_DIR: dataDir,
+    FISCAL_STORE_ID: storeId,
+    FISCAL_ALLOW_LOCAL_PROVISION: '1',
+    FISCAL_AT_ENV: 'mock',
+    FISCAL_SEED: '0',
+    ...extraEnv,
+  }));
 }
 
 async function waitHealth(ms = 8000) {
@@ -73,18 +70,14 @@ async function main() {
   if (existsSync(dbPath)) rmSync(dbPath);
   if (existsSync(dataDir)) rmSync(dataDir, { recursive: true });
 
-  const prodProc = spawn('go', ['run', './cmd/fiscal-local'], {
-    cwd: agent,
-    env: {
-      ...process.env,
-      FISCAL_BIND: '127.0.0.1:17885',
-      FISCAL_DB: join(agent, 'data', 'fiscal-p1s-prod-fail.db'),
-      FISCAL_DATA_DIR: join(agent, 'data', 'fiscal-p1s-prod-fail-secure'),
-      FISCAL_STORE_ID: 'store-prod-fail',
-      FISCAL_AT_ENV: 'mock',
-      FISCAL_SEED: '0',
-    },
-    stdio: 'ignore',
+  const prodProc = startFiscalLocal(agent, {
+    ...process.env,
+    FISCAL_BIND: '127.0.0.1:17885',
+    FISCAL_DB: join(agent, 'data', 'fiscal-p1s-prod-fail.db'),
+    FISCAL_DATA_DIR: join(agent, 'data', 'fiscal-p1s-prod-fail-secure'),
+    FISCAL_STORE_ID: 'store-prod-fail',
+    FISCAL_AT_ENV: 'mock',
+    FISCAL_SEED: '0',
   });
   await new Promise((r) => setTimeout(r, 2500));
   let prodHealthy = false;
@@ -93,7 +86,7 @@ async function main() {
     prodHealthy = r.ok;
   } catch { /* expected */ }
   record('production without SESSION_SECRET does not serve health', !prodHealthy);
-  try { prodProc.kill('SIGTERM'); } catch { /* */ }
+  stopAgent(prodProc);
 
   const proc = startAgent({ FISCAL_ALLOW_DEV_KEY: '1' });
   try {
@@ -159,7 +152,7 @@ async function main() {
     spawnSync('sqlite3', [dbPath,
       `DELETE FROM audit_log WHERE entity_type='operator' AND entity_id LIKE 'login_fail:%';`]);
   } finally {
-    try { proc.kill('SIGTERM'); } catch { /* */ }
+    stopAgent(proc);
   }
 
   const failed = results.filter((r) => r.status === 'fail');

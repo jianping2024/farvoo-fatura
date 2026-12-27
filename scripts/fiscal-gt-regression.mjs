@@ -3,7 +3,10 @@
  * GT (guia de transporte) regression — GT-01…08 (mock AT transport).
  * No skips.
  */
-import { ensureOwnerSession, setFiscalProfileViaDb, envWithCookie, fiscalAgentTestEnv } from './fiscal-session-helper.mjs';
+import {
+  ensureOwnerSession, setFiscalProfileViaDb, envWithCookie, fiscalAgentTestEnv,
+  startFiscalLocal, stopAgent,
+} from './fiscal-session-helper.mjs';
 import { spawn } from 'node:child_process';
 import { mkdirSync, rmSync, existsSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
@@ -151,7 +154,7 @@ async function main() {
     FISCAL_AT_ENV: 'mock',
     FISCAL_ALLOW_LOCAL_PROVISION: '1',
   });
-  const child = spawn('go', ['run', './cmd/fiscal-local'], { cwd: agent, env: childEnv, stdio: ['ignore', 'pipe', 'pipe'] });
+  const child = startFiscalLocal(agent, childEnv);
   let boot = '';
   child.stdout.on('data', (d) => (boot += d));
   child.stderr.on('data', (d) => (boot += d));
@@ -163,7 +166,7 @@ async function main() {
     catch { await new Promise((r) => setTimeout(r, 250)); }
   }
   record('stack-health', healthy, healthy ? base : boot.slice(-500));
-  if (!healthy) { child.kill('SIGTERM'); process.exit(1); }
+  if (!healthy) { stopAgent(child); process.exit(1); }
 
   try {
     // GT-07: no GT series; ready_to_issue still OK
@@ -245,7 +248,7 @@ async function main() {
   } catch (e) {
     record('fatal', false, String(e && e.message ? e.message : e).slice(0, 400));
   } finally {
-    child.kill('SIGTERM');
+    stopAgent(child);
   }
 
   const failed = results.filter((r) => r.status !== 'pass');

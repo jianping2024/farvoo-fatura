@@ -11,6 +11,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   ensureAdminSession, envWithCookie, loginOperator, DEFAULT_PIN, setFiscalProfileViaDb,
+  startFiscalLocal, stopAgent,
 } from './fiscal-session-helper.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -159,7 +160,7 @@ async function main() {
     FISCAL_STATION_PRINTERS_JSON: JSON.stringify({ 'st-uat': 'memory:st-uat' }),
     FISCAL_STATION_META_JSON: JSON.stringify([{ id: 'st-uat', label: 'UAT' }]),
   });
-  const child = spawn('go', ['run', './cmd/fiscal-local'], { cwd: agent, env: childEnv, stdio: ['ignore', 'pipe', 'pipe'] });
+  const child = startFiscalLocal(agent, childEnv);
   let boot = '';
   child.stdout.on('data', (d) => (boot += d));
   child.stderr.on('data', (d) => (boot += d));
@@ -172,7 +173,7 @@ async function main() {
   }
   if (!healthy) {
     console.error('stack-health failed', boot.slice(-800));
-    child.kill('SIGTERM');
+    stopAgent(child);
     process.exit(1);
   }
 
@@ -180,7 +181,7 @@ async function main() {
     await setupFiscal();
   } catch (e) {
     console.error('setup failed', e);
-    child.kill('SIGTERM');
+    stopAgent(child);
     process.exit(1);
   }
 
@@ -417,7 +418,7 @@ async function main() {
   skip('C5.3-hw', '真热敏（环境不可用）');
   skip('C7.2-hw', '真机换机（环境不可用）');
 
-  child.kill('SIGTERM');
+  stopAgent(child);
 
   const extras = [
     ['C8.1', 'scripts/fiscal-gr-regression.mjs'],

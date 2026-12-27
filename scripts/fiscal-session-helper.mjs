@@ -29,8 +29,11 @@ export function fiscalAgentTestEnv(extra = {}) {
  * wrapper leaves the agent alive and keeps this script's pipes (and the script) open.
  * The agent is also stopped whenever this script ends, for any reason.
  */
-export function startFiscalLocal(cwd, env, args = ['run', './cmd/fiscal-local']) {
-  const child = spawn('go', args, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
+export function startFiscalLocal(cwd, env) {
+  const child = spawn('go', ['run', './cmd/fiscal-local'], { cwd, env, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
+  // Keep the pipes flowing even when the caller does not read them, or the agent would block.
+  child.stdout.resume();
+  child.stderr.resume();
   // Own process group: Ctrl+C or a crash in this script no longer reaches the agent by itself.
   process.on('exit', () => stopAgent(child));
   for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => process.exit(1));
