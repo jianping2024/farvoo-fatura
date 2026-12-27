@@ -66,7 +66,7 @@ func (s *FiscalService) ProcessBillSyncJob(ctx context.Context, job billsync.Clo
 		return s.reprintForBillSync(ctx, in.ReprintDocumentID)
 	}
 
-	prior, err := s.db.GetTicketSale(s.storeID, billsync.SourceSystem, in.Ticket.TicketID)
+	prior, err := s.db.GetTicketSale(s.storeID, domain.SourceFarvoo, in.Ticket.TicketID)
 	if err == nil {
 		return issueResult(prior), nil
 	}

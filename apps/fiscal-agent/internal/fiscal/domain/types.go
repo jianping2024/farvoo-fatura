@@ -61,6 +61,10 @@ const (
 	PrintReprint  PrintPurpose = "REPRINT"
 )
 
+// SourceFarvoo is SaleSnapshot.SourceSystem of a sale collected in the restaurant cloud, which opens
+// the cash drawer itself when the payment is confirmed.
+const SourceFarvoo = "farvoo"
+
 // SaleSnapshot is the only business input Fiscal Core accepts for issuance.
 type SaleSnapshot struct {
 	SourceSystem   string            `json:"source_system"`

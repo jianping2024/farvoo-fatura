@@ -20,6 +20,7 @@ type BuildInput struct {
 	InvoiceNo                 string
 	IssuedAt                  string
 	TableDisplayName          string
+	SourceSystem              string // sale documents only
 	LegalName                 string
 	BusinessName              string
 	TaxRegistrationNumber     string
@@ -119,6 +120,7 @@ func BuildPayload(in BuildInput) (*Payload, string, error) {
 		IssuedAt:         in.IssuedAt,
 		Locale:           locale.NormalizeInvoiceLocale(in.InvoiceLocale),
 		TableDisplayName: strings.TrimSpace(in.TableDisplayName),
+		SourceSystem:     in.SourceSystem,
 		Merchant: MerchantBlock{
 			LegalName:                 in.LegalName,
 			BusinessName:              in.BusinessName,

@@ -55,6 +55,16 @@ func TestShouldAppendCashDrawerKick(t *testing.T) {
 	if ShouldAppendCashDrawerKick(&card) {
 		t.Fatal("CARD must not kick")
 	}
+	collectedInFarvoo := *base
+	collectedInFarvoo.SourceSystem = domain.SourceFarvoo
+	if ShouldAppendCashDrawerKick(&collectedInFarvoo) {
+		t.Fatal("Farvoo opened the drawer at collection; its invoice must not kick again")
+	}
+	manual := *base
+	manual.SourceSystem = "manual"
+	if !ShouldAppendCashDrawerKick(&manual) {
+		t.Fatal("cash invoice issued on this PC should kick")
+	}
 	reprint := *base
 	reprint.PrintPurpose = string(domain.PrintReprint)
 	if ShouldAppendCashDrawerKick(&reprint) {
