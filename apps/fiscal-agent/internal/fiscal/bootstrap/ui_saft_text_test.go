@@ -21,7 +21,7 @@ func TestAdminSAFTTextErrorSinglePath(t *testing.T) {
 		}
 	}
 	// Issue step shows #invSummaryLines (edit table hidden): a lines.<n> error marks both.
-	if !strings.Contains(html, `'<tr data-line="' + idx + '"><td>' + (ln.name || ln.product_code)`) ||
+	if !strings.Contains(html, `'<tr data-line="' + idx + '"><td>' + escHtml(ln.name || ln.product_code)`) ||
 		!strings.Contains(html, "#invSummaryLines ' + sel") {
 		t.Fatal("lines.<n> errors must mark the issue-step summary row too")
 	}

@@ -8,6 +8,9 @@ import { spawn } from 'node:child_process';
 import { mkdirSync, rmSync, existsSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  ensureAdminSession, envWithCookie, FISCAL_UAT_SESSION_SECRET, startFiscalLocal, DEFAULT_PIN,
+} from './fiscal-session-helper.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const root = join(__dirname, '..');
@@ -33,8 +36,9 @@ function run(cmd, args, opts = {}) {
   });
 }
 
+let uatEnv = { FISCAL_UAT_BASE: base };
 async function uatCmd(...args) {
-  return (await run(process.execPath, [uat, ...args], { env: { ...process.env, FISCAL_UAT_BASE: base } })).trim();
+  return (await run(process.execPath, [uat, ...args], { env: { ...process.env, ...uatEnv } })).trim();
 }
 
 async function uatJson(...args) {
@@ -54,8 +58,9 @@ async function main() {
   Object.assign(childEnv, {
     FISCAL_DB: dbPath, FISCAL_DATA_DIR: dataDir, FISCAL_BIND: bind,
     FISCAL_STORE_ID: 'store-demo-001', FISCAL_AT_ENV: 'mock', FISCAL_ALLOW_LOCAL_PROVISION: '1',
+    FISCAL_SESSION_SECRET: FISCAL_UAT_SESSION_SECRET,
   });
-  const child = spawn('go', ['run', './cmd/fiscal-local'], { cwd: agent, env: childEnv, stdio: ['ignore', 'pipe', 'pipe'] });
+  const child = startFiscalLocal(agent, childEnv);
   child.stdout.on('data', (d) => process.stdout.write(d));
   child.stderr.on('data', (d) => process.stderr.write(d));
 
@@ -65,6 +70,8 @@ async function main() {
   }
 
   const pem = readFileSync(pemPath, 'utf8');
+  const { cookie } = ensureAdminSession(base);
+  uatEnv = envWithCookie(base, cookie);
   await uatCmd('req', 'PUT', '/local/v1/setup/taxpayer', '--body', JSON.stringify({
     tax_registration_number: '517535009', legal_name: 'Farvoo Demo Lda',
     address_detail: 'Rua Demo 1', city: 'Lisboa', postal_code: '1000-001',
@@ -80,7 +87,7 @@ async function main() {
   }
   await uatCmd('req', 'POST', '/local/v1/setup/activate', '--body', JSON.stringify({ product_private_key_pem: pem }));
   await uatCmd('req', 'PUT', '/local/v1/setup/operator', '--body', JSON.stringify({
-    id: 'op-demo-cashier', role: 'cashier', display_name: 'Demo', can_issue_nc: true,
+    id: 'op-demo-cashier', role: 'cashier', display_name: 'Demo', can_issue_nc: true, pin: DEFAULT_PIN,
   }));
 
   const fs = await uatJson('req', 'POST', '/local/v1/fiscal-documents', '--body', JSON.stringify({
@@ -98,8 +105,7 @@ async function main() {
   console.log('\nM6 UAT ready:', base);
   console.log('Admin:', base + '/admin');
   console.log('FS for debit UAT:', fs.invoice_no, '| id:', fs.document_id);
-  console.log('Login: pick mode → any 4-digit PIN → 设置 §3 看 ND/FS 系列 → 发票 → 打开 FS → 借记');
-  process.on('SIGINT', () => { child.kill('SIGTERM'); process.exit(0); });
+  console.log('Login: Admin UAT, PIN = DEFAULT_PIN in scripts/fiscal-session-helper.mjs → 设置 §3 看 ND/FS 系列 → 发票 → 打开 FS → 借记');
 }
 
 main().catch((e) => { console.error(e); process.exit(1); });

@@ -168,9 +168,9 @@ func (s *FiscalService) IssueManualTransportNote(ctx context.Context, in catalog
 			vat = *in.RecipientIsVATPayer
 		}
 	}
-	snap, err := catalog.BuildManualSaleSnapshot(s.db, in)
+	snap, err := s.manualSnapshot(in)
 	if err != nil {
-		return nil, coded(ErrCodeValidationFailed, err.Error())
+		return nil, err
 	}
 	applyManualRecipient(&snap, in, vat)
 	return s.IssueTransportNote(ctx, domain.TransportNoteRequest{

@@ -2,7 +2,9 @@
 /**
  * M3 + M3.1 NC regression: series, permission, partial credit, idempotency, print payload.
  */
-import { ensureOwnerSession, setFiscalProfileViaDb, envWithCookie, loginOperator, fiscalAgentTestEnv } from './fiscal-session-helper.mjs';
+import {
+  ensureOwnerSession, setFiscalProfileViaDb, envWithCookie, loginOperator, fiscalAgentTestEnv, startFiscalLocal, stopAgent,
+} from './fiscal-session-helper.mjs';
 import { spawn } from 'node:child_process';
 import { mkdirSync, rmSync, existsSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
@@ -81,7 +83,7 @@ async function setupFiscal() {
   }));
   if (sess.operatorId) {
     await uatCmd('req', 'PUT', '/local/v1/setup/operator', '--body', JSON.stringify({
-      id: sess.operatorId, role: 'owner', display_name: 'Owner UAT', can_issue_nc: true,
+      id: sess.operatorId, role: 'admin', display_name: 'Admin UAT', can_issue_nc: true,
     }));
   }
   await uatCmd('req', 'PUT', '/local/v1/setup/operator', '--body', JSON.stringify({
@@ -167,10 +169,9 @@ async function main() {
     FISCAL_STORE_ID: 'store-demo-001',
     FISCAL_AT_ENV: 'mock',
     FISCAL_ALLOW_LOCAL_PROVISION: '1',
+    FISCAL_STATION_PRINTERS_JSON: JSON.stringify({ 'st-uat': 'tcp:127.0.0.1:9100' }),
   });
-  const child = spawn('go', ['run', './cmd/fiscal-local'], {
-    cwd: agent, env: childEnv, stdio: ['ignore', 'pipe', 'pipe'],
-  });
+  const child = startFiscalLocal(agent, childEnv);
   let boot = '';
   child.stdout.on('data', (d) => (boot += d));
   child.stderr.on('data', (d) => (boot += d));
@@ -182,14 +183,14 @@ async function main() {
     catch { await new Promise((r) => setTimeout(r, 250)); }
   }
   record('stack-health', healthy, healthy ? base : boot.slice(-500));
-  if (!healthy) { child.kill('SIGTERM'); process.exit(1); }
+  if (!healthy) { stopAgent(child); process.exit(1); }
 
   try {
     await setupFiscal();
     record('setup-ft-nc-series', true);
   } catch (e) {
     record('setup-ft-nc-series', false, String(e));
-    child.kill('SIGTERM');
+    stopAgent(child);
     process.exit(1);
   }
 
@@ -197,12 +198,13 @@ async function main() {
     const stAnon = JSON.parse((await run(process.execPath, [uat, 'req', 'GET', '/local/v1/setup/status'], {
       env: { ...process.env, FISCAL_UAT_BASE: base },
     })).trim());
-    record('setup-nc-series-ok', stAnon.nc_series_ok === true && !!stAnon.nc_series_code);
-    // Anonymous status must not expose session can_issue_nc.
-    record('setup-ready-to-credit-needs-perm', stAnon.ready_to_credit === false && stAnon.nc_series_ok === true);
+    // Anonymous callers only get SetupStatusPublic: no series, no credit permission.
+    record('setup-anon-hides-series-and-permission',
+      stAnon.nc_series_ok === undefined && stAnon.nc_series_code === undefined && stAnon.ready_to_credit === undefined);
+    const st = await uatJson('req', 'GET', '/local/v1/setup/status');
+    record('setup-nc-series-ok', st.nc_series_ok === true && !!st.nc_series_code);
   } catch (e) {
     record('setup-nc-series-ok', false, String(e));
-    record('setup-ready-to-credit-needs-perm', false, String(e));
   }
 
   try {
@@ -217,6 +219,10 @@ async function main() {
   // M3.1: permission denied before enable (cashier without can_issue_nc)
   let ftPerm;
   const cashierEnv = envWithCookie(base, loginOperator(base, 'cashier-m3', '654321'));
+  const stCashier = JSON.parse(await run(process.execPath, [uat, 'req', 'GET', '/local/v1/setup/status'], {
+    env: { ...process.env, ...cashierEnv },
+  }));
+  record('setup-ready-to-credit-needs-perm', stCashier.ready_to_credit === false && stCashier.nc_series_ok === true);
   try {
     ftPerm = await uatJson('req', 'POST', '/local/v1/fiscal-documents', '--body', JSON.stringify({
       request_id: `m3-perm-ft-${Date.now()}`,
@@ -265,7 +271,7 @@ async function main() {
     record('issue-ft-two-lines', ftPartial.document_status === 'SIGNED', ftPartial.invoice_no);
   } catch (e) {
     record('issue-ft-two-lines', false, String(e));
-    child.kill('SIGTERM');
+    stopAgent(child);
     process.exit(1);
   }
 
@@ -348,7 +354,7 @@ async function main() {
     record('issue-ft', ft.document_status === 'SIGNED', ft.invoice_no);
   } catch (e) {
     record('issue-ft', false, String(e));
-    child.kill('SIGTERM');
+    stopAgent(child);
     process.exit(1);
   }
 
@@ -364,6 +370,7 @@ async function main() {
   const ncReqId = `m3-nc-${Date.now()}`;
   const ncBody = {
     request_id: ncReqId,
+    station_id: 'st-uat',
     operator_id: 'op-demo-cashier',
     reason: 'Devolucao total M3',
     credit_full: true,
@@ -375,7 +382,7 @@ async function main() {
     record('issue-nc-full', nc.document_type === 'NC' && String(nc.invoice_no).includes('NC'), nc.invoice_no);
   } catch (e) {
     record('issue-nc-full', false, String(e));
-    child.kill('SIGTERM');
+    stopAgent(child);
     process.exit(1);
   }
 
@@ -449,7 +456,7 @@ async function main() {
     record('nc-detail-no-credit-remaining', false, String(e));
   }
 
-  child.kill('SIGTERM');
+  stopAgent(child);
   const failed = results.filter((r) => r.status === 'fail');
   console.log('\n=== M3/M3.1 SUMMARY ===');
   for (const r of results) console.log(`${r.status}\t${r.name}\t${r.note}`);

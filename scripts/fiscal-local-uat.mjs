@@ -12,7 +12,7 @@
  * Env:
  *   FISCAL_UAT_BASE (default http://127.0.0.1:17880)
  */
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 
@@ -38,7 +38,7 @@ function mergeCookies(existing, setCookies) {
 function usage(exit = 1) {
   console.error(`fiscal-local-uat:
   stack-health
-  req METHOD PATH [--body JSON]
+  req METHOD PATH [--body JSON] [--out FILE]   (--out saves the body byte for byte, e.g. SAF-T XML)
   login OPERATOR_ID PIN
   wait-json METHOD PATH --path a.b [--equals v] [--timeout-ms N]
   assert-db --db PATH --sql 'SELECT ...' [--expect-count N]
@@ -70,7 +70,7 @@ function getPath(obj, path) {
     .reduce((o, k) => (o == null ? undefined : o[k]), obj);
 }
 
-async function req(method, path, body) {
+async function send(method, path, body) {
   const headers = {};
   if (body) headers['Content-Type'] = 'application/json';
   if (cookieJar) headers.Cookie = cookieJar;
@@ -81,6 +81,11 @@ async function req(method, path, body) {
   });
   const setCookies = typeof r.headers.getSetCookie === 'function' ? r.headers.getSetCookie() : [];
   if (setCookies.length) cookieJar = mergeCookies(cookieJar, setCookies);
+  return r;
+}
+
+async function req(method, path, body) {
+  const r = await send(method, path, body);
   const text = await r.text();
   let json = null;
   try {
@@ -176,6 +181,17 @@ else if (cmd === 'req') {
   const method = args._[1];
   const path = args._[2];
   if (!method || !path) usage();
+  if (args.out) {
+    const res = await send(method, path, args.body);
+    const bytes = Buffer.from(await res.arrayBuffer());
+    if (res.status >= 400) {
+      console.error(bytes.toString('utf8'));
+      process.exit(1);
+    }
+    writeFileSync(args.out, bytes);
+    console.log(JSON.stringify({ ok: true, out: args.out, bytes: bytes.length }));
+    process.exit(0);
+  }
   const r = await req(method, path, args.body);
   console.log(JSON.stringify(r.json));
   if (r.status >= 400) process.exit(1);

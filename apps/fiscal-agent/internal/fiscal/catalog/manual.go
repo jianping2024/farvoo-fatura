@@ -35,6 +35,7 @@ type ManualIssueInput struct {
 	PaymentMethod        string
 	Tendered             string // CASH only; empty → no tendered/change
 	TableDisplayName     string
+	ExpectedTotal        string // total shown to the customer; empty → not checked
 	Lines                []ManualLineInput
 	ProformaID           string // optional; sale → PF link
 	DeliveryNoteIDs      []string // optional; FT → GR links
@@ -44,6 +45,23 @@ type ManualIssueInput struct {
 	MovementStartAt      string
 	RecipientIsVATPayer  *bool  // GR/GT customer; nil → default true
 	MovementPurpose      string // GT: transfer | customer
+}
+
+// CurrentPrice is a catalogue line's price as it would be invoiced now.
+type CurrentPrice struct {
+	ProductCode    string `json:"product_code"`
+	UnitPriceGross string `json:"unit_price_gross"`
+	VATRatePercent string `json:"vat_rate_percent"`
+}
+
+// PriceChangedError: the document would not cost what the customer was shown.
+type PriceChangedError struct {
+	Shown, Total string
+	Prices       []CurrentPrice
+}
+
+func (e *PriceChangedError) Error() string {
+	return fmt.Sprintf("catalog: total is %s, not the %s shown", e.Total, e.Shown)
 }
 
 // BuildManualSaleSnapshot is the ONLY builder for manual FT → IssueDocument.
@@ -59,6 +77,7 @@ func BuildManualSaleSnapshot(db *store.DB, in ManualIssueInput) (domain.SaleSnap
 		return domain.SaleSnapshot{}, fmt.Errorf("catalog: lines required")
 	}
 	outLines := make([]domain.SaleLine, 0, len(in.Lines))
+	var prices []CurrentPrice
 	for i, ln := range in.Lines {
 		code := strings.TrimSpace(ln.ProductCode)
 		qty := strings.TrimSpace(ln.Quantity)
@@ -75,6 +94,7 @@ func BuildManualSaleSnapshot(db *store.DB, in ManualIssueInput) (domain.SaleSnap
 			saft = row.SaftName
 			price = row.UnitPriceGross
 			vatPercent = row.VATRate
+			prices = append(prices, CurrentPrice{ProductCode: row.ProductCode, UnitPriceGross: price, VATRatePercent: vatPercent})
 			if display == "" {
 				display = code
 			}
@@ -115,6 +135,15 @@ func BuildManualSaleSnapshot(db *store.DB, in ManualIssueInput) (domain.SaleSnap
 		return domain.SaleSnapshot{}, fmt.Errorf("catalog: %w", err)
 	}
 	total := compliance.Money2(sum.Gross)
+	if shown := strings.TrimSpace(in.ExpectedTotal); shown != "" {
+		want, err := compliance.ParseDecimal(shown)
+		if err != nil {
+			return domain.SaleSnapshot{}, fmt.Errorf("catalog: expected_total: %w", err)
+		}
+		if !want.Equal(sum.Gross) {
+			return domain.SaleSnapshot{}, &PriceChangedError{Shown: shown, Total: total, Prices: prices}
+		}
+	}
 	pay := domain.NormalizePaymentMethod(in.PaymentMethod)
 	if !domain.IsKnownPaymentMethod(pay) {
 		return domain.SaleSnapshot{}, fmt.Errorf("catalog: unknown payment_method %q", pay)

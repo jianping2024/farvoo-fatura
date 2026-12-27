@@ -7,7 +7,9 @@ import { spawn } from 'node:child_process';
 import { mkdirSync, rmSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ensureOwnerSession, envWithCookie } from './fiscal-session-helper.mjs';
+import {
+  ensureOwnerSession, envWithCookie, startFiscalLocal, stopAgent,
+} from './fiscal-session-helper.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const root = join(__dirname, '..');
@@ -65,6 +67,7 @@ async function main() {
     FISCAL_STORE_ID: 'store-demo-001',
     FISCAL_SEED: '1',
     FISCAL_ALLOW_DEV_KEY: '1',
+    FISCAL_ALLOW_LOCAL_PROVISION: '1',
     FISCAL_AT_ENV: 'mock',
     FISCAL_STATION_PRINTERS_JSON: JSON.stringify({
       '2951b0b2-aaaa-bbbb-cccc-ddddeeeeffff': 'tcp:172.20.10.3:9100',
@@ -76,15 +79,7 @@ async function main() {
     ]),
   });
 
-  const child = spawn(
-    'go',
-    ['run', './cmd/fiscal-local'],
-    {
-      cwd: agent,
-      env: childEnv,
-      stdio: ['ignore', 'pipe', 'pipe'],
-    },
-  );
+  const child = startFiscalLocal(agent, childEnv);
   let boot = '';
   child.stdout.on('data', (d) => (boot += d));
   child.stderr.on('data', (d) => (boot += d));
@@ -106,7 +101,7 @@ async function main() {
   }
   record('stack-health', healthy, healthy ? base : boot.slice(-400));
   if (!healthy) {
-    child.kill('SIGTERM');
+    stopAgent(child);
     process.exit(1);
   }
 
@@ -117,7 +112,7 @@ async function main() {
     record('owner-session', !!cookie);
   } catch (e) {
     record('owner-session', false, String(e));
-    child.kill('SIGTERM');
+    stopAgent(child);
     process.exit(1);
   }
 
@@ -157,7 +152,7 @@ async function main() {
     record('issue-ft', !!issue.document_id && issue.document_status === 'SIGNED', issue.invoice_no);
   } catch (e) {
     record('issue-ft', false, String(e));
-    child.kill('SIGTERM');
+    stopAgent(child);
     process.exit(1);
   }
 
@@ -335,7 +330,7 @@ async function main() {
     record('list-printers-station-labels', false, String(e));
   }
 
-  child.kill('SIGTERM');
+  stopAgent(child);
   const failed = results.filter((r) => r.status === 'fail');
   console.log('\n=== SUMMARY ===');
   for (const r of results) console.log(`${r.status}\t${r.name}\t${r.note}`);

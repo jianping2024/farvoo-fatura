@@ -347,7 +347,7 @@ async function main() {
     const exp = await uatJson('req', 'POST', '/local/v1/saft/exports', '--body', JSON.stringify({
       year, month,
     }));
-    const xml = await uatCmd('req', 'GET', `/local/v1/saft/exports/${exp.export_id}/download`, '--raw');
+    const xml = await uatCmd('req', 'GET', `/local/v1/saft/exports/${exp.export_id}/download`);
     const types = ['FT', 'FS', 'FR', 'NC', 'ND'].every((t) => xml.includes(`<InvoiceType>${t}</InvoiceType>`));
     (types && exp.validation_status === 'VALID' ? pass : fail)(
       'C5.1',

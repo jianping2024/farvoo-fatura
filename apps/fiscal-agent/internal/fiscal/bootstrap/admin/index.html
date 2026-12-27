@@ -2423,10 +2423,25 @@
     return Math.round(ln.discount * ln.qty / ln.sourceQty * 100) / 100;
   }
 
+  /** Decimal text → BigInt digits + scale, so amounts round like the server and not like a float. */
+  function decimalParts(v) {
+    const n = Number(v);
+    const s = Number.isFinite(n) ? (/e/i.test(String(n)) ? n.toFixed(12) : String(n)) : '0';
+    const dot = s.indexOf('.');
+    return { digits: BigInt(s.replace('.', '')), scale: dot < 0 ? 0 : s.length - dot - 1 };
+  }
+
+  /** ONLY quantity × price → 2 decimals, half up (compliance.PriceLine). */
+  function multiplyMoney(qty, price) {
+    const a = decimalParts(qty), b = decimalParts(price);
+    const unit = BigInt(10) ** BigInt(a.scale + b.scale);
+    return Number((a.digits * b.digits * BigInt(200) + unit) / (unit * BigInt(2))) / 100;
+  }
+
   /** ONLY preview of one order line → paid gross/net/tax (mirrors compliance.PriceLine; vat is percent). */
   function orderLineMoney(ln) {
     const taken = ln.before != null && ln.qty === ln.sourceQty;
-    const before = taken ? ln.before : Math.round((Number(ln.qty) || 0) * (Number(ln.price) || 0) * 100) / 100;
+    const before = taken ? ln.before : multiplyMoney(ln.qty, ln.price);
     const ratePct = Number(ln.vat);
     const rate = ((isFinite(ratePct) ? ratePct : 23) / 100);
     const discount = orderLineDiscount(ln);
@@ -2434,6 +2449,14 @@
     const net = Math.round((gross / (1 + rate)) * 100) / 100;
     const tax = Math.round((gross - net) * 100) / 100;
     return { gross: gross, net: net, tax: tax, discount: discount };
+  }
+
+  /** Typed quantity: update this row and the totals; redrawing the table would drop the caret. */
+  function syncOrderLineRow(row, ln) {
+    const money = orderLineMoney(ln);
+    row.querySelector('[data-line-discount]').innerHTML = orderLineDiscountHtml(money.discount);
+    row.querySelector('[data-line-gross]').textContent = money.gross.toFixed(2);
+    renderOrderMoneyBox(currentOrder);
   }
 
   function orderLineDiscountHtml(discount) {
@@ -4388,11 +4411,12 @@
     tbody.innerHTML = currentOrder.lines.map((ln, idx) => {
       const money = orderLineMoney(ln);
       return '<tr data-line="' + idx + '">' +
-        '<td>' + (ln.name || ln.product_code || FiscalAdminI18n.t('nav.products')) + orderLineDiscountHtml(money.discount) + '</td>' +
+        '<td>' + escHtml(ln.name || ln.product_code || FiscalAdminI18n.t('nav.products')) +
+        '<span data-line-discount>' + orderLineDiscountHtml(money.discount) + '</span></td>' +
         '<td><input class="line-input" type="number" min="0.0001" step="any" value="' + ln.qty + '" data-qty="' + idx + '" /></td>' +
         '<td>' + Number(ln.price).toFixed(2) + '</td>' +
         '<td>' + fmtVatPercent(ln.vat) + '</td>' +
-        '<td>' + money.gross.toFixed(2) + '</td>' +
+        '<td data-line-gross>' + money.gross.toFixed(2) + '</td>' +
         '<td><button type="button" class="ghost" data-del-line="' + idx + '">' + FiscalAdminI18n.t('common.delete') + '</button></td></tr>';
     }).join('');
     renderOrderMoneyBox(currentOrder);
@@ -4403,7 +4427,7 @@
     if (!order) { tbody.innerHTML = ''; return; }
     let html = order.lines.map((ln, idx) => {
       const money = orderLineMoney(ln);
-      return '<tr data-line="' + idx + '"><td>' + (ln.name || ln.product_code) + orderLineDiscountHtml(money.discount) + '</td><td>' + ln.qty + ' × ' + Number(ln.price).toFixed(2) +
+      return '<tr data-line="' + idx + '"><td>' + escHtml(ln.name || ln.product_code) + orderLineDiscountHtml(money.discount) + '</td><td>' + ln.qty + ' × ' + Number(ln.price).toFixed(2) +
         ' · ' + fmtVatPercent(ln.vat) + '</td><td>' + money.gross.toFixed(2) + '</td></tr>';
     }).join('');
     const b = orderMoneyBreakdown(order);
@@ -4423,6 +4447,22 @@
     showView('order-new');
   }
 
+  /** ONLY reset of the invoice form (buyer, type, payment, transport): every new order starts empty. */
+  function resetOrderForm() {
+    ['invNif', 'invName', 'invTendered',
+      'invGrAddress', 'invGrCity', 'invGrPostal',
+      'invShipFrom', 'invShipFromCity', 'invShipFromPostal',
+      'invShipTo', 'invShipToCity', 'invShipToPostal'].forEach(id => { $('#' + id).value = ''; });
+    clearTransferPrefill();
+    clearTransportAddressInvalid();
+    clearSAFTTextField(ORDER_SAFT_FIELDS);
+    $('#invMovementPurpose').value = 'transfer';
+    setSelectValue($('#invPay'), 'CASH');
+    setSelectValue($('#docType'), pickEnabledDocType(DEFAULT_SALE_DOC, enabledManualDocTypes(setupStatusCache), DEFAULT_SALE_DOC));
+    refreshMovementStartDefaults();
+    syncRecipientVatFromNif(); // #invRecipientVat
+  }
+
   function newBlankOrder() {
     const id = genOrderId();
     currentOrder = {
@@ -4439,6 +4479,7 @@
       /** One id per order: a retry after a lost reply must not issue twice. */
       requestId: 'req-order-' + id + '-' + Date.now()
     };
+    resetOrderForm();
     openOrderEditor(currentOrder);
   }
 
@@ -5190,6 +5231,24 @@
     }
   }
 
+  /** Refused as price_changed: show the current catalogue prices; the cashier confirms and issues again. */
+  function applyCurrentPrices(prices) {
+    currentOrder.lines.forEach(ln => {
+      const now = ln.product_code && prices.find(p => p.product_code === ln.product_code);
+      if (!now) return;
+      const price = Number(now.unit_price_gross);
+      if (price !== ln.price) {
+        toast(FiscalAdminI18n.fmt('order.toast.price_updated', {
+          name: ln.name || ln.product_code, from: fmtMoney(ln.price), to: fmtMoney(price)
+        }), 'info');
+      }
+      ln.price = price;
+      ln.vat = now.vat_rate_percent;
+    });
+    renderOrderLines();
+    renderInvoiceSummary(currentOrder);
+  }
+
   async function issueCurrentOrder() {
     if (!currentOrder || currentOrder.status === 'issued') return;
     const sid = requireStation();
@@ -5324,6 +5383,7 @@
       customer_name: name,
       payment_method: pay,
       tendered: tender.tendered,
+      expected_total: orderCashTenderDue().toFixed(2),
       lines
     };
     if (currentOrder.proformaId) body.proforma_id = currentOrder.proformaId;
@@ -5350,6 +5410,7 @@
       res = await j('POST', '/local/v1/fiscal-documents/manual', body);
     } catch (er) {
       focusSAFTTextField(er, ORDER_SAFT_FIELDS);
+      if (er && er.error === 'price_changed') applyCurrentPrices(er.prices || []);
       if (er && er.error === 'transport_address_incomplete' && er.field && er.part) {
         clearTransportAddressInvalid();
         const id = transportAddressInputId(String(er.field), String(er.part));
@@ -5907,7 +5968,7 @@
     if (!inp || !currentOrder) return;
     const idx = Number(inp.dataset.qty);
     currentOrder.lines[idx].qty = Number(inp.value) || 0;
-    renderOrderLines();
+    syncOrderLineRow(inp.closest('tr'), currentOrder.lines[idx]);
   });
 
   $('#orderLines').addEventListener('click', e => {
@@ -6088,6 +6149,12 @@
   $('#btnConfirmOrder').onclick = () => withBusy($('#btnConfirmOrder'), FiscalAdminI18n.t('common.confirming'), async () => {
     if (!currentOrder) return;
     if (!currentOrder.lines.length) { toast(FiscalAdminI18n.t('order.toast.need_lines'), 'error'); return; }
+    const badQty = currentOrder.lines.findIndex(ln => !(ln.qty > 0));
+    if (badQty >= 0) {
+      toast(FiscalAdminI18n.t('order.toast.bad_qty'), 'error');
+      $('#orderLines [data-qty="' + badQty + '"]').focus();
+      return;
+    }
     if (mode === 'restaurant') {
       currentOrder.sourceLabel = FiscalAdminI18n.t('orders.source.manual');
     } else {
