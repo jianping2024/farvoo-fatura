@@ -7,7 +7,9 @@ import { spawn } from 'node:child_process';
 import { mkdirSync, rmSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loginOperator, DEFAULT_PIN, envWithCookie, fiscalAgentTestEnv } from './fiscal-session-helper.mjs';
+import {
+  loginOperator, DEFAULT_PIN, envWithCookie, fiscalAgentTestEnv, startFiscalLocal, stopAgent,
+} from './fiscal-session-helper.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const root = join(__dirname, '..');
@@ -66,11 +68,7 @@ async function main() {
     FISCAL_STATION_PRINTERS_JSON: JSON.stringify({ 'st-uat': 'tcp:127.0.0.1:9100' }),
   }));
 
-  const child = spawn('go', ['run', './cmd/fiscal-local'], {
-    cwd: agent,
-    env: childEnv,
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
+  const child = startFiscalLocal(agent, childEnv);
   let boot = '';
   child.stdout.on('data', (d) => (boot += d));
   child.stderr.on('data', (d) => (boot += d));
@@ -88,7 +86,7 @@ async function main() {
   }
   record('stack-health', healthy, healthy ? base : boot.slice(-400));
   if (!healthy) {
-    child.kill('SIGTERM');
+    stopAgent(child);
     process.exit(1);
   }
 
@@ -203,7 +201,7 @@ async function main() {
   } catch (e) {
     record('reprint-flow', false, String(e.message || e).slice(0, 200));
   } finally {
-    child.kill('SIGTERM');
+    stopAgent(child);
   }
 
   const failed = results.filter((r) => r.status === 'fail');

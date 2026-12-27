@@ -3,7 +3,7 @@
  * Shared fiscal session helpers for regression scripts.
  * Uses fiscal-local-uat.mjs with cookie jar (FISCAL_UAT_COOKIE).
  */
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
@@ -21,6 +21,26 @@ export function fiscalAgentTestEnv(extra = {}) {
     FISCAL_SESSION_SECRET: FISCAL_UAT_SESSION_SECRET,
     ...extra,
   };
+}
+
+/**
+ * Start fiscal-local in its own process group. `go run` does not forward signals to the
+ * program it builds, so the whole group must be stopped with stopAgent; killing only the
+ * wrapper leaves the agent alive and keeps this script's pipes (and the script) open.
+ * The agent is also stopped whenever this script ends, for any reason.
+ */
+export function startFiscalLocal(cwd, env, args = ['run', './cmd/fiscal-local']) {
+  const child = spawn('go', args, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
+  // Own process group: Ctrl+C or a crash in this script no longer reaches the agent by itself.
+  process.on('exit', () => stopAgent(child));
+  for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => process.exit(1));
+  return child;
+}
+
+export function stopAgent(child) {
+  try {
+    process.kill(-child.pid, 'SIGTERM');
+  } catch { /* already gone */ }
 }
 
 export function runUat(args, env = {}) {

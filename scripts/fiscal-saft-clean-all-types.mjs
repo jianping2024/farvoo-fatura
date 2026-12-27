@@ -4,11 +4,12 @@
  * Issues FT/FS/FR/NC/ND/PF/RG/GR/GT → export SAF-T → assert VALID + XSD.
  */
 import { spawn } from 'node:child_process';
-import { mkdirSync, rmSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync, existsSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   ensureOwnerSession, setFiscalProfileViaDb, envWithCookie, fiscalAgentTestEnv,
+  startFiscalLocal, stopAgent,
 } from './fiscal-session-helper.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -112,21 +113,7 @@ async function main() {
     FISCAL_AT_ENV: 'mock',
     FISCAL_ALLOW_LOCAL_PROVISION: '1',
   });
-  // Prefer a prebuilt binary (sandbox Go module cache is often broken).
-  const bin = process.env.FISCAL_LOCAL_BIN || '/tmp/fiscal-local-saft-clean';
-  const child = existsSync(bin)
-    ? spawn(bin, [], { cwd: agent, env: childEnv, stdio: ['ignore', 'pipe', 'pipe'] })
-    : spawn('/opt/homebrew/bin/go', ['run', './cmd/fiscal-local'], {
-      cwd: agent,
-      env: {
-        ...childEnv,
-        GOPATH: `${process.env.HOME}/go`,
-        GOMODCACHE: `${process.env.HOME}/go/pkg/mod`,
-        GOCACHE: `${process.env.HOME}/Library/Caches/go-build`,
-        GOTOOLCHAIN: 'local',
-      },
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
+  const child = startFiscalLocal(agent, childEnv);
   let boot = '';
   child.stdout.on('data', (d) => (boot += d));
   child.stderr.on('data', (d) => (boot += d));
@@ -139,7 +126,7 @@ async function main() {
   }
   record('stack-health', healthy, healthy ? base : boot.slice(-800));
   if (!healthy) {
-    child.kill('SIGTERM');
+    stopAgent(child);
     process.exit(1);
   }
 
@@ -148,7 +135,7 @@ async function main() {
     record('setup', true);
   } catch (e) {
     record('setup', false, String(e));
-    child.kill('SIGTERM');
+    stopAgent(child);
     process.exit(1);
   }
 
@@ -258,8 +245,8 @@ async function main() {
     }));
     record('export-saft-VALID', exp.validation_status === 'VALID',
       `status=${exp.validation_status} count=${exp.invoice_count} errors=${JSON.stringify(exp.validation_errors || [])}`);
-    const xml = await uatCmd('req', 'GET', `/local/v1/saft/exports/${exp.export_id}/download`, '--raw');
-    writeFileSync(outXml, xml);
+    await uatCmd('req', 'GET', `/local/v1/saft/exports/${exp.export_id}/download`, '--out', outXml);
+    const xml = readFileSync(outXml, 'latin1');
     record('export-file', existsSync(outXml), outXml);
 
     const markers = {
@@ -296,7 +283,7 @@ async function main() {
     record('xsd-check', false, String(e).slice(0, 500));
   }
 
-  child.kill('SIGTERM');
+  stopAgent(child);
   const failed = results.filter((r) => r.status === 'fail');
   console.log('\n--- summary ---');
   console.log(JSON.stringify({

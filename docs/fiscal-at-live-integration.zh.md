@@ -368,7 +368,7 @@ apps/fiscal-agent/internal/fiscal/at/
 
 关闭条件 1–3 全过。下一刀 **A3**（prod 门禁）。
 
-**遗留（另立，不挡 A2）：** SAF-T `DocumentStatus`/`SourceBilling`（§7.2.1）；非纳税人 `CustomerTaxID=999999990` 与手册核对；部分回归脚本 `go run` 子进程 SIGTERM 后 node 不退出；`fiscal-m1-regression` 缺会话 cookie（已补 `FISCAL_ALLOW_DEV_KEY`，setup 仍需改用 `ensureOwnerSession`）。
+**遗留（另立，不挡 A2）：** SAF-T `DocumentStatus`/`SourceBilling`（§7.2.1）；非纳税人 `CustomerTaxID=999999990` 与手册核对。~~部分回归脚本 `go run` 子进程 SIGTERM 后 node 不退出；`fiscal-m1-regression` 缺会话 cookie~~（2026-12-27 已修：`fiscal-session-helper.mjs` 的 `startFiscalLocal` / `stopAgent`，m1 改用 `ensureAdminSession`）。
 
 ---
 

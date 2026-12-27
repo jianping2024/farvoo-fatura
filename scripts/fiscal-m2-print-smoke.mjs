@@ -5,6 +5,7 @@
  * fake-printer sees ATCUD → bad printer leaves invoice SIGNED.
  */
 import { spawn } from 'node:child_process';
+import { connect } from 'node:net';
 import { mkdirSync, rmSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,8 +14,8 @@ import { ensureAdminSession, envWithCookie, setFiscalProfileViaDb } from './fisc
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const root = join(__dirname, '..');
 const agent = join(root, 'apps', 'fiscal-agent');
-const base = 'http://127.0.0.1:17882';
-const bind = '127.0.0.1:17882';
+// The Agent never reads FISCAL_BIND: ui_lan_config.go resolveFiscalListenBind fixes the port.
+const base = 'http://127.0.0.1:17880';
 const uat = join(root, 'scripts', 'fiscal-local-uat.mjs');
 const pemPath = join(agent, 'internal', 'fiscal', 'testdata', 'dev_signing_key.pem');
 const fakeLog = join(agent, 'data', 'fake-printer-m2.log');
@@ -120,7 +121,6 @@ async function main() {
       PATH: `/opt/homebrew/bin:${process.env.PATH}`,
       FISCAL_DB: dbPath,
       FISCAL_DATA_DIR: secureDir,
-      FISCAL_BIND: bind,
       FISCAL_STORE_ID: 'store-demo-001',
       FISCAL_AT_ENV: 'mock',
       FISCAL_ALLOW_LOCAL_PROVISION: '1',
@@ -288,6 +288,14 @@ async function main() {
     /* */
   }
   await new Promise((r) => setTimeout(r, 400));
+
+  // The rest is only meaningful if nothing answers on the printer port any more.
+  const portClosed = await new Promise((resolve) => {
+    const sock = connect(9100, '127.0.0.1');
+    sock.on('connect', () => { sock.destroy(); resolve(false); });
+    sock.on('error', () => resolve(true));
+  });
+  record('printer-really-off', portClosed);
 
   const requestId2 = `m2-fail-${Date.now()}`;
   try {

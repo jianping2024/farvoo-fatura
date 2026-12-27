@@ -165,6 +165,7 @@ func handleIssueManualFT(w http.ResponseWriter, r *http.Request, deps HandlerDep
 		PaymentMethod       string                    `json:"payment_method"`
 		Tendered            string                    `json:"tendered"`
 		TableDisplayName    string                    `json:"table_display_name"`
+		ExpectedTotal       string                    `json:"expected_total"`
 		Lines               []catalog.ManualLineInput `json:"lines"`
 		ProformaID          string                    `json:"proforma_id"`
 		DeliveryNoteIDs     []string                  `json:"delivery_note_ids"`
@@ -202,7 +203,7 @@ func handleIssueManualFT(w http.ResponseWriter, r *http.Request, deps HandlerDep
 		CustomerAddress: body.CustomerAddress, CustomerCity: body.CustomerCity,
 		CustomerPostalCode: body.CustomerPostalCode,
 		PaymentMethod: body.PaymentMethod, Tendered: body.Tendered,
-		TableDisplayName: body.TableDisplayName, Lines: body.Lines,
+		TableDisplayName: body.TableDisplayName, ExpectedTotal: body.ExpectedTotal, Lines: body.Lines,
 		ProformaID: body.ProformaID, DeliveryNoteIDs: body.DeliveryNoteIDs,
 		ValidUntil: body.ValidUntil,
 		ShipFrom: body.ShipFrom, ShipTo: body.ShipTo,

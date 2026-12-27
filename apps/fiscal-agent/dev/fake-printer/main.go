@@ -42,13 +42,36 @@ func env(k, def string) string {
 
 func handleConn(conn net.Conn, name string) {
 	defer conn.Close()
-	_ = conn.SetReadDeadline(time.Now().Add(30 * time.Second))
-	data, err := io.ReadAll(conn)
-	if err != nil && len(data) == 0 {
-		log.Printf("[%s] read: %v", name, err)
+	// The Agent keeps one socket open across jobs, so a pause in the data ends a ticket, not EOF.
+	const ticketGap = 300 * time.Millisecond
+	var data []byte
+	buf := make([]byte, 4096)
+	for {
+		deadline := time.Time{} // idle between tickets: wait forever
+		if len(data) > 0 {
+			deadline = time.Now().Add(ticketGap)
+		}
+		_ = conn.SetReadDeadline(deadline)
+		n, err := conn.Read(buf)
+		data = append(data, buf[:n]...)
+		if err == nil {
+			continue
+		}
+		if len(data) > 0 {
+			printTicket(name, data)
+			data = nil
+		}
+		if ne, ok := err.(net.Error); ok && ne.Timeout() {
+			continue
+		}
+		if err != io.EOF {
+			log.Printf("[%s] read: %v", name, err)
+		}
 		return
 	}
+}
 
+func printTicket(name string, data []byte) {
 	fmt.Printf("\n[%s] ═══════ ticket (%d bytes) ═══════\n", name, len(data))
 	fmt.Print(decodeEscPos(data))
 	fmt.Printf("[%s] ═══════ end ═══════\n\n", name)

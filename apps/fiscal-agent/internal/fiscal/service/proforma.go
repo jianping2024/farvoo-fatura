@@ -92,9 +92,9 @@ func (s *FiscalService) IssueManualProforma(ctx context.Context, in catalog.Manu
 	if strings.TrimSpace(in.PaymentMethod) == "" {
 		in.PaymentMethod = "CASH" // PF ignores payments; snapshot builder still needs a known method
 	}
-	snap, err := catalog.BuildManualSaleSnapshot(s.db, in)
+	snap, err := s.manualSnapshot(in)
 	if err != nil {
-		return nil, coded(ErrCodeValidationFailed, err.Error())
+		return nil, err
 	}
 	return s.IssueProforma(ctx, domain.ProformaRequest{
 		StoreID:             s.storeID,

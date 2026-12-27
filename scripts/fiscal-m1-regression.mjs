@@ -8,6 +8,9 @@ import { spawn } from 'node:child_process';
 import { mkdirSync, rmSync, existsSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  DEFAULT_PIN, ensureAdminSession, envWithCookie, startFiscalLocal, stopAgent,
+} from './fiscal-session-helper.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const root = join(__dirname, '..');
@@ -33,10 +36,11 @@ function run(cmd, args, opts = {}) {
   });
 }
 
+let uatEnv = { FISCAL_UAT_BASE: base };
 async function uatCmd(...args) {
   return (
     await run(process.execPath, [uat, ...args], {
-      env: { ...process.env, FISCAL_UAT_BASE: base },
+      env: { ...process.env, ...uatEnv },
     })
   ).trim();
 }
@@ -72,12 +76,9 @@ async function main() {
     FISCAL_AT_ENV: 'mock',
     FISCAL_ALLOW_DEV_KEY: '1',
     FISCAL_ALLOW_LOCAL_PROVISION: '1',
+    FISCAL_STATION_PRINTERS_JSON: JSON.stringify({ 'st-uat': 'tcp:127.0.0.1:9100' }),
   });
-  const child = spawn('go', ['run', './cmd/fiscal-local'], {
-    cwd: agent,
-    env: childEnv,
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
+  const child = startFiscalLocal(agent, childEnv);
   let boot = '';
   child.stdout.on('data', (d) => (boot += d));
   child.stderr.on('data', (d) => (boot += d));
@@ -95,9 +96,12 @@ async function main() {
   }
   record('stack-health', healthy, healthy ? base : boot.slice(-500));
   if (!healthy) {
-    child.kill('SIGTERM');
+    stopAgent(child);
     process.exit(1);
   }
+
+  const { cookie } = ensureAdminSession(base);
+  uatEnv = envWithCookie(base, cookie);
 
   // 1) issue without setup → series_missing
   try {
@@ -130,7 +134,6 @@ async function main() {
     );
     record('issue-before-setup-fails', false, 'expected error');
   } catch (e) {
-    const ok = String(e).includes('series_missing') || String(e).includes('series_missing');
     // uat req exits 1 and throws with JSON in message
     const msg = String(e);
     record('issue-before-setup-fails', msg.includes('series_missing') || msg.includes('signer_not_ready'), msg.slice(-200));
@@ -221,7 +224,7 @@ async function main() {
       'PUT',
       '/local/v1/setup/operator',
       '--body',
-      JSON.stringify({ id: 'op-demo-cashier', role: 'cashier', display_name: 'Demo Cashier' }),
+      JSON.stringify({ id: 'op-demo-cashier', role: 'cashier', display_name: 'Demo Cashier', pin: DEFAULT_PIN }),
     );
     record('setup-operator', true);
   } catch (e) {
@@ -231,6 +234,7 @@ async function main() {
   const requestId = `m1-${Date.now()}`;
   const body = {
     request_id: requestId,
+    station_id: 'st-uat',
     operator_id: 'op-demo-cashier',
     document_type: 'FT',
     snapshot: {
@@ -268,7 +272,7 @@ async function main() {
     );
   } catch (e) {
     record('issue-ft', false, String(e));
-    child.kill('SIGTERM');
+    stopAgent(child);
     process.exit(1);
   }
 
@@ -313,7 +317,7 @@ async function main() {
     record('hash-length', false, String(e));
   }
 
-  child.kill('SIGTERM');
+  stopAgent(child);
   const failed = results.filter((r) => r.status === 'fail');
   console.log('\n=== M1 SUMMARY ===');
   for (const r of results) console.log(`${r.status}\t${r.name}\t${r.note}`);

@@ -849,7 +849,8 @@ func writeCoded(w http.ResponseWriter, err error) {
 			service.ErrCodeSeriesAlreadyActive, service.ErrCodeSeriesCodeTaken,
 			service.ErrCodeCreditNotAllowed, service.ErrCodeCreditAmountExceeded, service.ErrCodeIdempotencyConflict,
 			service.ErrCodeReceiptNotAllowed, service.ErrCodeReceiptAmountExceeded,
-			service.ErrCodeNoInvoices, service.ErrCodeReprintNotAllowed, service.ErrCodeClockRollback:
+			service.ErrCodeNoInvoices, service.ErrCodeReprintNotAllowed, service.ErrCodeClockRollback,
+			service.ErrCodePriceChanged:
 			status = http.StatusConflict
 		case service.ErrCodeSAFTIntegrityError:
 			status = http.StatusConflict
@@ -870,6 +871,9 @@ func writeCoded(w http.ResponseWriter, err error) {
 		}
 		if ce.Part != "" {
 			body["part"] = ce.Part
+		}
+		if ce.Prices != nil {
+			body["prices"] = ce.Prices
 		}
 		writeJSON(w, status, body)
 		return

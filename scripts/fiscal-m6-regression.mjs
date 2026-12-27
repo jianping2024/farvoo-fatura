@@ -6,6 +6,9 @@ import { spawn } from 'node:child_process';
 import { mkdirSync, rmSync, existsSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  ensureAdminSession, envWithCookie, FISCAL_UAT_SESSION_SECRET, startFiscalLocal, stopAgent, DEFAULT_PIN,
+} from './fiscal-session-helper.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const root = join(__dirname, '..');
@@ -32,8 +35,9 @@ function run(cmd, args, opts = {}) {
   });
 }
 
+let uatEnv = { FISCAL_UAT_BASE: base };
 async function uatCmd(...args) {
-  return (await run(process.execPath, [uat, ...args], { env: { ...process.env, FISCAL_UAT_BASE: base } })).trim();
+  return (await run(process.execPath, [uat, ...args], { env: { ...process.env, ...uatEnv } })).trim();
 }
 
 async function uatJson(...args) {
@@ -48,6 +52,8 @@ function record(name, ok, note) {
 
 async function setupFiscal() {
   const pem = readFileSync(pemPath, 'utf8');
+  const { cookie } = ensureAdminSession(base);
+  uatEnv = envWithCookie(base, cookie);
   await uatCmd('req', 'PUT', '/local/v1/setup/taxpayer', '--body', JSON.stringify({
     tax_registration_number: '517535009', legal_name: 'Farvoo Demo Lda',
     address_detail: 'Rua Demo 1', city: 'Lisboa', postal_code: '1000-001',
@@ -63,7 +69,7 @@ async function setupFiscal() {
   }
   await uatCmd('req', 'POST', '/local/v1/setup/activate', '--body', JSON.stringify({ product_private_key_pem: pem }));
   await uatCmd('req', 'PUT', '/local/v1/setup/operator', '--body', JSON.stringify({
-    id: 'op-demo-cashier', role: 'cashier', display_name: 'Demo', can_issue_nc: true,
+    id: 'op-demo-cashier', role: 'cashier', display_name: 'Demo', can_issue_nc: true, pin: DEFAULT_PIN,
   }));
 }
 
@@ -101,8 +107,9 @@ async function main() {
   Object.assign(childEnv, {
     FISCAL_DB: dbPath, FISCAL_DATA_DIR: dataDir, FISCAL_BIND: bind,
     FISCAL_STORE_ID: 'store-demo-001', FISCAL_AT_ENV: 'mock', FISCAL_ALLOW_LOCAL_PROVISION: '1',
+    FISCAL_SESSION_SECRET: FISCAL_UAT_SESSION_SECRET,
   });
-  const child = spawn('go', ['run', './cmd/fiscal-local'], { cwd: agent, env: childEnv, stdio: ['ignore', 'pipe', 'pipe'] });
+  const child = startFiscalLocal(agent, childEnv);
   let boot = '';
   child.stdout.on('data', (d) => (boot += d));
   child.stderr.on('data', (d) => (boot += d));
@@ -114,14 +121,14 @@ async function main() {
     catch { await new Promise((r) => setTimeout(r, 250)); }
   }
   record('stack-health', healthy, healthy ? base : boot.slice(-500));
-  if (!healthy) { child.kill('SIGTERM'); process.exit(1); }
+  if (!healthy) { stopAgent(child); process.exit(1); }
 
   try {
     await setupFiscal();
     record('setup-fiscal', true);
   } catch (e) {
     record('setup-fiscal', false, String(e));
-    child.kill('SIGTERM');
+    stopAgent(child);
     process.exit(1);
   }
 
@@ -133,7 +140,7 @@ async function main() {
     record('issue-ft-fs-fr', ft.document_type === 'FT' && fs.document_type === 'FS' && fr.document_type === 'FR');
   } catch (e) {
     record('issue-ft-fs-fr', false, String(e));
-    child.kill('SIGTERM');
+    stopAgent(child);
     process.exit(1);
   }
 
@@ -198,7 +205,9 @@ async function main() {
     const exp = await uatJson('req', 'POST', '/local/v1/saft/exports', '--body', JSON.stringify({
       operator_id: 'op-demo-cashier', year, month,
     }));
-    const xml = await uatCmd('req', 'GET', `/local/v1/saft/exports/${exp.export_id}/download`, '--raw');
+    const xmlPath = join(dataDir, 'saft.xml');
+    await uatCmd('req', 'GET', `/local/v1/saft/exports/${exp.export_id}/download`, '--out', xmlPath);
+    const xml = readFileSync(xmlPath, 'latin1');
     const hasTypes = ['<InvoiceType>FT</InvoiceType>', '<InvoiceType>NC</InvoiceType>',
       '<InvoiceType>FS</InvoiceType>', '<InvoiceType>FR</InvoiceType>', '<InvoiceType>ND</InvoiceType>']
       .every((t) => xml.includes(t));
@@ -207,7 +216,7 @@ async function main() {
     record('saft-includes-m6-types', false, String(e));
   }
 
-  child.kill('SIGTERM');
+  stopAgent(child);
   const failed = results.filter((r) => r.status === 'fail');
   console.log('\n--- summary ---');
   console.log(JSON.stringify({ pass: results.length - failed.length, fail: failed.length, results }, null, 2));

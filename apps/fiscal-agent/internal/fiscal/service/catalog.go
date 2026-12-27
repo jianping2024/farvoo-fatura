@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -27,7 +28,7 @@ func (s *FiscalService) IssueManualFT(ctx context.Context, in catalog.ManualIssu
 	if strings.EqualFold(strings.TrimSpace(in.DocumentType), string(domain.DocumentGT)) {
 		return s.IssueManualTransportNote(ctx, in, operatorID, stationID, fiscalTerminalID, fiscalTerminalLabel)
 	}
-	snap, err := catalog.BuildManualSaleSnapshot(s.db, in)
+	snap, err := s.manualSnapshot(in)
 	if err != nil {
 		return nil, err
 	}
@@ -46,6 +47,27 @@ func (s *FiscalService) IssueManualFT(ctx context.Context, in catalog.ManualIssu
 		ProformaID:          strings.TrimSpace(in.ProformaID),
 		DeliveryNoteIDs:     in.DeliveryNoteIDs,
 	}, docType)
+}
+
+// manualSnapshot is the ONLY caller of catalog.BuildManualSaleSnapshot (sale, PF, GR, GT). It returns
+// coded errors, or store.ErrConflict when the price moved after this request was already issued.
+func (s *FiscalService) manualSnapshot(in catalog.ManualIssueInput) (domain.SaleSnapshot, error) {
+	snap, err := catalog.BuildManualSaleSnapshot(s.db, in)
+	if err == nil {
+		return snap, nil
+	}
+	var pc *catalog.PriceChangedError
+	if !errors.As(err, &pc) {
+		return snap, coded(ErrCodeValidationFailed, err.Error())
+	}
+	_, prior := s.db.GetByRequestID(s.storeID, in.RequestID)
+	if prior == nil {
+		return snap, store.ErrConflict
+	}
+	if !errors.Is(prior, store.ErrNotFound) {
+		return snap, prior
+	}
+	return snap, &CodedError{Code: ErrCodePriceChanged, Msg: pc.Error(), Prices: pc.Prices}
 }
 
 // ListFiscalProducts proxies store (legacy full list; prefer ListFiscalProductsPaged).

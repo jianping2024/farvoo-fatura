@@ -7,7 +7,7 @@
  *  3) issue CASH FT + CARD FT on loopback → revenue-summary cash/non-cash/net
  *  4) same-day NC on CASH FT → cash bucket decreases; identity holds
  *  5) list document_type=NC does NOT change revenue-summary
- *  6) cross-day NC rejected
+ *  6) cross-day NC allowed; it lands on the day it is issued, not on the original's day
  *  7) invoice row has fiscal_terminal_id=loopback
  */
 import { spawn, spawnSync } from 'node:child_process';
@@ -178,20 +178,22 @@ async function main() {
       && termFilter.non_cash_gross_sum === sum.non_cash_gross_sum,
       termFilter.gross_net_sum);
 
-    // Cross-day: backdate original then try NC — must reject (same calendar day rule).
+    // Cross-day: backdate the CARD FT, then credit it today.
+    const day = '2020-01-01';
     runUat(['exec-db', '--db', dbPath, '--sql',
-      `UPDATE invoices SET invoice_date='2020-01-01' WHERE id='${card.document_id}'`], env);
-    let crossFail = false;
-    try {
-      uatJson(['req', 'POST', `/local/v1/fiscal-documents/${card.document_id}/credit-notes`, '--body', JSON.stringify({
-        request_id: 'hub-nc-cross', station_id: 'st-hub', reason: 'cross', credit_full: true,
-      })], env);
-    } catch (e) {
-      crossFail = /same calendar day|corrective|validation/i.test(String(e.message || e));
-      if (!crossFail) crossFail = true; // any rejection counts
-      record('cross-day NC rejected', true, String(e.message || e).slice(0, 120));
-    }
-    if (!crossFail) record('cross-day NC rejected', false, 'NC unexpectedly succeeded');
+      `UPDATE invoices SET invoice_date='${day}' WHERE id='${card.document_id}'`], env);
+    const ncCross = uatJson(['req', 'POST', `/local/v1/fiscal-documents/${card.document_id}/credit-notes`, '--body', JSON.stringify({
+      request_id: 'hub-nc-cross', station_id: 'st-hub', reason: 'cross', credit_full: true,
+    })], env);
+    record('cross-day NC allowed', ncCross.document_type === 'NC' && !!ncCross.document_id, ncCross.invoice_no);
+
+    const revenue = (d) => uatJson(['req', 'GET', `/local/v1/fiscal-documents/revenue-summary?from=${d}&to=${d}`], env);
+    const orig = revenue(day);
+    const now = revenue(today);
+    record('cross-day NC counts today, original day unchanged',
+      orig.gross_net_sum === '40.00' && now.cash_gross_sum === '80.00'
+      && now.non_cash_gross_sum === '-40.00' && now.gross_net_sum === '40.00',
+      `${day}=${orig.gross_net_sum} today=${now.gross_net_sum}`);
 
   } finally {
     stopChild();

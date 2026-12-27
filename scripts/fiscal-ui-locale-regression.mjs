@@ -69,6 +69,7 @@ async function main() {
     FISCAL_STORE_ID: 'store-demo-001',
     FISCAL_SEED: '1',
     FISCAL_ALLOW_DEV_KEY: '1',
+    FISCAL_ALLOW_LOCAL_PROVISION: '1',
     FISCAL_AT_ENV: 'mock',
     FISCAL_STATION_PRINTERS_JSON: JSON.stringify({ [station]: 'tcp:127.0.0.1:9100' }),
   });
@@ -116,7 +117,7 @@ async function main() {
       source_system: 'LOCAL',
       source_sale_id: `locale-${tag}-sale`,
       lines: [{
-        product_code: 'P1', product_description: 'Item', quantity: '1',
+        product_code: 'P1', display_name: 'Item', saft_name: 'Item', quantity: '1',
         unit_price_gross: '10.00', vat_rate: '0.23', product_type: 'P', unit_of_measure: 'UN',
       }],
       customer: { tax_id: '999999990', company_name: 'Consumidor Final', country: 'PT' },

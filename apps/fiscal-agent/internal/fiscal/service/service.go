@@ -13,6 +13,7 @@ import (
 
 	"farvoo-fiscal-agent/internal/fiscal/at"
 	"farvoo-fiscal-agent/internal/fiscal/billsync"
+	"farvoo-fiscal-agent/internal/fiscal/catalog"
 	"farvoo-fiscal-agent/internal/fiscal/domain"
 	"farvoo-fiscal-agent/internal/fiscal/fiscalsigning"
 	"farvoo-fiscal-agent/internal/fiscal/locale"
@@ -38,15 +39,19 @@ const (
 	ErrCodeATSOAPFailed         = "at_soap_failed"
 	ErrCodeReprintNotAllowed    = "reprint_not_allowed"
 	ErrCodeClockRollback        = "clock_rollback"
+	ErrCodePriceChanged         = "price_changed"
 )
 
 // CodedError carries a stable error code for HTTP.
 // Field/Part are optional machine hints (e.g. transport_address_incomplete → ship_to/city).
+// Prices are the current catalogue prices of a price_changed document.
 type CodedError struct {
 	Code  string
 	Msg   string
 	Field string
 	Part  string
+
+	Prices []catalog.CurrentPrice
 }
 
 func (e *CodedError) Error() string { return e.Msg }
