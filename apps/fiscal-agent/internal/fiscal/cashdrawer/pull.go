@@ -8,7 +8,10 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"time"
 )
+
+var defaultHTTPClient = &http.Client{Timeout: 30 * time.Second}
 
 // CloudJob is one pending-cash-drawer-opens row.
 type CloudJob struct {
@@ -34,7 +37,7 @@ func (p *Puller) client() *http.Client {
 	if p.Client != nil {
 		return p.Client
 	}
-	return http.DefaultClient
+	return defaultHTTPClient
 }
 
 // PullAndKick is the ONLY compensation/doorbell entry: GET pending → kick → ack.

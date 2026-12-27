@@ -34,6 +34,7 @@ const (
 	ErrCodeSignerNotReady       = "signer_not_ready"
 	ErrCodeOpsActivatePending   = "ops_activate_pending"
 	ErrCodeCloudNotPaired       = "cloud_not_paired"
+	ErrCodeUnauthorized         = "unauthorized"
 	ErrCodeATSOAPFailed         = "at_soap_failed"
 	ErrCodeReprintNotAllowed    = "reprint_not_allowed"
 	ErrCodeClockRollback        = "clock_rollback"
@@ -371,6 +372,9 @@ func (s *FiscalService) RegisterCloudDevice(ctx context.Context) error {
 	}
 	cli := &fiscalsigning.Client{APIBase: s.cloud.APIBase, JWT: s.cloud.JWT}
 	_, _, err = cli.RegisterDevicePublicKey(ctx, dev.PublicPEM)
+	if errors.Is(err, fiscalsigning.ErrUnauthorized) {
+		return coded(ErrCodeUnauthorized, "cloud rejected agent pairing token; please re-pair print agent")
+	}
 	return err
 }
 
@@ -414,6 +418,9 @@ func (s *FiscalService) ActivateFromCloud(ctx context.Context, storeID string) (
 	if err != nil {
 		if errors.Is(err, fiscalsigning.ErrNotActive) {
 			return nil, coded(ErrCodeOpsActivatePending, "ops has not activated fiscal signing yet")
+		}
+		if errors.Is(err, fiscalsigning.ErrUnauthorized) {
+			return nil, coded(ErrCodeUnauthorized, "cloud rejected agent pairing token; please re-pair print agent")
 		}
 		return nil, err
 	}

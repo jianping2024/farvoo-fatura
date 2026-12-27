@@ -225,7 +225,21 @@ func (rt *Runtime) Listen(bindAddr string) error {
 	if rt.Mux == nil {
 		return fmt.Errorf("bootstrap: mux nil")
 	}
-	srv := &http.Server{Addr: bindAddr, Handler: rt.Mux}
+	const maxRequestBodyBytes = 10 << 20 // 10 MiB
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Body != nil {
+			r.Body = http.MaxBytesReader(w, r.Body, maxRequestBodyBytes)
+		}
+		rt.Mux.ServeHTTP(w, r)
+	})
+	srv := &http.Server{
+		Addr:              bindAddr,
+		Handler:           handler,
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      60 * time.Second,
+		IdleTimeout:       120 * time.Second,
+	}
 	errCh := make(chan error, 1)
 	go func() {
 		err := srv.ListenAndServe()

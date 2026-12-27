@@ -8,7 +8,10 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"time"
 )
+
+var defaultHTTPClient = &http.Client{Timeout: 30 * time.Second}
 
 // Client talks to Farvoo fiscal-signing APIs — ONLY Agent cloud client for product-key provision.
 type Client struct {
@@ -21,7 +24,7 @@ func (c *Client) http() *http.Client {
 	if c != nil && c.Client != nil {
 		return c.Client
 	}
-	return http.DefaultClient
+	return defaultHTTPClient
 }
 
 // RegisterDevicePublicKey POSTs B' — ONLY register HTTP path.
@@ -43,6 +46,9 @@ func (c *Client) RegisterDevicePublicKey(ctx context.Context, devicePublicKeyPEM
 	}
 	defer res.Body.Close()
 	raw, _ := io.ReadAll(res.Body)
+	if res.StatusCode == http.StatusUnauthorized {
+		return "", "", fmt.Errorf("%w: register %s: %s", ErrUnauthorized, res.Status, string(raw))
+	}
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
 		return "", "", fmt.Errorf("fiscalsigning: register %s: %s", res.Status, string(raw))
 	}
@@ -84,6 +90,9 @@ func (c *Client) PullProvision(ctx context.Context) (*ProvisionBundle, error) {
 	if res.StatusCode == http.StatusNotFound {
 		return nil, ErrNotActive
 	}
+	if res.StatusCode == http.StatusUnauthorized {
+		return nil, fmt.Errorf("%w: provision %s: %s", ErrUnauthorized, res.Status, string(raw))
+	}
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
 		return nil, fmt.Errorf("fiscalsigning: provision %s: %s", res.Status, string(raw))
 	}
@@ -102,3 +111,6 @@ func (c *Client) PullProvision(ctx context.Context) (*ProvisionBundle, error) {
 
 // ErrNotActive means Ops has not activated this device yet.
 var ErrNotActive = fmt.Errorf("fiscalsigning: not_active")
+
+// ErrUnauthorized means the paired agent JWT was rejected by cloud (401).
+var ErrUnauthorized = fmt.Errorf("fiscalsigning: unauthorized")

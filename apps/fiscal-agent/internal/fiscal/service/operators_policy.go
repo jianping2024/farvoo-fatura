@@ -106,6 +106,9 @@ func (s *FiscalService) PullAndSaveStorePolicy(ctx context.Context, storeID stri
 	cli := &fiscalsigning.Client{APIBase: s.cloud.APIBase, JWT: s.cloud.JWT}
 	policy, err := cli.PullStorePolicy(ctx)
 	if err != nil {
+		if errors.Is(err, fiscalsigning.ErrUnauthorized) {
+			return coded(ErrCodeUnauthorized, "cloud rejected agent pairing token; please re-pair print agent")
+		}
 		return err
 	}
 	if policy.FiscalProfile != "restaurant" && policy.FiscalProfile != "retail" {

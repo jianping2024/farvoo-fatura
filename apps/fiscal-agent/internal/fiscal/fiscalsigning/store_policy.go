@@ -34,6 +34,9 @@ func (c *Client) PullStorePolicy(ctx context.Context) (*StorePolicy, error) {
 	}
 	defer res.Body.Close()
 	raw, _ := io.ReadAll(res.Body)
+	if res.StatusCode == http.StatusUnauthorized {
+		return nil, fmt.Errorf("%w: store-policy %s: %s", ErrUnauthorized, res.Status, string(raw))
+	}
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
 		return nil, fmt.Errorf("fiscalsigning: store-policy %s: %s", res.Status, string(raw))
 	}

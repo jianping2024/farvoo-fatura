@@ -9,9 +9,12 @@ import (
 	"log"
 	"net/http"
 	"strings"
+	"time"
 
 	"farvoo-fiscal-agent/internal/fiscal/domain"
 )
+
+var defaultHTTPClient = &http.Client{Timeout: 30 * time.Second}
 
 // Puller fetches pending bill syncs and acks — ONLY cloud HTTP client for bill sync.
 type Puller struct {
@@ -26,7 +29,7 @@ func (p *Puller) client() *http.Client {
 	if p.Client != nil {
 		return p.Client
 	}
-	return http.DefaultClient
+	return defaultHTTPClient
 }
 
 // PullAndIngest is the ONLY compensation/doorbell entry: GET pending → issue or reprint → ack.

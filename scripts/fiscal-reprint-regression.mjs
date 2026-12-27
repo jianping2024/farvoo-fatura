@@ -7,6 +7,7 @@ import { spawn } from 'node:child_process';
 import { mkdirSync, rmSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { loginOperator, DEFAULT_PIN, envWithCookie, fiscalAgentTestEnv } from './fiscal-session-helper.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const root = join(__dirname, '..');
@@ -28,9 +29,11 @@ function run(cmd, args, opts = {}) {
   });
 }
 
+let uatEnv = { FISCAL_UAT_BASE: base };
+
 async function uatCmd(...args) {
   return (await run(process.execPath, [uat, ...args], {
-    env: { ...process.env, FISCAL_UAT_BASE: base },
+    env: { ...process.env, ...uatEnv },
   })).trim();
 }
 
@@ -53,14 +56,15 @@ async function main() {
   for (const k of Object.keys(childEnv)) {
     if (k.startsWith('FISCAL_')) delete childEnv[k];
   }
-  Object.assign(childEnv, {
+  Object.assign(childEnv, fiscalAgentTestEnv({
     FISCAL_DB: dbPath,
     FISCAL_BIND: '127.0.0.1:17885',
     FISCAL_STORE_ID: 'store-demo-001',
     FISCAL_SEED: '1',
     FISCAL_ALLOW_DEV_KEY: '1',
     FISCAL_AT_ENV: 'mock',
-  });
+    FISCAL_STATION_PRINTERS_JSON: JSON.stringify({ 'st-uat': 'tcp:127.0.0.1:9100' }),
+  }));
 
   const child = spawn('go', ['run', './cmd/fiscal-local'], {
     cwd: agent,
@@ -88,10 +92,15 @@ async function main() {
     process.exit(1);
   }
 
+  const cookie = loginOperator(base, 'op-demo-cashier', DEFAULT_PIN);
+  uatEnv = envWithCookie(base, cookie);
+  record('login-demo-operator', !!cookie, 'op-demo-cashier');
+
   const requestId = `reprint-${Date.now()}`;
   const issueBody = JSON.stringify({
     request_id: requestId,
     operator_id: 'op-demo-cashier',
+    station_id: 'st-uat',
     document_type: 'FT',
     snapshot: {
       source_system: 'farvoo',
@@ -133,7 +142,7 @@ async function main() {
     hashBefore = detail.hash;
     record('get-invoice-detail', !!hashBefore, hashBefore ? 'hash ok' : detailRaw);
 
-    const reprintRaw = await uatCmd('req', 'POST', `/local/v1/fiscal-documents/${docId}/reprints`, '--body', '{"operator_id":"op-demo-cashier"}');
+    const reprintRaw = await uatCmd('req', 'POST', `/local/v1/fiscal-documents/${docId}/reprints`, '--body', '{"operator_id":"op-demo-cashier","station_id":"st-uat"}');
     const reprint = JSON.parse(reprintRaw.split('\n').pop() || reprintRaw);
     const reprintJobId = reprint.print_job_id;
     record('reprint-api', reprint.print_purpose === 'REPRINT' || !!reprintJobId, reprintJobId || reprintRaw);
@@ -180,7 +189,7 @@ async function main() {
     const origAfterNd = JSON.parse(origAfterNdRaw.split('\n').pop() || origAfterNdRaw);
     record('original-debited-partial', origAfterNd.document_status === 'DEBITED_PARTIAL', origAfterNd.document_status);
 
-    const reprint2Raw = await uatCmd('req', 'POST', `/local/v1/fiscal-documents/${docId}/reprints`, '--body', '{"operator_id":"op-demo-cashier"}');
+    const reprint2Raw = await uatCmd('req', 'POST', `/local/v1/fiscal-documents/${docId}/reprints`, '--body', '{"operator_id":"op-demo-cashier","station_id":"st-uat"}');
     const reprint2 = JSON.parse(reprint2Raw.split('\n').pop() || reprint2Raw);
     const reprint2JobId = reprint2.print_job_id;
     record('reprint-after-nd', !!reprint2JobId && reprint2.print_purpose === 'REPRINT', reprint2JobId || reprint2Raw);

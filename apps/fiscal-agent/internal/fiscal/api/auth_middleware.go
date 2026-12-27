@@ -88,6 +88,8 @@ func routeAuthFor(r *http.Request) routeAuth {
 			return authManager
 		case strings.HasSuffix(p, "/station") && r.Method == http.MethodPut:
 			return authManager
+		case strings.HasSuffix(p, "/label") && r.Method == http.MethodPut:
+			return authManager
 		}
 	}
 	if strings.HasPrefix(p, "/local/v1/saft/exports") {

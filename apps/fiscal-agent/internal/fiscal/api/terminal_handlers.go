@@ -5,14 +5,62 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"sync"
+	"time"
 
 	"farvoo-fiscal-agent/internal/fiscal/service"
 	"farvoo-fiscal-agent/internal/fiscal/store"
 )
 
+const (
+	pairMaxFailures = 10
+	pairFailWindow  = 15 * time.Minute
+)
+
+var (
+	pairFailMu  sync.Mutex
+	pairFailMap = map[string][]time.Time{}
+)
+
+func prunePairFailures(ip string, now time.Time) []time.Time {
+	cutoff := now.Add(-pairFailWindow)
+	prev := pairFailMap[ip]
+	out := prev[:0]
+	for _, ts := range prev {
+		if ts.After(cutoff) {
+			out = append(out, ts)
+		}
+	}
+	if len(out) == 0 {
+		delete(pairFailMap, ip)
+		return nil
+	}
+	pairFailMap[ip] = out
+	return out
+}
+
+func isPairRateLimited(ip string) bool {
+	pairFailMu.Lock()
+	defer pairFailMu.Unlock()
+	return len(prunePairFailures(ip, time.Now())) >= pairMaxFailures
+}
+
+func recordPairFailure(ip string) {
+	pairFailMu.Lock()
+	defer pairFailMu.Unlock()
+	now := time.Now()
+	list := prunePairFailures(ip, now)
+	pairFailMap[ip] = append(list, now)
+}
+
 func handleTerminalPair(w http.ResponseWriter, r *http.Request, deps HandlerDeps) {
 	if IsLoopbackClient(r) {
 		writeJSON(w, http.StatusOK, map[string]any{"loopback": true})
+		return
+	}
+	clientIP := store.ClientIPFromRemoteAddr(r.RemoteAddr)
+	if isPairRateLimited(clientIP) {
+		writeErr(w, http.StatusTooManyRequests, "ip_rate_limited", "too many failed pairing attempts")
 		return
 	}
 	var body struct {
@@ -25,6 +73,7 @@ func handleTerminalPair(w http.ResponseWriter, r *http.Request, deps HandlerDeps
 	}
 	res, err := deps.Fiscal.PairFiscalTerminal(deps.StoreID, body.PairingCode, body.Label)
 	if err != nil {
+		recordPairFailure(clientIP)
 		var ce *service.CodedError
 		if errors.As(err, &ce) {
 			writeErr(w, http.StatusForbidden, ce.Code, ce.Msg)

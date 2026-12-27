@@ -3224,7 +3224,7 @@
     const dl = $('#customerNifList');
     if (!dl) return;
     dl.innerHTML = catalogCustomers.map(c =>
-      '<option value="' + c.customer_tax_id + '">' + c.company_name + '</option>'
+      '<option value="' + escHtml(c.customer_tax_id) + '">' + escHtml(c.company_name) + '</option>'
     ).join('');
   }
 
@@ -4550,8 +4550,8 @@
       return;
     }
     el.innerHTML = list.map(p =>
-      '<button type="button" class="cta-big secondary" style="margin-bottom:0.5rem" data-pick="' + p.product_code + '">' +
-      '<strong>' + p.display_name + '</strong><span>' + p.product_code + ' · ' + p.unit_price_gross + ' · IVA ' + fmtVatPercent(p.vat_rate) + '</span></button>'
+      '<button type="button" class="cta-big secondary" style="margin-bottom:0.5rem" data-pick="' + escHtml(p.product_code) + '">' +
+      '<strong>' + escHtml(p.display_name) + '</strong><span>' + escHtml(p.product_code) + ' · ' + escHtml(p.unit_price_gross) + ' · IVA ' + escHtml(fmtVatPercent(p.vat_rate)) + '</span></button>'
     ).join('');
   }
 
@@ -4680,8 +4680,8 @@
       return;
     }
     tbody.innerHTML = list.map(p =>
-      '<tr class="clickable" data-product-code="' + escHtml(p.product_code) + '"><td>' + p.product_code + '</td><td>' + p.display_name + '</td><td>' + p.unit_price_gross +
-        '</td><td>' + fmtVatPercent(p.vat_rate) + '</td></tr>'
+      '<tr class="clickable" data-product-code="' + escHtml(p.product_code) + '"><td>' + escHtml(p.product_code) + '</td><td>' + escHtml(p.display_name) + '</td><td>' + escHtml(p.unit_price_gross) +
+        '</td><td>' + escHtml(fmtVatPercent(p.vat_rate)) + '</td></tr>'
     ).join('');
   }
 
@@ -4709,7 +4709,7 @@
       return;
     }
     tbody.innerHTML = list.map(c =>
-      '<tr><td>' + c.customer_tax_id + '</td><td>' + c.company_name +
+      '<tr><td>' + escHtml(c.customer_tax_id) + '</td><td>' + escHtml(c.company_name) +
         '</td><td class="col-actions hint">—</td></tr>'
     ).join('');
   }
@@ -5160,7 +5160,7 @@
       tbody.innerHTML = invoiceListEmptyCellHtml(term, typeLabel);
     } else {
       tbody.innerHTML = list.map(inv =>
-        '<tr class="clickable' + (String(inv.document_status || '') === 'A' ? ' is-annulled' : '') + '" data-inv="' + inv.document_id + '">' +
+        '<tr class="clickable' + (String(inv.document_status || '') === 'A' ? ' is-annulled' : '') + '" data-inv="' + escHtml(inv.document_id) + '">' +
           '<td class="col-when">' + formatInvoiceWhenCell(inv) + '</td>' +
           '<td class="col-no">' + formatInvoiceNoCell(inv) + '</td>' +
           '<td class="col-buyer">' + formatInvoiceBuyerCell(inv) + '</td>' +

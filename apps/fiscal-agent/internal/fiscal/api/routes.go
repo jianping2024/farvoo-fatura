@@ -841,6 +841,8 @@ func writeCoded(w http.ResponseWriter, err error) {
 		switch ce.Code {
 		case service.ErrCodeForbidden, service.ErrCodeOpsFiscalNotEntitled, service.ErrCodeCloudNotPaired:
 			status = http.StatusForbidden
+		case service.ErrCodeUnauthorized:
+			status = http.StatusUnauthorized
 		case service.ErrCodeATSOAPFailed:
 			status = http.StatusBadGateway
 		case service.ErrCodeSignerNotReady, service.ErrCodeOpsActivatePending, service.ErrCodeFiscalProfileMissing, service.ErrCodeSeriesMissing, service.ErrCodeTaxpayerMissing, service.ErrCodeATCredsMissing,
