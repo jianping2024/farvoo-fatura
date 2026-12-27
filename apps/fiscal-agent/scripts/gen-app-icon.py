@@ -2,7 +2,8 @@
 """Generate Farvoo Agent + 开票 app icons (shared palette, distinct marks).
 
 Writes:
-  assets/agent_app_icon.ico     — F + orange dot (Agent EXE / installer)
+  assets/agent_app_icon.ico     — F + orange dot (Agent EXE)
+  assets/agent_setup_icon.ico   — orange box + down arrow (Agent Setup .exe only)
   assets/fiscal_app_icon.ico    — F + folded doc badge A1 (开票 EXE / WebView / Client)
   assets/icon-previews/*        — PNG previews
 
@@ -29,6 +30,7 @@ GREEN = (11, 61, 46)  # #0b3d2e — matches Admin --green
 PAPER = (243, 239, 230)  # #f3efe6
 ACCENT = (196, 92, 38)  # #c45c26
 LINE_MUTED = (140, 120, 100)
+BOX_LID = (142, 60, 22)
 
 
 def clamp(v: float) -> int:
@@ -197,6 +199,35 @@ def make_fiscal_icon(size: int) -> list[list[tuple[int, int, int, int]]]:
     return px
 
 
+def make_setup_icon(size: int) -> list[list[tuple[int, int, int, int]]]:
+    """Agent Setup package: orange box, dark lid, down arrow. No F, no green —
+    a downloaded Setup must not look like the installed Agent shortcut."""
+    px = blank(size)
+    fill_rounded(px, size, ACCENT)
+    s = float(size)
+    samples = 4
+    for y in range(size):
+        for x in range(size):
+            if px[y][x][3] == 0:
+                continue
+            lid = arrow = 0
+            for j in range(samples):
+                for i in range(samples):
+                    u = (x + (i + 0.5) / samples) / s
+                    v = (y + (j + 0.5) / samples) / s
+                    if v < 0.25:
+                        lid += 1
+                    shaft = abs(u - 0.5) <= 0.085 and 0.34 <= v <= 0.58
+                    head = 0.56 <= v <= 0.82 and abs(u - 0.5) <= 0.82 - v
+                    if shaft or head:
+                        arrow += 1
+            n = samples * samples
+            r, g, b, a = px[y][x]
+            rgb = blend((r, g, b), BOX_LID, lid / n)[:3]
+            px[y][x] = (*blend(rgb, PAPER, arrow / n)[:3], a)
+    return px
+
+
 def png_bytes(px: list[list[tuple[int, int, int, int]]]) -> bytes:
     h, w = len(px), len(px[0])
 
@@ -291,6 +322,9 @@ def main() -> None:
     fiscal_ico = ASSETS / "fiscal_app_icon.ico"
     write_ico(agent_ico, make_agent_icon)
     write_ico(fiscal_ico, make_fiscal_icon)
+    setup_ico = ASSETS / "agent_setup_icon.ico"
+    write_ico(setup_ico, make_setup_icon)
+    print("wrote", setup_ico, setup_ico.stat().st_size, "bytes")
     print("wrote", agent_ico, agent_ico.stat().st_size, "bytes")
     print("wrote", fiscal_ico, fiscal_ico.stat().st_size, "bytes")
 
@@ -301,6 +335,7 @@ def main() -> None:
 
     write_previews("agent_app_icon", make_agent_icon)
     write_previews("fiscal_app_icon", make_fiscal_icon)
+    write_previews("agent_setup_icon", make_setup_icon)
     # Keep old preview names pointing at agent for continuity.
     write_previews("app_icon", make_agent_icon)
 

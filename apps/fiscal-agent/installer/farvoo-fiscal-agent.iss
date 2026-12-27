@@ -51,7 +51,8 @@ ShowLanguageDialog=yes
 LicenseFile=LICENSE.txt
 InfoBeforeFile=wizard-before.txt
 InfoAfterFile=wizard-after.txt
-SetupIconFile=..\assets\agent_app_icon.ico
+; Setup package only: a downloaded Setup on the desktop must not look like the Agent.
+SetupIconFile=..\assets\agent_setup_icon.ico
 UninstallDisplayIcon={app}\{#MyAppExe}
 
 [Languages]

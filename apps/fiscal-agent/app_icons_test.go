@@ -10,9 +10,11 @@ import (
 func TestAppIconAssetsSoleSplit(t *testing.T) {
 	agentICO := "assets/agent_app_icon.ico"
 	fiscalICO := "assets/fiscal_app_icon.ico"
+	setupICO := "assets/agent_setup_icon.ico"
 	for _, p := range []string{
 		agentICO,
 		fiscalICO,
+		setupICO,
 		"assets/icon-previews/agent_app_icon_48.png",
 		"assets/icon-previews/fiscal_app_icon_48.png",
 	} {
@@ -31,6 +33,13 @@ func TestAppIconAssetsSoleSplit(t *testing.T) {
 	}
 	if bytes.Equal(ab, fb) {
 		t.Fatal("agent_app_icon.ico and fiscal_app_icon.ico must differ (A1 split)")
+	}
+	sb, err := os.ReadFile(setupICO)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Equal(sb, ab) || bytes.Equal(sb, fb) {
+		t.Fatal("agent_setup_icon.ico must differ from the installed app icons")
 	}
 	embed, err := os.ReadFile("scripts/embed-app-icon.sh")
 	if err != nil {
