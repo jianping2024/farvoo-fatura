@@ -106,7 +106,7 @@ func TestAgentInstallerFiscalShortcut(t *testing.T) {
 		"UsePreviousTasks=no",
 		"Tasks: webview2",
 		"Name: \"webview2\"",
-		`SetupIconFile=..\assets\agent_app_icon.ico`,
+		`SetupIconFile=..\assets\agent_setup_icon.ico`,
 		`Source: "..\assets\fiscal_app_icon.ico"; DestDir: "{app}"; Flags: ignoreversion`,
 		`IconFilename: "{app}\fiscal_app_icon.ico"`,
 		"function NeedsWebView2",
