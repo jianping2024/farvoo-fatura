@@ -4,10 +4,10 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"errors"
-	"fmt"
 	"strings"
 	"time"
 
+	"farvoo-fiscal-agent/internal/fiscal/refusal"
 	"github.com/google/uuid"
 )
 
@@ -24,13 +24,19 @@ type FiscalTerminalRow struct {
 	DefaultStationID string
 }
 
+// ErrPairCodeInvalid: empty or already redeemed. ErrPairCodeExpired: past its validity.
+var (
+	ErrPairCodeInvalid = errors.New("store: pairing_code invalid or already used")
+	ErrPairCodeExpired = errors.New("store: pairing_code expired")
+)
+
 // SetMaxFiscalTerminals writes local max — ONLY max write path (admin).
 func (d *DB) SetMaxFiscalTerminals(storeID string, max int) error {
 	if max < 1 {
-		return errors.New("store: max_fiscal_terminals must be >= 1")
+		return refusal.New(refusal.TerminalMaxInvalid, "store: max_fiscal_terminals must be >= 1")
 	}
 	if max > 99 {
-		return errors.New("store: max_fiscal_terminals must be <= 99")
+		return refusal.New(refusal.TerminalMaxInvalid, "store: max_fiscal_terminals must be <= 99")
 	}
 	now := time.Now().UTC().Format(time.RFC3339)
 	res, err := d.SQL.Exec(`UPDATE taxpayer_settings SET max_fiscal_terminals=?, updated_at=? WHERE store_id=?`,
@@ -211,7 +217,7 @@ func (d *DB) SetFiscalTerminalDefaultStation(storeID, id, stationID string) erro
 func (d *DB) SetFiscalTerminalLabel(storeID, id, label string) error {
 	label = strings.TrimSpace(label)
 	if label == "" {
-		return fmt.Errorf("store: terminal label required")
+		return refusal.New(refusal.TerminalLabelRequired, "store: terminal label required")
 	}
 	res, err := d.SQL.Exec(`UPDATE fiscal_terminals SET label=? WHERE store_id=? AND id=?`,
 		label, storeID, id)
@@ -306,7 +312,7 @@ func randomPairCode() (string, error) {
 func (d *DB) RedeemTerminalPairCode(storeID, code, labelOverride string) (terminalID, label string, err error) {
 	code = trimUpper(code)
 	if code == "" {
-		return "", "", errors.New("store: pairing_code required")
+		return "", "", ErrPairCodeInvalid
 	}
 	tx, err := d.SQL.Begin()
 	if err != nil {
@@ -325,11 +331,11 @@ func (d *DB) RedeemTerminalPairCode(storeID, code, labelOverride string) (termin
 		return "", "", err
 	}
 	if consumed.Valid && consumed.String != "" {
-		return "", "", fmt.Errorf("store: pairing_code already used")
+		return "", "", ErrPairCodeInvalid
 	}
 	exp, err := time.Parse(time.RFC3339, expires.String)
 	if err != nil || time.Now().UTC().After(exp) {
-		return "", "", fmt.Errorf("store: pairing_code expired")
+		return "", "", ErrPairCodeExpired
 	}
 	label = labelOverride
 	if label == "" && rowLabel.Valid {
@@ -352,7 +358,7 @@ func (d *DB) RedeemTerminalPairCode(storeID, code, labelOverride string) (termin
 	}
 	n, _ := res.RowsAffected()
 	if n == 0 {
-		return "", "", fmt.Errorf("store: pairing_code already used")
+		return "", "", ErrPairCodeInvalid
 	}
 	if err := tx.Commit(); err != nil {
 		return "", "", err

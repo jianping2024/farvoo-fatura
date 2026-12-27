@@ -132,7 +132,7 @@ func fetchPrintStations(apiBase, jwt string) ([]printStationRow, error) {
 	defer res.Body.Close()
 	raw, _ := io.ReadAll(res.Body)
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
-		return nil, fmt.Errorf("%s: %s", res.Status, string(raw))
+		return nil, newCloudHTTPError(res.StatusCode, raw)
 	}
 	var out struct {
 		Stations []printStationRow `json:"stations"`

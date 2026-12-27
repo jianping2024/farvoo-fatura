@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 )
 
@@ -44,9 +45,8 @@ func buildStationSampleSlip(locale string) []byte {
 
 func runTestPrintForStation(cfg *config, stationID, printerOverride, printLocale, kind string) error {
 	if cfg == nil {
-		return uiError("zh", "err_not_loaded")
+		return wizErr(wizNotPaired, nil)
 	}
-	uiLoc := cfg.uiLocale()
 	slipLoc := normalizePrintLocale(printLocale)
 	stationID = strings.TrimSpace(stationID)
 	printerOverride = strings.TrimSpace(printerOverride)
@@ -61,12 +61,12 @@ func runTestPrintForStation(cfg *config, stationID, printerOverride, printLocale
 		stationID, rawAddr = cfg.firstMappedStation()
 	}
 	if rawAddr == "" {
-		return uiError(uiLoc, "err_save_mapping_first")
+		return wizErr(wizTestNeedsPrinter, nil)
 	}
 
 	target, err := parsePrinterTarget(rawAddr)
 	if err != nil {
-		return err
+		return wizErr(wizPrinterInvalid, err)
 	}
 
 	venue := "Mesa"
@@ -99,7 +99,7 @@ func runTestPrintForStation(cfg *config, stationID, printerOverride, printLocale
 		data = escposFromJob(printJob{Type: "order_receipt", Payload: raw})
 	}
 	if err := printToTarget(target, data); err != nil {
-		return uiError(uiLoc, "err_print_failed", target.Display, err)
+		return wizErr(wizTestPrintFailed, fmt.Errorf("%s: %w", target.Display, err))
 	}
 	return nil
 }

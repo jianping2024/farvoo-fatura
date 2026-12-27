@@ -2,7 +2,7 @@
 package ptnif
 
 import (
-	"fmt"
+	"farvoo-fiscal-agent/internal/fiscal/refusal"
 	"strings"
 	"unicode"
 )
@@ -53,13 +53,13 @@ func Valid(nif string) bool {
 func NormalizeBuyer(raw string) (string, error) {
 	nif := Digits(raw)
 	if nif == "" {
-		return "", fmt.Errorf("购方 NIF 无效")
+		return "", refusal.New(refusal.CustomerNIFInvalid, "购方 NIF 无效")
 	}
 	if len(nif) != 9 {
-		return "", fmt.Errorf("购方 NIF「%s」须为 9 位数字", strings.TrimSpace(raw))
+		return "", refusal.New(refusal.CustomerNIFInvalid, "购方 NIF「%s」须为 9 位数字", strings.TrimSpace(raw))
 	}
 	if !Valid(nif) {
-		return "", fmt.Errorf("购方 NIF「%s」校验位不正确；请核对号码", nif)
+		return "", refusal.New(refusal.CustomerNIFInvalid, "购方 NIF「%s」校验位不正确；请核对号码", nif)
 	}
 	return nif, nil
 }

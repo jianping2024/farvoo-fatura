@@ -30,7 +30,7 @@ func TestCashTenderUniqueWriters(t *testing.T) {
 	i18n := string(fiscalUIAdminI18nJS)
 	for _, key := range []string{
 		"'pay.tendered'", "'pay.change'",
-		"'pay.toast.need_tendered'", "'pay.toast.tendered_low'",
+		"'pay.toast.need_tendered'", "'errors.cash_tendered_invalid'",
 	} {
 		if strings.Count(i18n, key) != 3 { // zh + en + pt
 			t.Fatalf("%s must appear once per locale (3), got %d", key, strings.Count(i18n, key))

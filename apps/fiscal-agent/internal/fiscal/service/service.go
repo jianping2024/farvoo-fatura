@@ -22,6 +22,7 @@ import (
 	"farvoo-fiscal-agent/internal/fiscal/software"
 	"farvoo-fiscal-agent/internal/fiscal/store"
 
+	"farvoo-fiscal-agent/internal/fiscal/refusal"
 	"github.com/google/uuid"
 )
 
@@ -36,7 +37,8 @@ const (
 	ErrCodeOpsActivatePending   = "ops_activate_pending"
 	ErrCodeCloudNotPaired       = "cloud_not_paired"
 	ErrCodeCloudPairingRejected = "cloud_pairing_rejected"
-	ErrCodeATSOAPFailed         = "at_soap_failed"
+	ErrCodeATSOAPFailed         = "at_soap_failed" // unreachable, misconfigured or login refused
+	ErrCodeATSeriesRejected     = "at_series_rejected"
 	ErrCodeReprintNotAllowed    = "reprint_not_allowed"
 	ErrCodeClockRollback        = "clock_rollback"
 	ErrCodePriceChanged         = "price_changed"
@@ -57,6 +59,16 @@ type CodedError struct {
 func (e *CodedError) Error() string { return e.Msg }
 
 func coded(code, msg string) error { return &CodedError{Code: code, Msg: msg} }
+
+// failedAs names the step an unexpected error stopped; an error that already carries a code keeps it.
+func failedAs(code string, err error) error {
+	var ce *CodedError
+	var te *domain.SAFTTextError
+	if refusal.As(err) != nil || errors.As(err, &ce) || errors.As(err, &te) {
+		return err
+	}
+	return coded(code, err.Error())
+}
 
 // cloudCallErr is the ONLY mapping of a cloud 401 (pairing token rejected). It must never surface as
 // "unauthorized": that code belongs to the operator session gate and logs the Admin out.
@@ -181,7 +193,7 @@ func (s *FiscalService) UpsertTaxpayer(p store.TaxpayerInput) error {
 		p.Timezone = "Europe/Lisbon"
 	}
 	if p.TaxRegistrationNumber == "" || p.LegalName == "" || p.AddressDetail == "" || p.City == "" || p.PostalCode == "" {
-		return fmt.Errorf("fiscal: taxpayer required fields missing")
+		return refusal.New(refusal.TaxpayerFieldsRequired, "taxpayer required fields missing")
 	}
 	for _, f := range []struct {
 		name     string
@@ -212,7 +224,7 @@ func (s *FiscalService) UpsertATCredentials(storeID, username, password string) 
 		storeID = s.storeID
 	}
 	if username == "" || password == "" {
-		return fmt.Errorf("fiscal: username and password required")
+		return refusal.New(refusal.ATLoginRequired, "username and password required")
 	}
 	ct, meta, err := protect.Seal(s.dataDir, []byte(password))
 	if err != nil {
@@ -300,7 +312,7 @@ func (s *FiscalService) RegisterSeries(ctx context.Context, storeID, seriesCode,
 	})
 	if err != nil {
 		_ = s.db.MarkATCredentialsError(storeID, err.Error())
-		return nil, coded(ErrCodeATSOAPFailed, err.Error())
+		return nil, mapSeriesRegisterError(err)
 	}
 	if err := s.db.UpsertActiveSeries(storeID, docType, seriesCode, res.ValidationCode, fiscalYear); err != nil {
 		return nil, err
@@ -521,16 +533,16 @@ func (s *FiscalService) IssueDocument(ctx context.Context, req domain.IssueReque
 		return nil, fmt.Errorf("fiscal: service not configured")
 	}
 	if req.RequestID == "" {
-		return nil, fmt.Errorf("fiscal: request_id required")
+		return nil, refusal.New(refusal.RequestIncomplete, "request_id required")
 	}
 	if req.StoreID == "" {
 		req.StoreID = s.storeID
 	}
 	if req.OperatorID == "" {
-		return nil, fmt.Errorf("fiscal: operator_id required")
+		return nil, refusal.New(refusal.RequestIncomplete, "operator_id required")
 	}
 	if len(req.Snapshot.Lines) == 0 {
-		return nil, fmt.Errorf("fiscal: lines required")
+		return nil, refusal.New(refusal.LinesRequired, "lines required")
 	}
 	if err := validateSaleText(&req.Snapshot); err != nil {
 		return nil, err
@@ -538,7 +550,7 @@ func (s *FiscalService) IssueDocument(ctx context.Context, req domain.IssueReque
 	switch docType {
 	case domain.DocumentFT, domain.DocumentFS, domain.DocumentFR:
 	default:
-		return nil, coded(ErrCodeValidationFailed, "document_type must be FT, FS, or FR")
+		return nil, refusal.New(refusal.RequestIncomplete, "document_type must be FT, FS, or FR")
 	}
 	_, profile, _, err := s.db.FiscalProfileOK(req.StoreID)
 	if err != nil {
@@ -546,7 +558,7 @@ func (s *FiscalService) IssueDocument(ctx context.Context, req domain.IssueReque
 	}
 	docType, err = domain.ApplyFSLimit(docType, req.Snapshot, profile == "retail")
 	if err != nil {
-		return nil, coded(ErrCodeValidationFailed, err.Error())
+		return nil, err
 	}
 	ok, err := s.db.HasActiveSeries(req.StoreID, string(docType))
 	if err != nil {
@@ -578,9 +590,6 @@ func (s *FiscalService) IssueDocument(ctx context.Context, req domain.IssueReque
 		return nil, coded(ErrCodeClockRollback, "system clock is earlier than last issued document")
 	}
 	if err != nil {
-		if strings.Contains(err.Error(), "delivery_note_ids only allowed") {
-			return nil, coded(ErrCodeValidationFailed, err.Error())
-		}
 		return nil, err
 	}
 	return issueResult(rec), nil

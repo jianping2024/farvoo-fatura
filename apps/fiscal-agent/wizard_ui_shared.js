@@ -26,29 +26,21 @@
     return !!(res && res.j && res.j.error_code === 'station_mapping_conflict');
   }
 
-  function isAgentAuthFailed(res) {
-    if (!res) return false;
-    if (res.status === 401) return true;
-    var j = res.j || {};
-    if (j.error_code === 'agent_revoked' || j.error_code === 'unauthorized') return true;
-    return /HTTP 401|\bunauthorized\b/i.test(String(j.error || ''));
-  }
-
-  function formatSaveError(ui, payload, status) {
+  /** ONLY code → words for wizard pages: err_<error_code> in ui_i18n.go. */
+  function formatError(ui, payload) {
     var j = payload || {};
-    if (isAgentAuthFailed({ status: status || 0, j: j })) {
-      return t(ui, 'save_auth_revoked');
-    }
-    if (j.error_code === 'station_mapping_conflict' && Array.isArray(j.conflicts) && j.conflicts.length) {
+    var code = String(j.error_code || '');
+    if (code === 'station_mapping_conflict' && Array.isArray(j.conflicts) && j.conflicts.length) {
       var lines = j.conflicts.map(function (c) {
         var dev = (c.other_device_label && String(c.other_device_label).trim()) ||
           String(c.other_device_id || '').slice(0, 8);
         return fmt2(ui, 'save_station_conflict_line', c.station_label || c.station_id || '?', dev);
       });
-      return t(ui, 'save_station_conflict_title') + '\n' + lines.join('\n') +
+      return t(ui, 'err_station_mapping_conflict') + '\n' + lines.join('\n') +
         '\n' + t(ui, 'save_station_conflict_takeover_hint');
     }
-    return j.error || t(ui, 'save_failed');
+    var key = 'err_' + code;
+    return t(ui, ui && ui[key] ? key : 'err_unexpected').replace('{code}', code || '-');
   }
 
   /** Non-empty station_id -> printer target from .station-row / .station-printer selects. */
@@ -150,7 +142,7 @@
       postTextEncoding(sel.value)
         .then(function (res) {
           if (!res.ok) {
-            fail((res.j && res.j.error) || t(ui, 'save_failed'));
+            fail(formatError(ui, res.j));
             return;
           }
           opts.setCurrent(res.j.text_encoding);
@@ -211,7 +203,7 @@
       postStationPtNameSize(sel.value)
         .then(function (res) {
           if (!res.ok) {
-            fail((res.j && res.j.error) || t(ui, 'save_failed'));
+            fail(formatError(ui, res.j));
             return;
           }
           opts.setCurrent(res.j.station_pt_name_size);
@@ -272,7 +264,7 @@
       postPrintBuzzer(sel.value)
         .then(function (res) {
           if (!res.ok) {
-            fail((res.j && res.j.error) || t(ui, 'save_failed'));
+            fail(formatError(ui, res.j));
             return;
           }
           opts.setCurrent(res.j.print_buzzer);
@@ -323,7 +315,7 @@
       postWizardPrintOpts({ han_bitmap_font_px: next })
         .then(function (res) {
           if (!res.ok) {
-            if (opts.errEl) opts.errEl.textContent = (res.j && res.j.error) || t(ui, 'save_failed');
+            if (opts.errEl) opts.errEl.textContent = formatError(ui, res.j);
             inp.value = String(prev);
             return;
           }
@@ -356,7 +348,7 @@
       postWizardPrintOpts(body)
         .then(function (res) {
           if (!res.ok) {
-            if (opts.errEl) opts.errEl.textContent = (res.j && res.j.error) || t(ui, 'save_failed');
+            if (opts.errEl) opts.errEl.textContent = formatError(ui, res.j);
             cb.checked = prev;
             return;
           }
@@ -585,9 +577,8 @@
     t: t,
     fmt: fmt,
     fmt2: fmt2,
-    formatSaveError: formatSaveError,
+    formatError: formatError,
     isStationMappingConflict: isStationMappingConflict,
-    isAgentAuthFailed: isAgentAuthFailed,
     collectFromRows: collectFromRows,
     mappingCount: mappingCount,
     isMappingCleared: isMappingCleared,

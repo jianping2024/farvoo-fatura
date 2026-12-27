@@ -7,15 +7,13 @@ import (
 
 	"farvoo-fiscal-agent/internal/fiscal/compliance"
 
+	"farvoo-fiscal-agent/internal/fiscal/refusal"
 	"github.com/shopspring/decimal"
 )
 
 // Quantity derived from an amount keeps the ticket precision (4 decimals): two would turn
 // a small refund into 0.00.
 const correctiveQtyDecimals = 4
-
-// ErrCorrectiveInput is a malformed NC/ND line request.
-var ErrCorrectiveInput = errors.New("store: invalid note line")
 
 var minCorrectiveQty = decimal.New(1, -correctiveQtyDecimals)
 
@@ -54,11 +52,11 @@ func correctiveShare(orig lineShare, left *lineShare, in CreditLineInput) (lineS
 	var out lineShare
 	switch {
 	case grossStr != "" && qtyStr != "":
-		return lineShare{}, fmt.Errorf("%w: specify quantity or line_gross, not both", ErrCorrectiveInput)
+		return lineShare{}, refusal.New(refusal.NoteLineInvalid, "store: note line: specify quantity or line_gross, not both")
 	case grossStr != "":
 		g, err := compliance.ParseDecimal(grossStr)
 		if err != nil {
-			return lineShare{}, fmt.Errorf("%w: %v", ErrCorrectiveInput, err)
+			return lineShare{}, refusal.New(refusal.NoteLineInvalid, "store: note line: %v", err)
 		}
 		out.Gross = g.Round(2)
 		if left != nil && out.Gross.Equal(left.Gross) {
@@ -77,10 +75,10 @@ func correctiveShare(orig lineShare, left *lineShare, in CreditLineInput) (lineS
 	case qtyStr != "":
 		q, err := compliance.ParseDecimal(qtyStr)
 		if err != nil {
-			return lineShare{}, fmt.Errorf("%w: %v", ErrCorrectiveInput, err)
+			return lineShare{}, refusal.New(refusal.NoteLineInvalid, "store: note line: %v", err)
 		}
 		if !q.IsPositive() {
-			return lineShare{}, fmt.Errorf("%w: quantity %s must be positive", ErrCorrectiveInput, qtyStr)
+			return lineShare{}, refusal.New(refusal.NoteLineInvalid, "store: note line: quantity %s must be positive", qtyStr)
 		}
 		if left != nil && q.Equal(left.Quantity) {
 			return all, nil
@@ -144,10 +142,10 @@ func buildCorrectiveLines(origLines []origLineRow, credited map[string]lineShare
 	for _, in := range inputs {
 		ol, ok := byNo[in.OriginalLineNumber]
 		if !ok {
-			return fail(fmt.Errorf("%w: unknown line %d", ErrCorrectiveInput, in.OriginalLineNumber))
+			return fail(refusal.New(refusal.NoteLineInvalid, "store: note line: unknown line %d", in.OriginalLineNumber))
 		}
 		if seen[ol.LineNumber] {
-			return fail(fmt.Errorf("%w: line %d given twice", ErrCorrectiveInput, ol.LineNumber))
+			return fail(refusal.New(refusal.NoteLineInvalid, "store: note line: line %d given twice", ol.LineNumber))
 		}
 		seen[ol.LineNumber] = true
 		orig, err := ol.share()

@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"farvoo-fiscal-agent/internal/fiscal/refusal"
 	"farvoo-fiscal-agent/internal/fiscal/service"
 	"farvoo-fiscal-agent/internal/fiscal/store"
 )
@@ -74,12 +75,7 @@ func handleTerminalPair(w http.ResponseWriter, r *http.Request, deps HandlerDeps
 	res, err := deps.Fiscal.PairFiscalTerminal(deps.StoreID, body.PairingCode, body.Label)
 	if err != nil {
 		recordPairFailure(clientIP)
-		var ce *service.CodedError
-		if errors.As(err, &ce) {
-			writeErr(w, http.StatusForbidden, ce.Code, ce.Msg)
-			return
-		}
-		writeErr(w, http.StatusBadRequest, "pair_failed", err.Error())
+		writeTerminalCoded(w, err, "pair_failed")
 		return
 	}
 	SetTerminalCookie(w, res.TerminalID)
@@ -113,13 +109,13 @@ func handleListTerminals(w http.ResponseWriter, r *http.Request, deps HandlerDep
 	}
 	localStation, _ := deps.Fiscal.GetLocalDefaultStation(deps.StoreID)
 	type item struct {
-		ID                string `json:"id"`
-		Label             string `json:"label"`
-		Active            bool   `json:"active"`
-		RegisteredAt      string `json:"registered_at"`
-		LastSeenAt        string `json:"last_seen_at,omitempty"`
-		LastSeenIP        string `json:"last_seen_ip,omitempty"`
-		DefaultStationID  string `json:"default_station_id,omitempty"`
+		ID               string `json:"id"`
+		Label            string `json:"label"`
+		Active           bool   `json:"active"`
+		RegisteredAt     string `json:"registered_at"`
+		LastSeenAt       string `json:"last_seen_at,omitempty"`
+		LastSeenIP       string `json:"last_seen_ip,omitempty"`
+		DefaultStationID string `json:"default_station_id,omitempty"`
 	}
 	out := make([]item, 0, len(rows))
 	for _, row := range rows {
@@ -131,10 +127,10 @@ func handleListTerminals(w http.ResponseWriter, r *http.Request, deps HandlerDep
 	}
 	used, max, _ := deps.Fiscal.TerminalSummary(deps.StoreID)
 	writeJSON(w, http.StatusOK, map[string]any{
-		"terminals":                 out,
-		"terminals_used":            used,
-		"max_fiscal_terminals":      max,
-		"local_default_station_id":  localStation,
+		"terminals":                out,
+		"terminals_used":           used,
+		"max_fiscal_terminals":     max,
+		"local_default_station_id": localStation,
 	})
 }
 
@@ -171,7 +167,7 @@ func handleRevokeTerminal(w http.ResponseWriter, r *http.Request, deps HandlerDe
 	}
 	if err := deps.Fiscal.RevokeFiscalTerminal(deps.StoreID, id, actor); err != nil {
 		if errors.Is(err, store.ErrNotFound) {
-			writeErr(w, http.StatusNotFound, "not_found", "terminal not found or already revoked")
+			writeErr(w, http.StatusNotFound, "terminal_not_found", "terminal not found or already revoked")
 			return
 		}
 		writeErr(w, http.StatusInternalServerError, "revoke_failed", err.Error())
@@ -197,7 +193,7 @@ func handleActivateTerminal(w http.ResponseWriter, r *http.Request, deps Handler
 			return
 		}
 		if errors.Is(err, store.ErrNotFound) {
-			writeErr(w, http.StatusNotFound, "not_found", "terminal not found or already active")
+			writeErr(w, http.StatusNotFound, "terminal_not_found", "terminal not found or already active")
 			return
 		}
 		writeErr(w, http.StatusInternalServerError, "activate_failed", err.Error())
@@ -218,7 +214,7 @@ func handleDeleteTerminal(w http.ResponseWriter, r *http.Request, deps HandlerDe
 	}
 	if err := deps.Fiscal.DeleteInactiveFiscalTerminal(deps.StoreID, id, actor); err != nil {
 		if errors.Is(err, store.ErrNotFound) {
-			writeErr(w, http.StatusNotFound, "not_found", "terminal not found or still active")
+			writeErr(w, http.StatusNotFound, "terminal_not_found", "terminal not found or still active")
 			return
 		}
 		writeErr(w, http.StatusInternalServerError, "delete_failed", err.Error())
@@ -246,7 +242,7 @@ func handleSetTerminalStation(w http.ResponseWriter, r *http.Request, deps Handl
 	}
 	if err := deps.Fiscal.SetFiscalTerminalDefaultStation(deps.StoreID, id, body.StationID, actor); err != nil {
 		if errors.Is(err, store.ErrNotFound) {
-			writeErr(w, http.StatusNotFound, "not_found", "terminal not found")
+			writeErr(w, http.StatusNotFound, "terminal_not_found", "terminal not found")
 			return
 		}
 		writeErr(w, http.StatusInternalServerError, "station_failed", err.Error())
@@ -277,7 +273,7 @@ func handleSetTerminalLabel(w http.ResponseWriter, r *http.Request, deps Handler
 	}
 	if err := deps.Fiscal.SetFiscalTerminalLabel(deps.StoreID, id, body.Label, actor); err != nil {
 		if errors.Is(err, store.ErrNotFound) {
-			writeErr(w, http.StatusNotFound, "not_found", "terminal not found")
+			writeErr(w, http.StatusNotFound, "terminal_not_found", "terminal not found")
 			return
 		}
 		writeTerminalCoded(w, err, "label_failed")
@@ -289,18 +285,17 @@ func handleSetTerminalLabel(w http.ResponseWriter, r *http.Request, deps Handler
 	})
 }
 
-// writeTerminalCoded maps service.CodedError to HTTP; validation → 400, else 403.
+// writeTerminalCoded maps coded and refused input like writeCoded; anything else is fallbackCode.
 func writeTerminalCoded(w http.ResponseWriter, err error, fallbackCode string) {
 	var ce *service.CodedError
-	if errors.As(err, &ce) {
-		status := http.StatusForbidden
-		if ce.Code == service.ErrCodeValidationFailed {
-			status = http.StatusBadRequest
-		}
-		writeErr(w, status, ce.Code, ce.Msg)
-		return
+	switch {
+	case errors.As(err, &ce):
+		writeErr(w, http.StatusForbidden, ce.Code, ce.Msg)
+	case refusal.As(err) != nil:
+		writeCoded(w, err)
+	default:
+		writeErr(w, http.StatusInternalServerError, fallbackCode, err.Error())
 	}
-	writeErr(w, http.StatusInternalServerError, fallbackCode, err.Error())
 }
 
 func handleSetLocalPrintStation(w http.ResponseWriter, r *http.Request, deps HandlerDeps) {
@@ -404,7 +399,7 @@ func handleSetTerminalMax(w http.ResponseWriter, r *http.Request, deps HandlerDe
 			writeErr(w, http.StatusBadRequest, "taxpayer_missing", "configure taxpayer first")
 			return
 		}
-		writeErr(w, http.StatusBadRequest, "max_invalid", err.Error())
+		writeTerminalCoded(w, err, "save_failed")
 		return
 	}
 	used, max, _ := deps.Fiscal.TerminalSummary(deps.StoreID)

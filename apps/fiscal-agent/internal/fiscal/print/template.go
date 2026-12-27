@@ -7,6 +7,7 @@ import (
 	"unicode/utf8"
 
 	"farvoo-fiscal-agent/internal/escposbitmap"
+	"farvoo-fiscal-agent/internal/fiscal/refusal"
 )
 
 const (
@@ -241,12 +242,12 @@ func ValidateTemplate(cfg TemplateConfig) error {
 		if meta.HasText {
 			txt := strings.TrimSpace(b.CustomText)
 			if utf8.RuneCountInString(txt) > TemplateCustomTextMaxRunes {
-				return fmt.Errorf("block %q custom_text exceeds %d characters", b.ID, TemplateCustomTextMaxRunes)
+				return refusal.New(refusal.TemplateTextTooLong, "block %q custom_text exceeds %d characters", b.ID, TemplateCustomTextMaxRunes)
 			}
 			low := strings.ToLower(txt)
 			for _, kw := range forbiddenCustomKeywords {
 				if strings.Contains(low, kw) {
-					return fmt.Errorf("block %q custom_text contains forbidden fiscal term %q", b.ID, kw)
+					return refusal.New(refusal.TemplateTextForbidden, "block %q custom_text contains forbidden fiscal term %q", b.ID, kw)
 				}
 			}
 		}

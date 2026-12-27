@@ -4,17 +4,17 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 
 	"farvoo-fiscal-agent/internal/fiscal/domain"
+	"farvoo-fiscal-agent/internal/fiscal/refusal"
 	"farvoo-fiscal-agent/internal/fiscal/store"
 )
 
 const (
 	ErrCodeCreditNotAllowed     = "credit_not_allowed"
 	ErrCodeCreditAmountExceeded = "credit_amount_exceeded"
-	ErrCodeValidationFailed     = "validation_failed"
-	ErrCodeNotFound             = "not_found"
+	ErrCodeNotePermission       = "note_permission_required"
+	ErrCodeNotFound             = "document_not_found"
 	ErrCodeIdempotencyConflict  = "idempotency_conflict"
 )
 
@@ -24,17 +24,17 @@ func (s *FiscalService) IssueCreditNote(ctx context.Context, req domain.CreditNo
 		return nil, fmt.Errorf("fiscal: service not configured")
 	}
 	if req.RequestID == "" {
-		return nil, coded(ErrCodeValidationFailed, "request_id required")
+		return nil, refusal.New(refusal.RequestIncomplete, "request_id required")
 	}
 	if req.OperatorID == "" {
-		return nil, coded(ErrCodeValidationFailed, "operator_id required")
+		return nil, refusal.New(refusal.RequestIncomplete, "operator_id required")
 	}
 	reason, err := domain.ValidateStatusReason(req.Reason)
 	if err != nil {
 		return nil, err
 	}
 	if req.OriginalInvoiceID == "" {
-		return nil, coded(ErrCodeValidationFailed, "original invoice id required")
+		return nil, refusal.New(refusal.RequestIncomplete, "original invoice id required")
 	}
 	if req.StoreID == "" {
 		req.StoreID = s.storeID
@@ -44,14 +44,14 @@ func (s *FiscalService) IssueCreditNote(ctx context.Context, req domain.CreditNo
 		return nil, err
 	}
 	if !canNC {
-		return nil, coded(ErrCodeCreditNotAllowed, "operator cannot issue credit notes")
+		return nil, coded(ErrCodeNotePermission, "operator cannot issue credit notes")
 	}
 	if !req.CreditFull && len(req.Lines) == 0 {
-		return nil, coded(ErrCodeValidationFailed, "lines required for partial credit")
+		return nil, refusal.New(refusal.LinesRequired, "lines required for partial credit")
 	}
 	for _, ln := range req.Lines {
 		if ln.OriginalLineNumber < 1 {
-			return nil, coded(ErrCodeValidationFailed, "original_line_number required")
+			return nil, refusal.New(refusal.RequestIncomplete, "original_line_number required")
 		}
 	}
 
@@ -101,10 +101,7 @@ func (s *FiscalService) IssueCreditNote(ctx context.Context, req domain.CreditNo
 		return nil, coded(ErrCodeClockRollback, "system clock is earlier than last issued document")
 	}
 	if err != nil {
-		if errors.Is(err, store.ErrCorrectiveInput) || strings.Contains(err.Error(), "no credit lines") {
-			return nil, coded(ErrCodeValidationFailed, err.Error())
-		}
-		return nil, coded("issue_failed", err.Error())
+		return nil, failedAs("issue_failed", err)
 	}
 
 	return &domain.IssueResult{

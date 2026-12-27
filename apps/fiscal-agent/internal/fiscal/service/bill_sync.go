@@ -9,6 +9,7 @@ import (
 
 	"farvoo-fiscal-agent/internal/fiscal/billsync"
 	"farvoo-fiscal-agent/internal/fiscal/domain"
+	"farvoo-fiscal-agent/internal/fiscal/refusal"
 	"farvoo-fiscal-agent/internal/fiscal/store"
 )
 
@@ -122,14 +123,25 @@ func mapBillSyncErr(err error) error {
 	}
 	var ce *CodedError
 	if errors.As(err, &ce) {
-		return billsync.NewIngestError(ce.Code, ce.Msg)
+		return billsync.NewIngestError(billSyncCode(ce.Code), ce.Msg)
+	}
+	if re := refusal.As(err); re != nil {
+		return billsync.NewIngestError(billsync.CodeValidationFailed, re.Error())
 	}
 	var te *domain.SAFTTextError
 	if errors.As(err, &te) {
 		return billsync.NewIngestError(ErrCodeSAFTTextInvalid, te.Error())
 	}
 	if errors.Is(err, store.ErrNotFound) {
-		return billsync.NewIngestError(ErrCodeNotFound, err.Error())
+		return billsync.NewIngestError(billsync.CodeNotFound, err.Error())
 	}
 	return billsync.NewIngestError(billsync.CodePersistFailed, err.Error())
+}
+
+// billSyncCode keeps the ack codes the cloud already knows; the Admin codes are finer.
+func billSyncCode(code string) string {
+	if code == ErrCodeNotFound {
+		return billsync.CodeNotFound
+	}
+	return code
 }

@@ -10,10 +10,14 @@ alwaysApply: false
 
 ## P0 规矩（谁说话）
 
-1. **业务函数只 `throw`，不自己 `toast` 同一失败。** 形态：`throw { error: '…', message: FiscalAdminI18n.t('…') }`（`message` 已是用户文案）。
+1. **业务函数只 `throw`，不自己 `toast` 同一失败。** 形态：`throw { error: '错误码' }`；只有页面自己做的检查才用 `throw { text: FiscalAdminI18n.t('…') }`。
 2. **只有一处把 thrown/API 错误打成 error toast：** `FiscalUI.reportError`（Admin 里绑成 `reportError`）。
 3. **`withBusy` 内部 catch → `reportError` 一次，不再向外抛。** 包在 `withBusy` 里的 `fn` 禁止再 `catch { reportError }`。
 4. **禁止** `toast` 完再 `throw` 同一错误；禁止 `toast(errText(er))`（改 `reportError(er)`）；禁止 `formatError` 拼出 `code: message` 给店员看。
+
+5. **文案只有一处：** 每个错误码的说法只写在 `ui/admin-i18n.js` 的 `errors.<错误码>`（zh / en / pt）；多个码同一说法时登记在 `toast.js` 的 `SAME_TEXT`，不复制文案。页面不得自己按错误码挑文案，要显示就调 `FiscalUI.formatError`。
+6. **说清原因和下一步：** 后端每个原因用自己的码（输入不对用 `refusal.New(refusal.X, …)`），禁止 `validation_failed` / `not_found` / `forbidden` 这类笼统码，禁止按英文字串猜原因。内部故障才用带 `{code}` 的统一说法。
+7. **后端英文 `message` 只进控制台和日志，** 唯一例外是税务局（AT）自己的拒绝原因（`errors.at_*` 里的 `{msg}`）。
 
 ## 允许的例外
 
@@ -30,5 +34,7 @@ alwaysApply: false
 - **不要**为 SOLID 再加一层抽象框架——维持上述唯一入口即可。
 
 ## 测试钉死
+
+`error_text_test.go`：扫描 Go 源码里的全部错误码，缺任一语言文案、文案重复、过于笼统、或页面自行挑文案都不通过。
 
 `ui_toast_test.go`：`FiscalUI.reportError` 导出；Admin 不得 `toast(errText`；`requireStation` 不得 toast；`withBusy` 内 `reportError` 恰好一处。

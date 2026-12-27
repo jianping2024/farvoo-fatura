@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"os"
 	"strings"
@@ -11,6 +12,7 @@ import (
 
 	"farvoo-fiscal-agent/internal/fiscal/billsync"
 	"farvoo-fiscal-agent/internal/fiscal/domain"
+	"farvoo-fiscal-agent/internal/fiscal/refusal"
 	"farvoo-fiscal-agent/internal/fiscal/service"
 	"farvoo-fiscal-agent/internal/fiscal/software"
 	"farvoo-fiscal-agent/internal/fiscal/store"
@@ -61,14 +63,7 @@ func (deps HandlerDeps) guardAuto(h http.HandlerFunc) http.HandlerFunc {
 		}
 		sess = SessionFromContext(ctx)
 		if !roleAllowed(mode, sess.Role) {
-			switch mode {
-			case authAdmin:
-				forbiddenRole(w, "admin required")
-			case authManager:
-				forbiddenRole(w, "admin or owner required")
-			default:
-				forbiddenRole(w, "forbidden")
-			}
+			forbiddenRole(w, mode)
 			return
 		}
 		// Sole LAN terminal gate for every authenticated route (loopback exempt).
@@ -485,7 +480,7 @@ func handleGetTaxpayer(w http.ResponseWriter, r *http.Request, deps HandlerDeps)
 		return
 	}
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, "internal", err.Error())
+		writeErr(w, http.StatusInternalServerError, "internal_error", err.Error())
 		return
 	}
 	writeJSON(w, http.StatusOK, store.TaxpayerInput{
@@ -507,7 +502,7 @@ func handleGetATCredentials(w http.ResponseWriter, r *http.Request, deps Handler
 		return
 	}
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, "internal", err.Error())
+		writeErr(w, http.StatusInternalServerError, "internal_error", err.Error())
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"username": c.Username, "password_set": true})
@@ -799,7 +794,7 @@ func handleGetByRequest(w http.ResponseWriter, r *http.Request, deps HandlerDeps
 	}
 	res, err := deps.Fiscal.GetByRequestID(storeID, requestID)
 	if errors.Is(err, store.ErrNotFound) {
-		writeErr(w, http.StatusNotFound, "not_found", "request not found")
+		writeErr(w, http.StatusNotFound, service.ErrCodeNotFound, "request not found")
 		return
 	}
 	if err != nil {
@@ -817,7 +812,7 @@ func handleGetByRequest(w http.ResponseWriter, r *http.Request, deps HandlerDeps
 func handleGetPrintJob(w http.ResponseWriter, r *http.Request, deps HandlerDeps) {
 	job, err := deps.Fiscal.GetPrintJob(r.PathValue("printJobId"))
 	if errors.Is(err, store.ErrNotFound) {
-		writeErr(w, http.StatusNotFound, "not_found", "print job not found")
+		writeErr(w, http.StatusNotFound, "print_job_not_found", "print job not found")
 		return
 	}
 	if err != nil {
@@ -839,13 +834,21 @@ func writeCoded(w http.ResponseWriter, err error) {
 		writeErr(w, http.StatusConflict, "last_admin_constraint", err.Error())
 		return
 	}
+	if re := refusal.As(err); re != nil {
+		body := map[string]any{"error": re.Code, "message": re.Error()}
+		if re.Line > 0 {
+			body["line"] = re.Line
+		}
+		writeJSON(w, http.StatusBadRequest, body)
+		return
+	}
 	var ce *service.CodedError
 	if errors.As(err, &ce) {
 		status := http.StatusBadRequest
 		switch ce.Code {
-		case service.ErrCodeForbidden, service.ErrCodeOpsFiscalNotEntitled, service.ErrCodeCloudNotPaired, service.ErrCodeCloudPairingRejected:
+		case service.ErrCodeManagerRequired, service.ErrCodeNotePermission, service.ErrCodeOwnerManagesCashiers, service.ErrCodeOwnRoleLocked, service.ErrCodeAdminRoleReserved, service.ErrCodeOpsFiscalNotEntitled, service.ErrCodeCloudNotPaired, service.ErrCodeCloudPairingRejected:
 			status = http.StatusForbidden
-		case service.ErrCodeATSOAPFailed:
+		case service.ErrCodeATSOAPFailed, service.ErrCodeATSeriesRejected:
 			status = http.StatusBadGateway
 		case service.ErrCodeSignerNotReady, service.ErrCodeOpsActivatePending, service.ErrCodeFiscalProfileMissing, service.ErrCodeSeriesMissing, service.ErrCodeTaxpayerMissing, service.ErrCodeATCredsMissing,
 			service.ErrCodeSeriesAlreadyActive, service.ErrCodeSeriesCodeTaken,
@@ -860,11 +863,11 @@ func writeCoded(w http.ResponseWriter, err error) {
 			status = http.StatusRequestEntityTooLarge
 		case "email_cooldown", "email_rate_limited", service.ErrCodeRateLimited:
 			status = http.StatusTooManyRequests
-		case "not_found":
+		case service.ErrCodeNotFound, service.ErrCodeSAFTExportMissing:
 			status = http.StatusNotFound
 		case service.ErrCodeEmailUnavailable, "email_not_configured", "email_authentication_failed", "email_sender_forbidden":
 			status = http.StatusServiceUnavailable
-		case "validation_failed", service.ErrCodeEmailInvalid, service.ErrCodeDocTypeNotEmailable:
+		case service.ErrCodeEmailInvalid, service.ErrCodeDocTypeNotEmailable:
 			status = http.StatusBadRequest
 		}
 		body := map[string]any{"error": ce.Code, "message": ce.Msg}
@@ -880,7 +883,7 @@ func writeCoded(w http.ResponseWriter, err error) {
 		writeJSON(w, status, body)
 		return
 	}
-	writeErr(w, http.StatusBadRequest, "issue_failed", err.Error())
+	writeErr(w, http.StatusInternalServerError, "internal_error", err.Error())
 }
 
 // writeSAFTTextErr is the ONLY HTTP shape of *domain.SAFTTextError: saft_text_invalid with
@@ -905,5 +908,9 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 }
 
 func writeErr(w http.ResponseWriter, status int, code, msg string) {
+	if status >= http.StatusInternalServerError {
+		// The page shows only the code; the cause is kept here for support.
+		log.Printf("fiscal api: %s: %s", code, msg)
+	}
 	writeJSON(w, status, map[string]any{"error": code, "message": msg})
 }

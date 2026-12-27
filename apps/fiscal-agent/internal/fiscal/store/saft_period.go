@@ -1,14 +1,14 @@
 package store
 
 import (
-	"fmt"
+	"farvoo-fiscal-agent/internal/fiscal/refusal"
 	"time"
 )
 
 // SAFTPeriodBounds returns inclusive YYYY-MM-DD start/end for a calendar month in store timezone.
 func SAFTPeriodBounds(year, month int, timezone string) (startDate, endDate string, err error) {
 	if year < 2000 || month < 1 || month > 12 {
-		return "", "", fmt.Errorf("store: invalid saft period %d-%02d", year, month)
+		return "", "", refusal.New(refusal.DateRangeInvalid, "store: invalid saft period %d-%02d", year, month)
 	}
 	loc, err := time.LoadLocation(timezone)
 	if err != nil {

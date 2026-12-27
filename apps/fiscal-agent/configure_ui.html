@@ -680,7 +680,7 @@
           dbg('state JSON.parse failed: ' + String(e.message || e));
           throw new Error('parse');
         }
-        if (!r.ok) throw new Error((j && j.error) || 'state');
+        if (!r.ok) throw new Error((j && j.error_code) || 'state');
         return j;
       }
 
@@ -721,7 +721,7 @@
       function fetchStations() {
         return fetchTextLogged('print-stations', '/api/print-stations').then(function (res) {
           var j = {};
-          try { j = res.txt ? JSON.parse(res.txt) : {}; } catch (e) { j = { error: res.txt, parse: String(e.message || e) }; }
+          try { j = res.txt ? JSON.parse(res.txt) : {}; } catch (e) { dbg('print-stations JSON.parse failed: ' + String(e.message || e)); }
           return { ok: res.r.ok, j: j };
         });
       }
@@ -734,7 +734,7 @@
           stationNamesById = {};
           if (warn) {
             warn.classList.remove('hidden');
-            warn.textContent = (res.j && res.j.error) || t('stations_load_failed');
+            warn.textContent = MesaWizardUI.formatError(ui, res.j);
           }
           if (retryBtn) retryBtn.classList.remove('hidden');
           dbg('phase stations_apply http_fail');
@@ -766,7 +766,7 @@
           .then(function (res) {
             var j = {};
             try { j = res.txt ? JSON.parse(res.txt) : {}; } catch (e) { throw new Error('parse'); }
-            if (!res.r.ok) throw new Error((j && j.error) || 'scan');
+            if (!res.r.ok) throw new Error((j && j.error_code) || 'scan');
             return j;
           })
           .then(function (j) {
@@ -789,7 +789,7 @@
             if (bindPageGen != null && bindPageGen !== pageGen) return;
             dbg('phase printers_scan FAILED seq=' + seq + ': ' + errBrief(err));
             var hint = document.getElementById('scanHint');
-            if (hint) hint.textContent = t('scan_load_failed');
+            if (hint) hint.textContent = t('err_printer_scan_failed');
           })
           .finally(function () {
             if (seq !== scanSeq) {
@@ -815,7 +815,7 @@
           stations = [];
           stationNamesById = {};
           document.getElementById('stationsWarn').classList.remove('hidden');
-          document.getElementById('stationsWarn').textContent = t('stations_reach_failed');
+          document.getElementById('stationsWarn').textContent = t('pair_service_unreachable');
           document.getElementById('stationsRetryBtn').classList.remove('hidden');
           safeRenderStations();
         });
@@ -966,7 +966,7 @@
         ok.textContent = '';
         MesaWizardUI.setTakeoverVisible(takeoverBtn, false);
         if (!window.MesaWizardUI) {
-          err.textContent = t('save_failed') + ' (wizard-ui-shared.js)';
+          err.textContent = t('pair_service_unreachable');
           return;
         }
         var maps = collectMappings();
@@ -983,7 +983,7 @@
         MesaWizardUI.postSetup(maps)
           .then(function (res) {
             if (!res.ok) {
-              err.textContent = MesaWizardUI.formatSaveError(ui, res.j, res.status);
+              err.textContent = MesaWizardUI.formatError(ui, res.j);
               if (MesaWizardUI.isStationMappingConflict(res) && takeoverBtn) {
                 MesaWizardUI.setTakeoverVisible(takeoverBtn, true);
                 takeoverBtn.onclick = function () {
@@ -993,7 +993,7 @@
                   MesaWizardUI.postSetup(maps, { forceTakeover: true })
                     .then(function (takeRes) {
                       if (!takeRes.ok) {
-                        err.textContent = MesaWizardUI.formatSaveError(ui, takeRes.j, takeRes.status);
+                        err.textContent = MesaWizardUI.formatError(ui, takeRes.j);
                         return;
                       }
                       applySaveOk(takeRes);
@@ -1027,7 +1027,7 @@
         var maps = collectMappings();
         var printer = maps[sid] || mappedValue(sid) || '';
         if (!printer) {
-          testErr.textContent = t('save_need_mapping');
+          testErr.textContent = t('err_test_needs_printer');
           return;
         }
         var slipLocale = document.getElementById('testPrintLocale').value || 'pt';
@@ -1039,7 +1039,7 @@
           .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
           .then(function (res) {
             if (!res.ok) {
-              testErr.textContent = res.j.error || t('test_failed');
+              testErr.textContent = MesaWizardUI.formatError(ui, res.j);
               return;
             }
             testSent.textContent = t(sentKey);

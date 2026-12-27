@@ -14,6 +14,7 @@ import (
 	fiscalprint "farvoo-fiscal-agent/internal/fiscal/print"
 	"farvoo-fiscal-agent/internal/fiscal/software"
 
+	"farvoo-fiscal-agent/internal/fiscal/refusal"
 	"github.com/google/uuid"
 	"github.com/shopspring/decimal"
 )
@@ -52,10 +53,10 @@ func (d *DB) IssueRG(ctx context.Context, signer Signer, p IssueRGParams) (*Issu
 	}
 	payMethod := domain.NormalizePaymentMethod(p.PaymentMethod)
 	if payMethod == domain.PaymentAccount {
-		return nil, fmt.Errorf("store: receipt payment_method cannot be ACCOUNT")
+		return nil, refusal.New(refusal.PaymentMethodInvalid, "store: receipt payment_method cannot be ACCOUNT")
 	}
 	if !domain.IsKnownPaymentMethod(payMethod) {
-		return nil, fmt.Errorf("store: unknown payment_method %q", p.PaymentMethod)
+		return nil, refusal.New(refusal.PaymentMethodInvalid, "store: unknown payment_method %q", p.PaymentMethod)
 	}
 	reason := strings.TrimSpace(p.Reason)
 	if reason == "" {
@@ -103,7 +104,7 @@ func (d *DB) IssueRG(ctx context.Context, signer Signer, p IssueRGParams) (*Issu
 	} else {
 		rgGross, err = compliance.ParseDecimal(strings.TrimSpace(p.Amount))
 		if err != nil || !rgGross.IsPositive() {
-			return nil, fmt.Errorf("store: receipt amount must be positive")
+			return nil, refusal.New(refusal.AmountInvalid, "store: receipt amount must be positive")
 		}
 		if rgGross.GreaterThan(remainingDec) {
 			return nil, ErrReceiptAmountExceeded

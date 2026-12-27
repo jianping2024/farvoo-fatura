@@ -46,7 +46,7 @@ func handleListAuditLog(w http.ResponseWriter, r *http.Request, deps HandlerDeps
 	in := parseAuditLogQuery(r)
 	in.ViewerRole = sess.Role
 	if sess.Role == "owner" && in.Action != "" && !audit.OwnerMayView(in.Action) {
-		writeErr(w, http.StatusForbidden, "forbidden", "action not allowed for owner")
+		writeErr(w, http.StatusForbidden, service.ErrCodeAdminRequired, "action not allowed for owner")
 		return
 	}
 	result, err := deps.Fiscal.ListAuditLog(in)

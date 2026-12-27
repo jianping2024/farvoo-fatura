@@ -11,6 +11,7 @@ import (
 	"farvoo-fiscal-agent/internal/fiscal/at"
 	"farvoo-fiscal-agent/internal/fiscal/domain"
 	"farvoo-fiscal-agent/internal/fiscal/protect"
+	"farvoo-fiscal-agent/internal/fiscal/refusal"
 	"farvoo-fiscal-agent/internal/fiscal/store"
 )
 
@@ -116,13 +117,25 @@ func assertMovementStartNotPast(moveAt string) error {
 	loc := lisbonLocation()
 	t, err := time.ParseInLocation("2006-01-02T15:04:05", strings.TrimSpace(moveAt), loc)
 	if err != nil {
-		return coded(ErrCodeValidationFailed, "movement_start_at must be YYYY-MM-DDTHH:MM:SS")
+		return refusal.New(refusal.MovementStartInvalid, "movement_start_at must be YYYY-MM-DDTHH:MM:SS")
 	}
 	now := time.Now().In(loc).Truncate(time.Minute)
 	if t.Before(now) {
 		return coded(ErrCodeMovementStartPast, "movement start is before current Lisbon time")
 	}
 	return nil
+}
+
+// mapSeriesRegisterError maps AT series failures to stable service codes.
+func mapSeriesRegisterError(err error) error {
+	if refusal.As(err) != nil {
+		return err
+	}
+	var rejected *at.SeriesRejectedError
+	if errors.As(err, &rejected) {
+		return coded(ErrCodeATSeriesRejected, rejected.Msg)
+	}
+	return coded(ErrCodeATSOAPFailed, err.Error())
 }
 
 // mapTransportRegisterError maps AT RegisterDocument failures to stable service codes.
@@ -132,7 +145,7 @@ func mapTransportRegisterError(err error) error {
 	case err == nil:
 		return nil
 	case errors.Is(err, at.ErrTransportInvalid):
-		return coded(ErrCodeValidationFailed, err.Error())
+		return refusal.New(refusal.TransportDataInvalid, "%s", err)
 	case errors.Is(err, at.ErrTransportUnavailable):
 		return coded(ErrCodeATTransportUnavailable, err.Error())
 	default:
@@ -162,7 +175,7 @@ func (s *FiscalService) communicateTransport(ctx context.Context, storeID, docTy
 		return nil, coded(ErrCodeSeriesMissing, "no ACTIVE "+docType+" series with validation_code")
 	}
 	if err != nil {
-		return nil, coded(ErrCodeValidationFailed, err.Error())
+		return nil, err
 	}
 	user, pass, err := s.transportCredentials(storeID)
 	if err != nil {
@@ -273,13 +286,13 @@ func (s *FiscalService) annulMovement(ctx context.Context, docType, storeID, req
 		return nil, fmt.Errorf("fiscal: service not configured")
 	}
 	if requestID == "" {
-		return nil, coded(ErrCodeValidationFailed, "request_id required")
+		return nil, refusal.New(refusal.RequestIncomplete, "request_id required")
 	}
 	if operatorID == "" {
-		return nil, coded(ErrCodeValidationFailed, "operator_id required")
+		return nil, refusal.New(refusal.RequestIncomplete, "operator_id required")
 	}
 	if documentID == "" {
-		return nil, coded(ErrCodeValidationFailed, "document id required")
+		return nil, refusal.New(refusal.RequestIncomplete, "document id required")
 	}
 	reason, err := domain.ValidateStatusReason(reason)
 	if err != nil {
@@ -359,7 +372,7 @@ func (s *FiscalService) annulMovementLocal(ctx context.Context, docType, storeID
 		return nil, coded(ErrCodeAnnulNotAllowed, docType+" cannot be annulled")
 	}
 	if err != nil {
-		return nil, coded("annul_failed", err.Error())
+		return nil, failedAs("annul_failed", err)
 	}
 	return rec, nil
 }

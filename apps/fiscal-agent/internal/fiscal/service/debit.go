@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 
 	"farvoo-fiscal-agent/internal/fiscal/domain"
+	"farvoo-fiscal-agent/internal/fiscal/refusal"
 	"farvoo-fiscal-agent/internal/fiscal/store"
 )
 
@@ -21,17 +21,17 @@ func (s *FiscalService) IssueDebitNote(ctx context.Context, req domain.DebitNote
 		return nil, fmt.Errorf("fiscal: service not configured")
 	}
 	if req.RequestID == "" {
-		return nil, coded(ErrCodeValidationFailed, "request_id required")
+		return nil, refusal.New(refusal.RequestIncomplete, "request_id required")
 	}
 	if req.OperatorID == "" {
-		return nil, coded(ErrCodeValidationFailed, "operator_id required")
+		return nil, refusal.New(refusal.RequestIncomplete, "operator_id required")
 	}
 	reason, err := domain.ValidateStatusReason(req.Reason)
 	if err != nil {
 		return nil, err
 	}
 	if req.OriginalInvoiceID == "" {
-		return nil, coded(ErrCodeValidationFailed, "original invoice id required")
+		return nil, refusal.New(refusal.RequestIncomplete, "original invoice id required")
 	}
 	if req.StoreID == "" {
 		req.StoreID = s.storeID
@@ -41,14 +41,14 @@ func (s *FiscalService) IssueDebitNote(ctx context.Context, req domain.DebitNote
 		return nil, err
 	}
 	if !canND {
-		return nil, coded(ErrCodeDebitNotAllowed, "operator cannot issue debit notes")
+		return nil, coded(ErrCodeNotePermission, "operator cannot issue debit notes")
 	}
 	if !req.DebitFull && len(req.Lines) == 0 {
-		return nil, coded(ErrCodeValidationFailed, "lines required for partial debit")
+		return nil, refusal.New(refusal.LinesRequired, "lines required for partial debit")
 	}
 	for _, ln := range req.Lines {
 		if ln.OriginalLineNumber < 1 {
-			return nil, coded(ErrCodeValidationFailed, "original_line_number required")
+			return nil, refusal.New(refusal.RequestIncomplete, "original_line_number required")
 		}
 	}
 
@@ -98,10 +98,7 @@ func (s *FiscalService) IssueDebitNote(ctx context.Context, req domain.DebitNote
 		return nil, coded(ErrCodeClockRollback, "system clock is earlier than last issued document")
 	}
 	if err != nil {
-		if errors.Is(err, store.ErrCorrectiveInput) || strings.Contains(err.Error(), "no debit lines") {
-			return nil, coded(ErrCodeValidationFailed, err.Error())
-		}
-		return nil, coded("issue_failed", err.Error())
+		return nil, failedAs("issue_failed", err)
 	}
 
 	return &domain.IssueResult{

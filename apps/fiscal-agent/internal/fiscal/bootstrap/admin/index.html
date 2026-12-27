@@ -785,7 +785,7 @@
         <p class="hint" id="loginWaitOpsHint" data-i18n="login.wait.ops_not_entitled">等待总部开通开票。开通后，就可以在这里创建管理员。</p>
       </div>
       <div id="loginTerminalPair" class="hidden" style="margin-top:1rem;border-top:1px solid #dce8e0;padding-top:1rem">
-        <p class="hint" id="loginTerminalPairHint" data-i18n="settings.terminals.login_need">这台电脑还不能开票。请店长在主机上打开「设置 → 开票电脑 → 添加开票电脑」，再把显示的登记码输入这里。</p>
+        <p class="hint" id="loginTerminalPairHint" data-i18n="errors.terminal_required">这台电脑还不能开票。请店长在主机上打开「设置 → 开票电脑 → 添加开票电脑」，再把显示的登记码输入这里。</p>
         <div class="field"><label class="hint" for="loginPairCode" data-i18n="settings.terminals.pair_code_label">登记码</label>
           <input id="loginPairCode" maxlength="8" placeholder="如 AB12CD" data-i18n="settings.terminals.pair_code_ph" data-i18n-attr="placeholder" style="margin-bottom:0.5rem;text-transform:uppercase" /></div>
         <div class="field"><label class="hint" for="loginPairLabel" data-i18n="settings.terminals.pair_label_label">备注（可选）</label>
@@ -1745,7 +1745,7 @@
       </div>
       <div class="sheet-body">
         <p class="hint" id="saftEmailMeta" style="margin-top:0"></p>
-        <p class="hint" data-i18n="settings.saft.email_hint">将自动打包为 ZIP 压缩包并通过 OULIN 邮箱发送</p>
+        <p class="hint" data-i18n="settings.saft.email_hint">将自动打包为 ZIP 压缩包并通过 OULIN 邮箱发送；发不出去时，可先点击「下载」再手动发送</p>
         <div class="field">
           <label for="saftEmailTo" data-i18n="email.label">收件邮箱</label>
           <input id="saftEmailTo" type="email" autocomplete="email" data-i18n="settings.saft.email_ph" data-i18n-attr="placeholder" placeholder="例如 accountant@example.pt" />
@@ -1954,7 +1954,7 @@
     const dueRaw = Number(dueAmount) || 0;
     const dueCents = Number.isFinite(dueRaw) ? parseMoneyCents(dueRaw.toFixed(6)) : 0;
     if (!Number.isFinite(tendCents) || tendCents < dueCents) {
-      toast(FiscalAdminI18n.t('pay.toast.tendered_low'), 'error');
+      toast(FiscalAdminI18n.t('errors.cash_tendered_invalid'), 'error');
       return { ok: false };
     }
     return { ok: true, tendered: centsToFixed2(tendCents) };
@@ -2028,18 +2028,7 @@
   }
 
   async function saveUILocale(ui) {
-    const body = JSON.stringify({ ui_locale: ui });
-    const r = await fetch('/local/v1/setup/ui-locale', {
-      method: 'PUT',
-      credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
-      body
-    });
-    if (!r.ok) {
-      const err = await r.json().catch(() => ({}));
-      throw new Error(err.error || err.message || ('HTTP ' + r.status));
-    }
-    return r.json();
+    return j('PUT', '/local/v1/setup/ui-locale', { ui_locale: ui });
   }
 
   function saleDocTypeOptionsHtml(selected, types) {
@@ -2316,7 +2305,7 @@
     const newPin = $('#changePinNew').value.trim();
     const confirmPin = $('#changePinConfirm').value.trim();
     if (!/^\d{6}$/.test(oldPin) || !/^\d{6}$/.test(newPin)) {
-      toast(FiscalAdminI18n.t('settings.ops.pin_need'), 'error');
+      toast(FiscalAdminI18n.t('errors.invalid_pin'), 'error');
       return;
     }
     if (newPin !== confirmPin) {
@@ -2342,18 +2331,16 @@
         body: body ? JSON.stringify(body) : undefined
       });
     } catch (net) {
-      throw { error: 'network', message: FiscalAdminI18n.t('errors.network') };
+      throw { error: 'network' };
     }
     try { t = await r.json(); } catch (_) {
       await r.text();
-      throw { error: 'bad_response', message: FiscalAdminI18n.t('errors.bad_response') };
+      throw { error: 'bad_response' };
     }
     if (!r.ok) {
       const code = t && t.error;
       if (r.status === 401 && code && (code === 'session_revoked' || code === 'operator_inactive' || code === 'unauthorized')) {
-        const msg = code === 'session_revoked' ? FiscalAdminI18n.t('session.expired')
-          : code === 'operator_inactive' ? FiscalAdminI18n.t('session.disabled') : FiscalAdminI18n.t('errors.unauthorized');
-        await forceLogout(msg);
+        await forceLogout(FiscalUI.formatError(t));
       }
       if (r.status === 403 && (code === 'terminal_required' || code === 'terminal_revoked')) {
         showTerminalPairPrompt(code);
@@ -2840,7 +2827,7 @@
         const when = String(r.created_at || '').slice(0, 16).replace('T', ' ');
         return '<div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;padding:0.3rem 0;border-bottom:1px dashed var(--line);font-size:0.78rem">' +
           '<div style="min-width:0"><strong>' + escHtml(r.recipient_email || '') + '</strong>' +
-          '<div class="hint" style="font-size:0.72rem;margin:0">' + escHtml(when + ' · ' + (r.locale || 'pt-PT') + ' · ' + copyTxt + (r.error_code ? ' · ' + r.error_code : '')) + '</div></div>' +
+          '<div class="hint" style="font-size:0.72rem;margin:0">' + escHtml(when + ' · ' + (r.locale || 'pt-PT') + ' · ' + copyTxt + (r.error_code ? ' · ' + FiscalUI.formatError({ error: r.error_code }) : '')) + '</div></div>' +
           '<span class="' + badgeCls + '">' + escHtml(badgeTxt) + '</span></div>';
       }).join('');
     } catch {
@@ -2852,14 +2839,6 @@
     activeInvoiceEmailDoc = null;
     const modal = $('#invoiceEmailModal');
     if (modal) modal.classList.add('hidden');
-  }
-
-  function invoiceEmailErrMsg(err) {
-    const code = (err && err.code) || (err && err.error) || '';
-    if (code === 'invalid_email') return FiscalAdminI18n.t('email.err_invalid');
-    if (code === 'cloud_not_paired') return FiscalAdminI18n.t('invoice.email.err_cloud');
-    if (code === 'rate_limited' || code === 'email_cooldown' || code === 'email_rate_limited') return FiscalAdminI18n.t('email.err_cooldown');
-    return FiscalAdminI18n.t('invoice.email.err_generic');
   }
 
   async function openInvoiceEmailModal(inv) {
@@ -2892,7 +2871,7 @@
     if (!inv) return;
     const to = ($('#invoiceEmailTo').value || '').trim();
     if (!to || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) {
-      toast(FiscalAdminI18n.t('email.err_invalid'), 'error');
+      toast(FiscalAdminI18n.t('errors.invalid_email'), 'error');
       return;
     }
     const isFinal = !inv.customer_tax_id || String(inv.customer_tax_id) === '999999990';
@@ -2908,8 +2887,8 @@
       toast(FiscalAdminI18n.fmt('email.sent', { email: to }), 'success');
       await loadInvoiceEmailHistory(inv.document_id);
     } catch (err) {
-      toast(invoiceEmailErrMsg(err), 'error');
       await loadInvoiceEmailHistory(inv.document_id);
+      throw err;
     }
   });
 
@@ -2954,7 +2933,7 @@
     const detail = await j('GET', '/local/v1/fiscal-documents/' + encodeURIComponent(documentId));
     inv = Object.assign({}, inv, detail);
     if (!inv.document_id) {
-      toast(FiscalAdminI18n.t('invoice.toast.not_found'), 'error');
+      toast(FiscalAdminI18n.t('errors.document_not_found'), 'error');
       return;
     }
     renderInvoiceDetailModal(inv);
@@ -3154,7 +3133,7 @@
   function requireStation() {
     const sid = ((window.__effectivePrintStation && window.__effectivePrintStation.station_id) || '').trim();
     if (!sid) {
-      throw { error: 'validation_failed', message: FiscalAdminI18n.t('settings.printers.need') };
+      throw { error: 'station_required' };
     }
     return sid;
   }
@@ -3271,7 +3250,7 @@
         const job = await j('GET', '/local/v1/print-jobs/' + encodeURIComponent(jobId));
         if (job.job_status === 'PRINTED') return { state: 'printed' };
         if (job.job_status === 'FAILED' || job.job_status === 'PRINT_FAILED') {
-          return { state: 'failed', error: job.last_error || job.job_status };
+          return { state: 'failed', error: FiscalUI.formatError({ error: job.last_error || 'print_failed' }) };
         }
       } catch (_) { /* retry */ }
       await new Promise(r => setTimeout(r, 500));
@@ -3293,14 +3272,6 @@
     if (!el) return;
     el.className = 'sync-status' + (kind ? ' ' + kind : '');
     el.textContent = text;
-  }
-
-  function cloudSyncFailText(er) {
-    const code = er && er.error ? String(er.error) : '';
-    const msg = er && er.message ? String(er.message) : '';
-    const keyed = ['ops_activate_pending', 'taxpayer_missing', 'cloud_not_paired', 'cloud_pairing_rejected', 'fiscal_profile_missing', 'network', 'signer_not_ready'];
-    if (keyed.indexOf(code) >= 0) return FiscalAdminI18n.t('cloud.fail.' + code);
-    return FiscalAdminI18n.fmt('cloud.fail.generic', { msg: msg || code || '—' });
   }
 
   const SETTINGS_SECTIONS_KEY = 'fiscal_settings_sections';
@@ -3459,7 +3430,7 @@
   /** ONLY taxpayer save path. */
   async function saveTaxpayerSettings(btn) {
     if (!validateTaxpayerForm()) {
-      throw { error: 'validation_failed', message: FiscalAdminI18n.t('common.fix_fields') };
+      throw { text: FiscalAdminI18n.t('common.fix_fields') };
     }
     clearSAFTTextField(TAXPAYER_SAFT_FIELDS);
     let st;
@@ -3485,7 +3456,7 @@
   /** ONLY AT credentials save path. */
   async function saveATCredentialsSettings(btn) {
     if (!validateATForm()) {
-      throw { error: 'validation_failed', message: FiscalAdminI18n.t('common.fix_fields') };
+      throw { text: FiscalAdminI18n.t('common.fix_fields') };
     }
     const st = await j('PUT', '/local/v1/setup/at-credentials', {
       username: $('#atuser').value.trim(),
@@ -3949,13 +3920,13 @@
     } else if (st && !st.cloud_paired_ok) {
       actCloudState = 'idle';
       stopActCloudPoll();
-      setActCloudStatus('wait', FiscalAdminI18n.t('settings.series.need_pair'));
+      setActCloudStatus('wait', FiscalAdminI18n.t('errors.cloud_not_paired'));
     } else if (st && !st.taxpayer_ok) {
       actCloudState = 'idle';
       stopActCloudPoll();
-      setActCloudStatus('wait', FiscalAdminI18n.t('settings.series.need_tax'));
+      setActCloudStatus('wait', FiscalAdminI18n.t('errors.taxpayer_missing'));
     } else if (st && actCloudState === 'pending') {
-      setActCloudStatus('wait', FiscalAdminI18n.t('cloud.fail.ops_activate_pending'));
+      setActCloudStatus('wait', FiscalAdminI18n.t('errors.ops_activate_pending'));
     } else if (st && actCloudState !== 'fail') {
       setActCloudStatus('wait', FiscalAdminI18n.t('settings.series.sync_hint'));
     }
@@ -3990,20 +3961,20 @@
       if (!quiet || fromPoll) toast(FiscalAdminI18n.t('settings.series.ok'), 'success');
     } catch (er) {
       const code = er && er.error ? String(er.error) : '';
-      const text = cloudSyncFailText(er);
+      const text = FiscalUI.formatError(er);
       if (code === 'ops_activate_pending') {
         actCloudState = 'pending';
         setActCloudStatus('wait', text);
         updateActCloudBtnLabel();
         scheduleActCloudPoll();
-        if (!quiet) toast(FiscalAdminI18n.t('cloud.fail.ops_activate_pending'), 'info');
+        if (!quiet) toast(text, 'info');
         return;
       }
       actCloudState = 'fail';
       stopActCloudPoll();
-      setActCloudStatus('fail', text);
+      setActCloudStatus('fail', FiscalAdminI18n.fmt('cloud.fail.generic', { msg: text }));
       updateActCloudBtnLabel();
-      throw { error: code || 'sync_failed', message: text };
+      throw er;
     }
   }
 
@@ -4012,7 +3983,7 @@
     const st = await j('GET', '/local/v1/setup/status');
     if (!isFullSetupStatus(st)) {
       // Anonymous Public must never poison session cache (login uses loadLoginSetupPublic).
-      throw { error: 'setup_status_incomplete', message: FiscalAdminI18n.t('errors.unauthorized') };
+      throw { error: 'unauthorized' };
     }
     setupStatusCache = st;
     applySettingsStatusUI(st);
@@ -4790,7 +4761,7 @@
     addTypedBarcode();
     const body = readProductFields();
     if (!body.product_code || !body.display_name || !body.unit_price_gross) {
-      toast(FiscalAdminI18n.t('product.toast.need_fields'), 'error');
+      toast(FiscalAdminI18n.t('errors.product_fields_required'), 'error');
       return null;
     }
     clearSAFTTextField(PRODUCT_SAFT_FIELDS);
@@ -5093,8 +5064,8 @@
 
   function readAdjustSubmitPayload() {
     const reason = String($('#adjustReason').value || '').trim();
-    if (!reason) throw { error: 'validation_failed', message: FiscalAdminI18n.t('adjust.err.reason') };
-    if (reason.length > 200) throw { error: 'validation_failed', message: FiscalAdminI18n.t('adjust.err.reason_len') };
+    if (!reason) throw { text: FiscalAdminI18n.t('adjust.err.reason') };
+    if (reason.length > 200) throw { error: 'reason_too_long' };
     const isDebit = adjustKind === 'debit';
     if (adjustMode === 'full') {
       const rem = isDebit
@@ -5118,16 +5089,16 @@
       const amtIn = row.querySelector('.adjust-line-amt');
       const amt = String(amtIn.value || '').trim();
       const valCents = parseMoneyCents(amt);
-      if (!amt || !Number.isFinite(valCents) || valCents <= 0) throw { error: 'validation_failed', message: FiscalAdminI18n.t('adjust.err.amt') };
+      if (!amt || !Number.isFinite(valCents) || valCents <= 0) throw { error: 'amount_invalid' };
       if (!isDebit) {
         const maxCents = parseMoneyCents(amtIn.dataset.max || '0');
-        if (valCents > maxCents) throw { error: 'validation_failed', message: FiscalAdminI18n.t('adjust.err.amt_max') };
+        if (valCents > maxCents) throw { text: FiscalAdminI18n.t('adjust.err.amt_max') };
       }
       const lineGross = centsToFixed2(valCents);
       selected.push({ original_line_number: ln, line_gross: lineGross });
       totalCents += valCents;
     });
-    if (!selected.length) throw { error: 'validation_failed', message: FiscalAdminI18n.t('adjust.err.need_line') };
+    if (!selected.length) throw { text: FiscalAdminI18n.t('adjust.err.need_line') };
     const out = {
       reason: reason,
       lines: selected,
@@ -5401,7 +5372,7 @@
 
   async function issueCurrentOrder() {
     if (!currentOrder.lines.length) {
-      toast(FiscalAdminI18n.t('order.toast.need_lines'), 'error');
+      toast(FiscalAdminI18n.t('errors.lines_required'), 'error');
       orderEntry.focus();
       return;
     }
@@ -5745,9 +5716,7 @@
     } catch (e) {
       if (e && (e.error === 'terminal_required' || e.error === 'terminal_revoked')) {
         showTerminalPairPrompt(e.error);
-        toast(e.error === 'terminal_revoked'
-          ? FiscalAdminI18n.t('settings.terminals.login_revoked')
-          : FiscalAdminI18n.t('settings.terminals.login_need'), 'error');
+        reportError(e);
         return;
       }
     }
@@ -5769,9 +5738,7 @@
     box.classList.remove('hidden');
     const hint = $('#loginTerminalPairHint');
     if (hint) {
-      hint.textContent = code === 'terminal_revoked'
-        ? FiscalAdminI18n.t('settings.terminals.login_revoked')
-        : FiscalAdminI18n.t('settings.terminals.login_need');
+      hint.textContent = FiscalUI.formatError({ error: code });
     }
   }
 
@@ -5887,7 +5854,7 @@
   async function saveTerminalLabel(terminalId, label) {
     const trimmed = String(label || '').trim();
     if (!trimmed) {
-      toast(FiscalAdminI18n.t('settings.terminals.need_label'), 'error');
+      toast(FiscalAdminI18n.t('errors.terminal_label_required'), 'error');
       await refreshTerminalsPanel();
       return;
     }
@@ -6002,7 +5969,7 @@
     if (addBtn) {
       const full = used >= max;
       addBtn.disabled = full;
-      addBtn.title = full ? FiscalAdminI18n.t('settings.terminals.full_hint') : '';
+      addBtn.title = full ? FiscalAdminI18n.t('errors.terminals_full') : '';
     }
   }
 
@@ -6039,7 +6006,7 @@
     }
     const label = ($('#terminalsAllowLabel').value || '').trim();
     if (!label) {
-      toast(FiscalAdminI18n.t('settings.terminals.need_label'), 'error');
+      toast(FiscalAdminI18n.t('errors.terminal_label_required'), 'error');
       return;
     }
     const res = await j('POST', '/local/v1/setup/terminals/allow-next', { label });
@@ -6460,16 +6427,6 @@
   let activeSaftEmailExport = null;
   const SAFT_LAST_EMAIL_KEY = 'fiscal_saft_last_email_v1';
 
-  function saftEmailErrMsg(err) {
-    const code = (err && (err.error || err.code)) || '';
-    if (code === 'invalid_email') return FiscalAdminI18n.t('email.err_invalid');
-    if (code === 'cloud_not_paired') return FiscalAdminI18n.t('settings.saft.email_err_cloud');
-    if (code === 'email_cooldown' || code === 'email_rate_limited') return FiscalAdminI18n.t('email.err_cooldown');
-    if (code === 'attachment_too_large') return FiscalAdminI18n.t('settings.saft.email_err_too_large');
-    if (code === 'saft_file_integrity_mismatch') return FiscalAdminI18n.t('settings.saft.email_err_integrity');
-    return FiscalAdminI18n.t('settings.saft.email_err_generic');
-  }
-
   function closeSaftEmailModal() {
     activeSaftEmailExport = null;
     const modal = $('#saftEmailModal');
@@ -6612,21 +6569,17 @@
     if (!ex) return;
     const to = ($('#saftEmailTo').value || '').trim();
     if (!to || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) {
-      toast(FiscalAdminI18n.t('email.err_invalid'), 'error');
+      toast(FiscalAdminI18n.t('errors.invalid_email'), 'error');
       return;
     }
     if (ex.validation_status && ex.validation_status !== 'VALID' && !$('#saftEmailConfirmInvalid').checked) {
       toast(FiscalAdminI18n.fmt('settings.saft.email_invalid_warn', { status: saftStatusText(ex.validation_status) }), 'error');
       return;
     }
-    try {
-      await j('POST', '/local/v1/saft/exports/' + encodeURIComponent(ex.id) + '/email', { to });
-      try { localStorage.setItem(SAFT_LAST_EMAIL_KEY, to); } catch {}
-      closeSaftEmailModal();
-      toast(FiscalAdminI18n.fmt('email.sent', { email: to }), 'success');
-    } catch (err) {
-      toast(saftEmailErrMsg(err), 'error');
-    }
+    await j('POST', '/local/v1/saft/exports/' + encodeURIComponent(ex.id) + '/email', { to });
+    try { localStorage.setItem(SAFT_LAST_EMAIL_KEY, to); } catch {}
+    closeSaftEmailModal();
+    toast(FiscalAdminI18n.fmt('email.sent', { email: to }), 'success');
   });
 
   $('#btnTax').onclick = () => withBusy($('#btnTax'), FiscalAdminI18n.t('common.saving'), async () => {
@@ -6913,7 +6866,7 @@
     const pem = $('#pem').value.trim();
     if (!pem) {
       setFieldError($('#pem'), $('#pemError'), FiscalAdminI18n.t('settings.series.pem_required'));
-      throw { error: 'validation_failed', message: FiscalAdminI18n.t('settings.series.pem_required') };
+      throw { text: FiscalAdminI18n.t('settings.series.pem_required') };
     }
     setFieldError($('#pem'), $('#pemError'), '');
     const st = await j('POST', '/local/v1/setup/activate', { product_private_key_pem: pem });
@@ -7177,7 +7130,7 @@
     const pin = $('#operatorResetPinNew').value.trim();
     const confirmPin = $('#operatorResetPinConfirm').value.trim();
     if (!/^\d{6}$/.test(pin)) {
-      toast(FiscalAdminI18n.t('settings.ops.pin_need'), 'error');
+      toast(FiscalAdminI18n.t('errors.invalid_pin'), 'error');
       return;
     }
     if (pin !== confirmPin) {

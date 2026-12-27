@@ -2,6 +2,7 @@
 package vatpercent
 
 import (
+	"farvoo-fiscal-agent/internal/fiscal/refusal"
 	"fmt"
 	"strconv"
 	"strings"
@@ -13,18 +14,18 @@ import (
 func Normalize(raw string) (string, error) {
 	v := strings.TrimSpace(raw)
 	if v == "" {
-		return "", fmt.Errorf("IVA 税率不能为空；请填百分数，例如 23 或 23.00")
+		return "", refusal.New(refusal.VATRateInvalid, "IVA 税率不能为空；请填百分数，例如 23 或 23.00")
 	}
 	f, err := strconv.ParseFloat(v, 64)
 	if err != nil {
-		return "", fmt.Errorf("IVA 税率无效：「%s」；请填百分数，例如 23 或 23.00", raw)
+		return "", refusal.New(refusal.VATRateInvalid, "IVA 税率无效：「%s」；请填百分数，例如 23 或 23.00", raw)
 	}
 	if f < 0 || f > 100 {
-		return "", fmt.Errorf("IVA 税率无效：「%s」；须在 0～100 之间", raw)
+		return "", refusal.New(refusal.VATRateInvalid, "IVA 税率无效：「%s」；须在 0～100 之间", raw)
 	}
 	// Decimal rate mistaken for percent (e.g. 0.23 meaning 23%).
 	if f > 0 && f < 1 {
-		return "", fmt.Errorf("IVA 税率「%s」像是小数税率；请填百分数，例如 23 或 23.00（不要填 0.23）", raw)
+		return "", refusal.New(refusal.VATRateInvalid, "IVA 税率「%s」像是小数税率；请填百分数，例如 23 或 23.00（不要填 0.23）", raw)
 	}
 	return strconv.FormatFloat(f, 'f', 2, 64), nil
 }
@@ -42,7 +43,7 @@ func ToDecimal(percent string) (string, error) {
 	// A fractional percent (6.50) has no two-decimal rate; rounding it would change the tax.
 	rate := strconv.FormatFloat(f/100, 'f', 2, 64)
 	if back, err := FromDecimal(rate); err != nil || back != norm {
-		return "", fmt.Errorf("IVA 税率「%s」必须是整数百分数，例如 13 或 23.00", percent)
+		return "", refusal.New(refusal.VATRateInvalid, "IVA 税率「%s」必须是整数百分数，例如 13 或 23.00", percent)
 	}
 	return rate, nil
 }

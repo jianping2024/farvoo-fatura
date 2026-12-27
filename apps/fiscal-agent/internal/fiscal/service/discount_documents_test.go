@@ -12,6 +12,7 @@ import (
 	"farvoo-fiscal-agent/internal/fiscal/catalog"
 	"farvoo-fiscal-agent/internal/fiscal/domain"
 	fiscalprint "farvoo-fiscal-agent/internal/fiscal/print"
+	"farvoo-fiscal-agent/internal/fiscal/refusal"
 	"farvoo-fiscal-agent/internal/fiscal/service"
 )
 
@@ -33,8 +34,14 @@ func byAmount(a string) domain.CreditLineRequest {
 
 func wantCode(t *testing.T, err error, code string) {
 	t.Helper()
+	got := ""
 	var ce *service.CodedError
-	if !errors.As(err, &ce) || ce.Code != code {
+	if re := refusal.As(err); re != nil {
+		got = re.Code
+	} else if errors.As(err, &ce) {
+		got = ce.Code
+	}
+	if got != code {
 		t.Fatalf("got %v, want %s", err, code)
 	}
 }
@@ -141,7 +148,7 @@ func TestCreditPartialRetry(t *testing.T) {
 		{{OriginalLineNumber: 1, Quantity: "1", LineGross: "10.00"}}, {{OriginalLineNumber: 7, Quantity: "1"}},
 	} {
 		_, err = credit(svc, "nc-bad", ft.DocumentID, bad...)
-		wantCode(t, err, service.ErrCodeValidationFailed)
+		wantCode(t, err, refusal.NoteLineInvalid)
 	}
 	if got := queryText(t, db, `SELECT credited_gross_total FROM invoices WHERE id = ?`, ft.DocumentID); got != "10.00" {
 		t.Fatalf("credited %s", got)

@@ -7,7 +7,7 @@
  * Do not reimplement toast in page HTML; load this file once.
  *
  * Error UX contract (who speaks):
- *   - Business helpers ONLY throw { error, message } (message already i18n when client-side).
+ *   - Business helpers ONLY throw { error: code } or, for a page-only check, { text: i18n text }.
  *   - withBusy / .catch(FiscalUI.reportError) speak once.
  *   - Do not toast then throw the same failure.
  */
@@ -17,9 +17,52 @@
   var DURATION_MS = { success: 3000, error: 5000, info: 3000 };
   var ICONS = { success: '✅', error: '⚠️', info: 'ℹ️' };
 
-  /** English API crumbs → i18n keys (never show raw tech to cashiers). */
-  var MESSAGE_I18N = {
-    'station_id required': 'settings.printers.need'
+  /** ONLY list of codes sharing one text: code → the code whose errors.<code> text it uses. */
+  var SAME_TEXT = {
+    bad_json: 'request_incomplete',
+    invalid_json: 'request_incomplete',
+    invalid_request: 'request_incomplete',
+    id_required: 'request_incomplete',
+    operator_id_required: 'request_incomplete',
+    no_updates: 'request_incomplete',
+    store_id_mismatch: 'request_incomplete',
+    unsupported_scope: 'request_incomplete',
+    invalid_document_type: 'request_incomplete',
+    invalid_from: 'date_range_invalid',
+    invalid_to: 'date_range_invalid',
+    session_revoked: 'unauthorized',
+    email_cooldown: 'rate_limited',
+    email_rate_limited: 'rate_limited',
+    email_not_configured: 'email_unavailable',
+    email_authentication_failed: 'email_unavailable',
+    email_sender_forbidden: 'email_unavailable',
+    station_unmapped: 'printer_not_configured',
+    print_not_configured: 'print_unavailable',
+    not_configured: 'print_unavailable',
+    list_failed: 'load_failed',
+    lookup_failed: 'load_failed',
+    status_failed: 'load_failed',
+    summary_failed: 'load_failed',
+    lan_access_failed: 'load_failed',
+    lan_access_save_failed: 'save_failed',
+    cash_drawer_save_failed: 'save_failed',
+    change_pin_failed: 'save_failed',
+    station_failed: 'save_failed',
+    activate_failed: 'save_failed',
+    revoke_failed: 'save_failed',
+    delete_failed: 'save_failed',
+    allow_failed: 'save_failed',
+    label_failed: 'save_failed',
+    fiscal_unavailable: 'internal_error',
+    session_unavailable: 'internal_error',
+    session_check_failed: 'internal_error',
+    terminal_check_failed: 'internal_error',
+    terminal_resolve_failed: 'internal_error',
+    bill_sync_pull_failed: 'internal_error',
+    dev_forbidden: 'internal_error',
+    farvoo_env_missing: 'internal_error',
+    encode_error: 'internal_error',
+    db_error: 'internal_error'
   };
 
   function ensureRoot() {
@@ -31,17 +74,6 @@
     el.setAttribute('aria-live', 'polite');
     document.body.appendChild(el);
     return el;
-  }
-
-  function tOr(key, fallback) {
-    try {
-      var i18n = global.FiscalAdminI18n;
-      if (i18n && typeof i18n.t === 'function') {
-        var v = i18n.t(key);
-        if (v && v !== key) return v;
-      }
-    } catch (_) { /* */ }
-    return fallback || '';
   }
 
   /**
@@ -84,15 +116,10 @@
     }, ms);
   }
 
-  /** ONLY list of API codes that carry AT's own (Portuguese) message rather than a localized one. */
-  var AT_TEXT_CODES = { at_number_taken: true, movement_start_past: true };
-
-  /** Map API / thrown objects to a short user-facing string (for toast). */
   /** saft_text_invalid (Agent field = dotted path, part = encoding|too_short|too_long, min/max):
    *  "Line 3: Portuguese name must use Latin characters…". Empty when i18n is unavailable. */
   function saftTextMessage(err) {
     var i18n = global.FiscalAdminI18n;
-    if (!i18n || typeof i18n.fmt !== 'function' || typeof i18n.t !== 'function') return '';
     var field = err.field != null ? String(err.field) : '';
     var part = err.part != null ? String(err.part) : '';
     var key = 'errors.saft_text_invalid.' + part;
@@ -114,70 +141,40 @@
     return msg;
   }
 
+  /** transport_address_incomplete (field = whose address, part = what is missing). */
+  function transportAddressMessage(err) {
+    var i18n = global.FiscalAdminI18n;
+    var roleKey = 'gr.addr.role.' + err.field;
+    var partKey = 'gr.addr.part.' + err.part;
+    var role = i18n.t(roleKey);
+    var need = i18n.t(partKey);
+    if (role === roleKey || need === partKey) return '';
+    return i18n.fmt('gr.addr.incomplete', { role: role, need: need });
+  }
+
+  /** ONLY code → words. { text } is written by the page and shown as is; { error } is a code whose
+   *  words are errors.<code>. The server's message is English detail: console only, except the
+   *  tax authority's own reason, which its texts quote as {msg}. */
   function formatError(err) {
-    if (err == null) return tOr('errors.unknown', 'unknown error');
-    if (typeof err === 'string') return err;
+    var i18n = global.FiscalAdminI18n;
+    if (err && err.text) return String(err.text);
+    var code = err && err.error != null ? String(err.error) : '';
+    if (global.console) console.error('fiscal:', code, (err && err.message) || err);
+    if (!code) return i18n.t('errors.unknown');
 
-    var code = err.error != null ? String(err.error) : '';
-    var msg = '';
-    if (err.message != null) msg = String(err.message);
-    else if (typeof Error !== 'undefined' && err instanceof Error) msg = String(err.message || '');
-
-    var aliasKey = MESSAGE_I18N[msg];
-    if (aliasKey) return tOr(aliasKey, msg);
-    if (code === 'validation_failed' && /station_id/i.test(msg)) {
-      return tOr('settings.printers.need', msg);
-    }
-
-    // Structured transport address: prefer role×part over the generic code string.
     if (code === 'transport_address_incomplete') {
-      var role = err.field != null ? String(err.field) : '';
-      var part = err.part != null ? String(err.part) : '';
-      if (role && part) {
-        try {
-          var i18n = global.FiscalAdminI18n;
-          if (i18n && typeof i18n.fmt === 'function' && typeof i18n.t === 'function') {
-            var roleLabel = i18n.t('gr.addr.role.' + role);
-            var needLabel = i18n.t('gr.addr.part.' + part);
-            if (roleLabel && roleLabel !== 'gr.addr.role.' + role &&
-                needLabel && needLabel !== 'gr.addr.part.' + part) {
-              return i18n.fmt('gr.addr.incomplete', { role: roleLabel, need: needLabel });
-            }
-          }
-        } catch (_) { /* */ }
-      }
+      var address = transportAddressMessage(err);
+      if (address) return address;
     }
-
-    // The message names the refused barcode and, when taken, the product that has it.
-    if (err.barcode != null && global.FiscalAdminI18n) {
-      return global.FiscalAdminI18n.fmt('errors.' + code, { barcode: err.barcode, name: err.product_name });
-    }
-
     if (code === 'saft_text_invalid') {
-      var st = saftTextMessage(err);
-      if (st) return st;
+      var saft = saftTextMessage(err);
+      if (saft) return saft;
     }
 
-    // AT business rejection: localized prefix + AT's own message (Portuguese, the only precise reason).
-    if (code === 'at_transport_rejected' && msg) {
-      try {
-        var i18nR = global.FiscalAdminI18n;
-        if (i18nR && typeof i18nR.fmt === 'function') {
-          var r = i18nR.fmt('errors.at_transport_rejected', { msg: msg });
-          if (r && r !== 'errors.at_transport_rejected') return r;
-        }
-      } catch (_) { /* */ }
-    }
-
-    var fromCode = code ? tOr('errors.' + code, '') : '';
-    // Codes whose message is AT's raw Portuguese text: the localized code text wins.
-    if (fromCode && AT_TEXT_CODES[code]) return fromCode;
-    // Already-localized client message (CJK / accented) wins over error code.
-    if (msg && /[^\x00-\x7F]/.test(msg)) return msg;
-    if (fromCode) return fromCode;
-    if (msg) return msg;
-    if (code) return code;
-    return tOr('errors.unknown', 'unknown error');
+    var key = 'errors.' + (Object.prototype.hasOwnProperty.call(SAME_TEXT, code) ? SAME_TEXT[code] : code);
+    if (i18n.t(key) === key) key = 'errors.unexpected';
+    var words = i18n.fmt(key, { code: code, msg: err.message, barcode: err.barcode, name: err.product_name });
+    return err.line ? i18n.fmt('saft.line_prefix', { n: err.line }) + words : words;
   }
 
   /** ONLY path that turns a thrown/API error object into an error toast. */

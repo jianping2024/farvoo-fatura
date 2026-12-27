@@ -128,9 +128,7 @@ func (t *trayLocalHTTP) serveHTTP(w http.ResponseWriter, r *http.Request) {
 		mux := t.configureMux
 		t.mu.Unlock()
 		if mux == nil {
-			writePairJSON(w, http.StatusServiceUnavailable, map[string]string{
-				"error": "print agent still starting; try again in a few seconds",
-			})
+			writeWizardError(w, nil, http.StatusServiceUnavailable, wizAgentStarting, nil)
 			return
 		}
 		mux.ServeHTTP(w, r)

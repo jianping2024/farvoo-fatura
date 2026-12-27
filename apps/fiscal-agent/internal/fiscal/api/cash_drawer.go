@@ -38,7 +38,7 @@ func handlePutCashDrawer(w http.ResponseWriter, r *http.Request, deps HandlerDep
 	}
 	pin := fiscalprint.NormalizeCashDrawerPin(body.Pin)
 	if body.Pin != 2 && body.Pin != 5 {
-		writeErr(w, http.StatusBadRequest, "invalid_pin", "pin must be 2 or 5")
+		writeErr(w, http.StatusBadRequest, "cash_drawer_pin_invalid", "pin must be 2 or 5")
 		return
 	}
 	if err := deps.CashDrawerPinSet(pin); err != nil {

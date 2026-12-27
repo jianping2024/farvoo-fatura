@@ -1,9 +1,8 @@
 package domain
 
 import (
-	"fmt"
-
 	"farvoo-fiscal-agent/internal/fiscal/compliance"
+	"farvoo-fiscal-agent/internal/fiscal/refusal"
 )
 
 // SaleMoney is the ONLY pricing of sale lines: the FS €100 limit, manual entry and issuing share it.
@@ -15,7 +14,7 @@ func SaleMoney(lines []SaleLine) ([]compliance.LineMoney, compliance.DocumentMon
 			LineBeforeDiscount: sl.LineBeforeDiscount, DiscountAmount: sl.DiscountAmount, VATRate: sl.VATRate,
 		})
 		if err != nil {
-			return nil, compliance.DocumentMoney{}, fmt.Errorf("line %d: %w", i+1, err)
+			return nil, compliance.DocumentMoney{}, refusal.AtLine(i+1, err)
 		}
 		out = append(out, m)
 	}

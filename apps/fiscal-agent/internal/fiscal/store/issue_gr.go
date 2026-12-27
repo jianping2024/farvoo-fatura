@@ -17,6 +17,7 @@ import (
 	"farvoo-fiscal-agent/internal/fiscal/ptnif"
 	"farvoo-fiscal-agent/internal/fiscal/software"
 
+	"farvoo-fiscal-agent/internal/fiscal/refusal"
 	"github.com/google/uuid"
 )
 
@@ -56,7 +57,7 @@ func (d *DB) IssueGR(ctx context.Context, signer Signer, p IssueGRParams) (*Issu
 	moveAt := strings.TrimSpace(p.MovementStartAt)
 	atCode := strings.TrimSpace(p.ATDocCodeID)
 	if shipFrom.IsZero() || shipTo.IsZero() || moveAt == "" {
-		return nil, fmt.Errorf("store: ship_from, ship_to, and movement_start_at required")
+		return nil, refusal.New(refusal.TransportDataInvalid, "store: ship_from, ship_to, and movement_start_at required")
 	}
 	if atCode == "" {
 		return nil, fmt.Errorf("store: at_transport_doc_code required")
@@ -319,14 +320,14 @@ func normalizeGRCustomer(c domain.CustomerInput, vatPayer bool) (domain.Customer
 		c.Country = "PT"
 	}
 	if c.CompanyName == "" {
-		return c, fmt.Errorf("store: GR customer name required")
+		return c, refusal.New(refusal.TransportDataInvalid, "store: GR customer name required")
 	}
 	if c.AddressDetail == "" || c.City == "" || c.PostalCode == "" {
-		return c, fmt.Errorf("store: GR customer address (detail/city/postal) required")
+		return c, refusal.New(refusal.TransportDataInvalid, "store: GR customer address (detail/city/postal) required")
 	}
 	if vatPayer {
 		if c.TaxID == "" || c.TaxID == "999999990" {
-			return c, fmt.Errorf("store: GR VAT payer requires real NIF")
+			return c, refusal.New(refusal.CustomerNIFInvalid, "store: GR VAT payer requires real NIF")
 		}
 	} else {
 		// Non-VAT recipient: keep empty TaxID on snapshot (no silent 999999990).
@@ -377,7 +378,7 @@ func (d *DB) AnnulGR(ctx context.Context, p AnnulGRParams) (*IssueRecord, error)
 	}
 	reason := strings.TrimSpace(p.Reason)
 	if reason == "" {
-		return nil, fmt.Errorf("store: annul reason required")
+		return nil, refusal.New(refusal.TransportDataInvalid, "store: annul reason required")
 	}
 	if len([]rune(reason)) > 50 {
 		reason = string([]rune(reason)[:50])

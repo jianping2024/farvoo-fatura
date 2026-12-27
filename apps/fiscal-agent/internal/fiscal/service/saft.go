@@ -14,11 +14,13 @@ import (
 	"farvoo-fiscal-agent/internal/fiscal/saft"
 	"farvoo-fiscal-agent/internal/fiscal/store"
 
+	"farvoo-fiscal-agent/internal/fiscal/refusal"
 	"github.com/google/uuid"
 )
 
 const (
-	ErrCodeNoInvoices = "no_invoices"
+	ErrCodeNoInvoices        = "no_invoices"
+	ErrCodeSAFTExportMissing = "saft_export_missing"
 )
 
 // ExportSAFTInput is input for the ONLY SAF-T export orchestration: an inclusive period
@@ -53,7 +55,7 @@ func (s *FiscalService) ExportSAFT(_ context.Context, in ExportSAFTInput) (*Expo
 	start, errS := time.Parse("2006-01-02", in.StartDate)
 	end, errE := time.Parse("2006-01-02", in.EndDate)
 	if errS != nil || errE != nil || end.Before(start) || start.Year() != end.Year() || start.Year() < 2000 {
-		return nil, coded(ErrCodeValidationFailed, "start_date and end_date (YYYY-MM-DD) must be ordered within one fiscal year")
+		return nil, refusal.New(refusal.DateRangeInvalid, "start_date and end_date (YYYY-MM-DD) must be ordered within one fiscal year")
 	}
 	startDate, endDate := in.StartDate, in.EndDate
 	taxpayer, err := s.db.GetTaxpayerSettings(storeID)
@@ -125,7 +127,7 @@ func (s *FiscalService) ExportSAFT(_ context.Context, in ExportSAFTInput) (*Expo
 		StartDate: startDate, EndDate: endDate,
 		FileName: fileName, FilePath: filePath, FileSHA256: fileSHA,
 		InvoiceCount: len(invoices) + len(payments),
-		TotalNet: built.TotalNet, TotalTax: built.TotalTax, TotalGross: built.TotalGross,
+		TotalNet:     built.TotalNet, TotalTax: built.TotalTax, TotalGross: built.TotalGross,
 		ValidationStatus: built.ValidationStatus, ValidationErrors: valErrors,
 		CreatedBy: operatorID,
 	})
@@ -161,7 +163,7 @@ func (s *FiscalService) ListSAFTExports(storeID string, year, month int) ([]stor
 func (s *FiscalService) GetSAFTExport(exportID string) (*store.SAFTExportRow, error) {
 	row, err := s.db.GetSAFTExport(exportID)
 	if errors.Is(err, store.ErrNotFound) {
-		return nil, coded(ErrCodeNotFound, "export not found")
+		return nil, coded(ErrCodeSAFTExportMissing, "export not found")
 	}
 	return row, err
 }
@@ -173,7 +175,7 @@ func (s *FiscalService) GetSAFTExportFile(exportID string) (*store.SAFTExportRow
 		return nil, nil, err
 	}
 	if row.FilePath == "" {
-		return row, nil, coded(ErrCodeNotFound, "export file missing")
+		return row, nil, coded(ErrCodeSAFTExportMissing, "export file missing")
 	}
 	data, err := os.ReadFile(row.FilePath)
 	if err != nil {

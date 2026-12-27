@@ -7,20 +7,21 @@ import (
 
 	"farvoo-fiscal-agent/internal/fiscal/domain"
 	"farvoo-fiscal-agent/internal/fiscal/ptnif"
+	"farvoo-fiscal-agent/internal/fiscal/refusal"
 	"farvoo-fiscal-agent/internal/fiscal/store"
 )
 
 // ReprintDocument enqueues a REPRINT job — ONLY reprint orchestration entry (no re-sign).
 func (s *FiscalService) ReprintDocument(_ context.Context, documentID, operatorID, stationID string) (*store.ReprintResult, error) {
 	if documentID == "" {
-		return nil, fmt.Errorf("fiscal: document id required")
+		return nil, refusal.New(refusal.RequestIncomplete, "document id required")
 	}
 	if operatorID == "" {
 		operatorID = "op-demo-cashier"
 	}
 	res, err := s.db.CreateReprintPrintJob(documentID, operatorID, stationID)
 	if errors.Is(err, store.ErrNotFound) {
-		return nil, coded("not_found", "invoice not found")
+		return nil, coded(ErrCodeNotFound, "invoice not found")
 	}
 	if errors.Is(err, store.ErrReprintNotAllowed) {
 		return nil, coded(ErrCodeReprintNotAllowed, "document cannot be reprinted")
@@ -49,7 +50,7 @@ func (s *FiscalService) ListLinkableDeliveryNotes(customerNIF string) ([]store.I
 	if ptnif.Digits(customerNIF) != "" {
 		var err error
 		if nif, err = ptnif.NormalizeBuyer(customerNIF); err != nil {
-			return nil, coded(ErrCodeValidationFailed, err.Error())
+			return nil, err
 		}
 	}
 	return s.db.ListLinkableDeliveryNotes(s.storeID, nif)
@@ -60,7 +61,7 @@ func (s *FiscalService) ListLinkableDeliveryNotes(customerNIF string) ([]store.I
 func (s *FiscalService) GetInvoiceDetail(documentID string) (*store.InvoiceDetail, error) {
 	d, err := s.db.GetInvoiceDetail(documentID)
 	if errors.Is(err, store.ErrNotFound) {
-		return nil, coded("not_found", "invoice not found")
+		return nil, coded(ErrCodeNotFound, "invoice not found")
 	}
 	if err != nil {
 		return nil, err
@@ -205,7 +206,6 @@ func (s *FiscalService) GetInvoiceDetail(documentID string) (*store.InvoiceDetai
 	}
 	return d, nil
 }
-
 
 // InvoiceRevenueSummary is the ONLY service proxy for Admin hub net revenue stats.
 func (s *FiscalService) InvoiceRevenueSummary(q store.InvoiceRevenueSummaryQuery) (*store.InvoiceRevenueSummary, error) {

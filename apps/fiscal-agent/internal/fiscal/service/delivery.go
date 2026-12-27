@@ -9,6 +9,7 @@ import (
 	"farvoo-fiscal-agent/internal/fiscal/catalog"
 	"farvoo-fiscal-agent/internal/fiscal/domain"
 	"farvoo-fiscal-agent/internal/fiscal/ptnif"
+	"farvoo-fiscal-agent/internal/fiscal/refusal"
 	"farvoo-fiscal-agent/internal/fiscal/store"
 )
 
@@ -36,13 +37,13 @@ func (s *FiscalService) IssueDeliveryNote(ctx context.Context, req domain.Delive
 		return nil, fmt.Errorf("fiscal: service not configured")
 	}
 	if req.RequestID == "" {
-		return nil, coded(ErrCodeValidationFailed, "request_id required")
+		return nil, refusal.New(refusal.RequestIncomplete, "request_id required")
 	}
 	if req.OperatorID == "" {
-		return nil, coded(ErrCodeValidationFailed, "operator_id required")
+		return nil, refusal.New(refusal.RequestIncomplete, "operator_id required")
 	}
 	if len(req.Snapshot.Lines) == 0 {
-		return nil, coded(ErrCodeValidationFailed, "lines required")
+		return nil, refusal.New(refusal.LinesRequired, "lines required")
 	}
 	if err := validateSaleText(&req.Snapshot); err != nil {
 		return nil, err
@@ -52,14 +53,10 @@ func (s *FiscalService) IssueDeliveryNote(ctx context.Context, req domain.Delive
 	}
 	moveAt := strings.TrimSpace(req.MovementStartAt)
 	if moveAt == "" {
-		return nil, coded(ErrCodeValidationFailed, "movement_start_at required")
+		return nil, refusal.New(refusal.MovementStartInvalid, "movement_start_at required")
 	}
 	if err := validateGRCustomer(req.Snapshot.Customer, req.RecipientIsVATPayer); err != nil {
-		var ce *CodedError
-		if errors.As(err, &ce) {
-			return nil, err
-		}
-		return nil, coded(ErrCodeValidationFailed, err.Error())
+		return nil, err
 	}
 	shipFrom, shipTo, err := s.resolveShipPoints(req.StoreID, req.Snapshot.Customer, req.ShipFrom, req.ShipTo)
 	if err != nil {
@@ -116,9 +113,6 @@ func (s *FiscalService) IssueDeliveryNote(ctx context.Context, req domain.Delive
 		return nil, coded(ErrCodeClockRollback, "system clock is earlier than last issued document")
 	}
 	if err != nil {
-		if strings.Contains(err.Error(), "required") || strings.Contains(err.Error(), "NIF") || strings.Contains(err.Error(), "address") {
-			return nil, coded(ErrCodeValidationFailed, err.Error())
-		}
 		return nil, s.transportCommitFailed(req.OperatorID, comm, err)
 	}
 	return &domain.IssueResult{
@@ -134,7 +128,7 @@ func validateGRCustomer(c domain.CustomerInput, vatPayer bool) error {
 	nif := strings.TrimSpace(c.TaxID)
 	// NIF first: with an empty NIF the sales override already replaced the name with the placeholder.
 	if vatPayer && (nif == "" || nif == ptnif.FinalConsumer) {
-		return fmt.Errorf("VAT payer requires real NIF")
+		return refusal.New(refusal.CustomerNIFInvalid, "VAT payer requires a real NIF")
 	}
 	// GR/GT recipient must be named; "Consumidor Final" is a sales-invoice placeholder, not a name.
 	if name == "" || strings.EqualFold(name, ptnif.FinalConsumerName) {
@@ -175,10 +169,10 @@ func applyManualRecipient(snap *domain.SaleSnapshot, in catalog.ManualIssueInput
 // IssueManualDeliveryNote builds a manual snapshot then IssueDeliveryNote — ONLY manual GR entry.
 func (s *FiscalService) IssueManualDeliveryNote(ctx context.Context, in catalog.ManualIssueInput, operatorID, stationID, fiscalTerminalID, fiscalTerminalLabel string) (*domain.IssueResult, error) {
 	if strings.TrimSpace(in.RequestID) == "" {
-		return nil, coded(ErrCodeValidationFailed, "request_id required")
+		return nil, refusal.New(refusal.RequestIncomplete, "request_id required")
 	}
 	if strings.TrimSpace(operatorID) == "" {
-		return nil, coded(ErrCodeValidationFailed, "operator_id required")
+		return nil, refusal.New(refusal.RequestIncomplete, "operator_id required")
 	}
 	if strings.TrimSpace(in.PaymentMethod) == "" {
 		in.PaymentMethod = "CASH"

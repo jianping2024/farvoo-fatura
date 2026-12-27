@@ -16,6 +16,7 @@ import (
 	fiscalprint "farvoo-fiscal-agent/internal/fiscal/print"
 	"farvoo-fiscal-agent/internal/fiscal/software"
 
+	"farvoo-fiscal-agent/internal/fiscal/refusal"
 	"github.com/google/uuid"
 )
 
@@ -49,7 +50,7 @@ func (d *DB) IssuePF(ctx context.Context, signer Signer, p IssuePFParams) (*Issu
 	validUntil := strings.TrimSpace(p.ValidUntil)
 	if validUntil != "" {
 		if _, err := time.Parse("2006-01-02", validUntil); err != nil {
-			return nil, fmt.Errorf("store: valid_until must be YYYY-MM-DD")
+			return nil, refusal.New(refusal.ValidUntilInvalid, "store: valid_until must be YYYY-MM-DD")
 		}
 	}
 	payloadHash := pfPayloadHash(p.Snapshot, validUntil)
@@ -431,10 +432,10 @@ func (d *DB) AnnulPF(ctx context.Context, p AnnulPFParams) (*IssueRecord, error)
 
 // ProformaRef is a sale→PF or PF→sale link for detail/SAF-T readers.
 type ProformaRef struct {
-	SaleInvoiceID      string
-	SaleInvoiceNo      string
-	ProformaInvoiceID  string
-	ProformaInvoiceNo  string
+	SaleInvoiceID       string
+	SaleInvoiceNo       string
+	ProformaInvoiceID   string
+	ProformaInvoiceNo   string
 	ProformaInvoiceDate string
 }
 

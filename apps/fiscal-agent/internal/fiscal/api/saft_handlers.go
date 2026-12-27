@@ -37,7 +37,7 @@ func handleExportSAFT(w http.ResponseWriter, r *http.Request, deps HandlerDeps) 
 	if body.StartDate == "" && body.EndDate == "" && body.Year != 0 {
 		start, end, err := store.SAFTPeriodBounds(body.Year, body.Month, "UTC")
 		if err != nil {
-			writeErr(w, http.StatusBadRequest, "validation_failed", err.Error())
+			writeCoded(w, err)
 			return
 		}
 		body.StartDate, body.EndDate = start, end

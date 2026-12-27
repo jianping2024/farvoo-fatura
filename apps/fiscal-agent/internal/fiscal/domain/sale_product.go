@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"farvoo-fiscal-agent/internal/fiscal/refusal"
 	"fmt"
 	"strings"
 )
@@ -96,7 +97,7 @@ func ParseSaleDocumentType(s string) (DocumentType, error) {
 		return DefaultSaleDocumentType, nil
 	}
 	if !IsSaleDocumentType(dt) {
-		return "", fmt.Errorf("document_type must be FT, FS, or FR")
+		return "", refusal.New(refusal.RequestIncomplete, "document_type must be FT, FS, or FR")
 	}
 	return dt, nil
 }

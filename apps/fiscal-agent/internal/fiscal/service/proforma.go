@@ -9,6 +9,7 @@ import (
 
 	"farvoo-fiscal-agent/internal/fiscal/catalog"
 	"farvoo-fiscal-agent/internal/fiscal/domain"
+	"farvoo-fiscal-agent/internal/fiscal/refusal"
 	"farvoo-fiscal-agent/internal/fiscal/store"
 )
 
@@ -23,13 +24,13 @@ func (s *FiscalService) IssueProforma(ctx context.Context, req domain.ProformaRe
 		return nil, fmt.Errorf("fiscal: service not configured")
 	}
 	if req.RequestID == "" {
-		return nil, coded(ErrCodeValidationFailed, "request_id required")
+		return nil, refusal.New(refusal.RequestIncomplete, "request_id required")
 	}
 	if req.OperatorID == "" {
-		return nil, coded(ErrCodeValidationFailed, "operator_id required")
+		return nil, refusal.New(refusal.RequestIncomplete, "operator_id required")
 	}
 	if len(req.Snapshot.Lines) == 0 {
-		return nil, coded(ErrCodeValidationFailed, "lines required")
+		return nil, refusal.New(refusal.LinesRequired, "lines required")
 	}
 	if err := validateSaleText(&req.Snapshot); err != nil {
 		return nil, err
@@ -40,7 +41,7 @@ func (s *FiscalService) IssueProforma(ctx context.Context, req domain.ProformaRe
 	validUntil := strings.TrimSpace(req.ValidUntil)
 	if validUntil != "" {
 		if _, err := time.Parse("2006-01-02", validUntil); err != nil {
-			return nil, coded(ErrCodeValidationFailed, "valid_until must be YYYY-MM-DD")
+			return nil, refusal.New(refusal.ValidUntilInvalid, "valid_until must be YYYY-MM-DD")
 		}
 	}
 	sig, err := s.ensureSigner()
@@ -68,10 +69,7 @@ func (s *FiscalService) IssueProforma(ctx context.Context, req domain.ProformaRe
 		return nil, coded(ErrCodeClockRollback, "system clock is earlier than last issued document")
 	}
 	if err != nil {
-		if strings.Contains(err.Error(), "valid_until") || strings.Contains(err.Error(), "lines") {
-			return nil, coded(ErrCodeValidationFailed, err.Error())
-		}
-		return nil, coded("issue_failed", err.Error())
+		return nil, failedAs("issue_failed", err)
 	}
 	return &domain.IssueResult{
 		DocumentID: rec.DocumentID, InvoiceNo: rec.InvoiceNo, ATCUD: rec.ATCUD,
@@ -84,10 +82,10 @@ func (s *FiscalService) IssueProforma(ctx context.Context, req domain.ProformaRe
 // IssueManualProforma builds a manual snapshot then IssueProforma — ONLY manual PF entry.
 func (s *FiscalService) IssueManualProforma(ctx context.Context, in catalog.ManualIssueInput, operatorID, stationID, fiscalTerminalID, fiscalTerminalLabel string) (*domain.IssueResult, error) {
 	if strings.TrimSpace(in.RequestID) == "" {
-		return nil, coded(ErrCodeValidationFailed, "request_id required")
+		return nil, refusal.New(refusal.RequestIncomplete, "request_id required")
 	}
 	if strings.TrimSpace(operatorID) == "" {
-		return nil, coded(ErrCodeValidationFailed, "operator_id required")
+		return nil, refusal.New(refusal.RequestIncomplete, "operator_id required")
 	}
 	if strings.TrimSpace(in.PaymentMethod) == "" {
 		in.PaymentMethod = "CASH" // PF ignores payments; snapshot builder still needs a known method
@@ -114,13 +112,13 @@ func (s *FiscalService) AnnulProforma(ctx context.Context, req domain.AnnulProfo
 		return nil, fmt.Errorf("fiscal: service not configured")
 	}
 	if req.RequestID == "" {
-		return nil, coded(ErrCodeValidationFailed, "request_id required")
+		return nil, refusal.New(refusal.RequestIncomplete, "request_id required")
 	}
 	if req.OperatorID == "" {
-		return nil, coded(ErrCodeValidationFailed, "operator_id required")
+		return nil, refusal.New(refusal.RequestIncomplete, "operator_id required")
 	}
 	if req.DocumentID == "" {
-		return nil, coded(ErrCodeValidationFailed, "document id required")
+		return nil, refusal.New(refusal.RequestIncomplete, "document id required")
 	}
 	reason, err := domain.ValidateStatusReason(req.Reason)
 	if err != nil {
@@ -146,7 +144,7 @@ func (s *FiscalService) AnnulProforma(ctx context.Context, req domain.AnnulProfo
 		return nil, coded(ErrCodeAnnulNotAllowed, "proforma cannot be annulled")
 	}
 	if err != nil {
-		return nil, coded("annul_failed", err.Error())
+		return nil, failedAs("annul_failed", err)
 	}
 	return &domain.IssueResult{
 		DocumentID: rec.DocumentID, InvoiceNo: rec.InvoiceNo, ATCUD: rec.ATCUD,

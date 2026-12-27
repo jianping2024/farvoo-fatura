@@ -75,6 +75,7 @@
       </form>
     </div>
   </div>
+  <script src="/wizard-ui-shared.js"></script>
   <script>
     (function () {
       var params = new URLSearchParams(location.search);
@@ -132,7 +133,7 @@
           .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
           .then(function (res) {
             if (!res.ok) {
-              err.textContent = res.j.error || t('pair_failed');
+              err.textContent = MesaWizardUI.formatError(ui, res.j);
               btn.disabled = false;
               return;
             }
