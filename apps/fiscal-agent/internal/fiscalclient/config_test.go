@@ -1,6 +1,10 @@
 package fiscalclient
 
-import "testing"
+import (
+	"os"
+	"strings"
+	"testing"
+)
 
 func TestNormalizeAgentBase(t *testing.T) {
 	got, err := NormalizeAgentBase("192.168.1.10", "17880")
@@ -36,5 +40,23 @@ func TestSplitAgentBase(t *testing.T) {
 	host, port, err := SplitAgentBase("http://10.0.0.5:17880")
 	if err != nil || host != "10.0.0.5" || port != "17880" {
 		t.Fatalf("host=%q port=%q err=%v", host, port, err)
+	}
+}
+
+func TestSettingsErrorCodesHaveWording(t *testing.T) {
+	page, err := os.ReadFile("settings.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := NormalizeAgentBase("", ""); SettingsErrorCode(err) != "host_required" {
+		t.Fatalf("empty host: %v", err)
+	}
+	if err := ProbeHealth("http://127.0.0.1:1"); SettingsErrorCode(err) != "unreachable" {
+		t.Fatalf("closed port: %v", err)
+	}
+	for _, code := range []string{"host_required", "host_invalid", "port_invalid", "unreachable", "unhealthy", "unknown"} {
+		if n := strings.Count(string(page), code+": '"); n != 3 {
+			t.Errorf("%s: want wording in 3 languages, got %d", code, n)
+		}
 	}
 }

@@ -1,6 +1,7 @@
 package fiscalclient
 
 import (
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -9,6 +10,25 @@ import (
 	"strings"
 	"time"
 )
+
+// Reasons the settings page explains to the user; settings.html holds the wording per language.
+var (
+	ErrHostRequired     = errors.New("host_required")
+	ErrHostInvalid      = errors.New("host_invalid")
+	ErrPortInvalid      = errors.New("port_invalid")
+	ErrAgentUnreachable = errors.New("unreachable")
+	ErrAgentUnhealthy   = errors.New("unhealthy")
+)
+
+// SettingsErrorCode is the ONLY mapping from a settings failure to the code settings.html translates.
+func SettingsErrorCode(err error) string {
+	for _, known := range []error{ErrHostRequired, ErrHostInvalid, ErrPortInvalid, ErrAgentUnreachable, ErrAgentUnhealthy} {
+		if errors.Is(err, known) {
+			return known.Error()
+		}
+	}
+	return "unknown"
+}
 
 // Config is the LAN Fiscal Client local settings file.
 type Config struct {
@@ -20,17 +40,17 @@ func NormalizeAgentBase(host, port string) (string, error) {
 	host = strings.TrimSpace(host)
 	port = strings.TrimSpace(port)
 	if host == "" {
-		return "", fmt.Errorf("agent host required")
+		return "", ErrHostRequired
 	}
 	if strings.Contains(host, "://") || strings.Contains(host, "/") {
-		return "", fmt.Errorf("agent host must be an IP or hostname only")
+		return "", ErrHostInvalid
 	}
 	if port == "" {
 		port = "17880"
 	}
 	n, err := strconv.Atoi(port)
 	if err != nil || n < 1 || n > 65535 {
-		return "", fmt.Errorf("port must be 1–65535")
+		return "", ErrPortInvalid
 	}
 	return fmt.Sprintf("http://%s:%d", host, n), nil
 }
@@ -92,11 +112,11 @@ func ProbeHealth(agentBase string) error {
 	}
 	res, err := client.Do(req)
 	if err != nil {
-		return fmt.Errorf("cannot reach agent: %w", err)
+		return fmt.Errorf("%w: %v", ErrAgentUnreachable, err)
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
-		return fmt.Errorf("agent health returned HTTP %d", res.StatusCode)
+		return fmt.Errorf("%w: HTTP %d", ErrAgentUnhealthy, res.StatusCode)
 	}
 	return nil
 }

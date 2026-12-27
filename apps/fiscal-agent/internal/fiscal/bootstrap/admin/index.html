@@ -763,7 +763,7 @@
     <div class="login-card">
       <p class="brand" data-i18n="brand.name">OULIN 开票</p>
       <div id="loginExisting">
-        <label class="hint" for="loginOperator" data-i18n="dash.operator">开票员</label>
+        <label class="hint" for="loginOperator" data-i18n="common.operator">开票员</label>
         <select id="loginOperator" style="margin-bottom:0.75rem"></select>
         <div class="pin-dots" id="pinDots"><i></i><i></i><i></i><i></i><i></i><i></i></div>
         <div class="pin-pad" id="pinPad">
@@ -774,17 +774,17 @@
         </div>
       </div>
       <div id="loginBootstrap" class="hidden">
-        <p class="hint" data-i18n-html="login.bootstrap.lead">本机首次使用：创建首位 <strong>管理员</strong>（须在 Agent 主机操作）。</p>
+        <p class="hint" data-i18n-html="login.bootstrap.lead">首次使用：请在主机上创建第一位<strong>管理员</strong>。</p>
         <div class="field"><label class="hint" data-i18n="settings.ops.display_name">显示名称</label><input id="loginBootstrapName" placeholder="如：管理员" data-i18n="login.bootstrap.name_ph" data-i18n-attr="placeholder" style="margin-bottom:0.5rem" /></div>
         <div class="field"><label class="hint" data-i18n="login.bootstrap.pin">6 位 PIN</label><input id="loginBootstrapPin" inputmode="numeric" maxlength="6" style="margin-bottom:0.75rem" /></div>
         <button type="button" id="btnLoginBootstrapOwner" style="width:100%" data-i18n="login.bootstrap.submit">创建管理员并登录</button>
       </div>
       <div id="loginWaitOps" class="hidden">
-        <p class="hint" id="loginWaitOpsHint" data-i18n="login.wait.ops_not_entitled">等待运营开通开票：请在 Ops 为该店保存开票业态（餐馆 / 商超）后再创建管理员。</p>
+        <p class="hint" id="loginWaitOpsHint" data-i18n="login.wait.ops_not_entitled">等待总部开通开票。开通后，就可以在这里创建管理员。</p>
       </div>
       <div id="loginTerminalPair" class="hidden" style="margin-top:1rem;border-top:1px solid #dce8e0;padding-top:1rem">
-        <p class="hint" id="loginTerminalPairHint" data-i18n="settings.terminals.login_need">这台电脑还不能开票。请店长在 Agent 电脑：设置 → 开票电脑 → 添加开票电脑，把屏幕上的码输入这里。</p>
-        <div class="field"><label class="hint" for="loginPairCode" data-i18n="settings.terminals.pair_code_label">配对码</label>
+        <p class="hint" id="loginTerminalPairHint" data-i18n="settings.terminals.login_need">这台电脑还不能开票。请店长在主机上打开「设置 → 开票电脑 → 添加开票电脑」，再把显示的登记码输入这里。</p>
+        <div class="field"><label class="hint" for="loginPairCode" data-i18n="settings.terminals.pair_code_label">登记码</label>
           <input id="loginPairCode" maxlength="8" placeholder="如 AB12CD" data-i18n="settings.terminals.pair_code_ph" data-i18n-attr="placeholder" style="margin-bottom:0.5rem;text-transform:uppercase" /></div>
         <div class="field"><label class="hint" for="loginPairLabel" data-i18n="settings.terminals.pair_label_label">备注（可选）</label>
           <input id="loginPairLabel" placeholder="如：吧台电脑" data-i18n="settings.terminals.pair_label_ph" data-i18n-attr="placeholder" style="margin-bottom:0.75rem" /></div>
@@ -811,10 +811,10 @@
       <div class="foot">
         <div class="user-row">
           <div class="avatar" id="operatorAvatar" aria-hidden="true">—</div>
-          <div class="user-name" id="operatorName" data-i18n="dash.operator">开票员</div>
+          <div class="user-name" id="operatorName"></div>
         </div>
         <button type="button" class="ghost" id="btnChangePin" style="color:#cfe3d7;padding-left:0;margin-top:0.2rem" data-i18n="settings.ops.change_pin">修改 PIN</button>
-        <button type="button" class="ghost" id="btnLogout" style="color:#cfe3d7;padding-left:0" data-i18n="common.logout">退出</button>
+        <button type="button" class="ghost" id="btnLogout" style="color:#cfe3d7;padding-left:0" data-i18n="common.logout">退出登录</button>
         <div class="app-version" id="sidebarAppVersion"></div>
       </div>
     </aside>
@@ -853,7 +853,7 @@
             </div>
             <div class="sheet-body">
               <div class="field">
-                <label for="docType" data-i18n="doc.type">发票类型</label>
+                <label for="docType" data-i18n="doc.type">单据类型</label>
                 <select id="docType"></select>
               </div>
               <div class="split">
@@ -882,26 +882,26 @@
                   <p class="hint" id="gtPurposeHint"></p>
                 </div>
                 <div class="field">
-                  <label data-i18n="gr.customer_address">收货地址</label>
-                  <input id="invGrAddress" data-i18n="gr.customer_address_ph" data-i18n-attr="placeholder" placeholder="街道门牌" />
+                  <label data-i18n="gr.addr.role.customer">收货地址</label>
+                  <input id="invGrAddress" data-i18n="gr.street_ph" data-i18n-attr="placeholder" placeholder="街道门牌" />
                 </div>
                 <div class="split">
                   <div class="field"><label data-i18n="gr.customer_city">城市</label><input id="invGrCity" /></div>
                   <div class="field"><label data-i18n="gr.customer_postal">邮编</label><input id="invGrPostal" /></div>
                 </div>
                 <div class="field">
-                  <label data-i18n="gr.ship_from">装货地</label>
-                  <input id="invShipFrom" data-i18n="gr.ship_street_ph" data-i18n-attr="placeholder" placeholder="街道门牌" />
-                  <span class="hint" data-i18n="gr.ship_from_hint"></span>
+                  <label data-i18n="gr.addr.role.ship_from">装货地</label>
+                  <input id="invShipFrom" data-i18n="gr.street_ph" data-i18n-attr="placeholder" placeholder="街道门牌" />
+                  <span class="hint" data-i18n="gr.ship_from_hint">三项都留空＝门店地址</span>
                 </div>
                 <div class="split">
                   <div class="field"><label data-i18n="gr.customer_city">城市</label><input id="invShipFromCity" /></div>
                   <div class="field"><label data-i18n="gr.customer_postal">邮编</label><input id="invShipFromPostal" placeholder="1000-001" /></div>
                 </div>
                 <div class="field">
-                  <label data-i18n="gr.ship_to">卸货地</label>
-                  <input id="invShipTo" data-i18n="gr.ship_street_ph" data-i18n-attr="placeholder" placeholder="街道门牌" />
-                  <span class="hint" data-i18n="gr.ship_to_hint"></span>
+                  <label data-i18n="gr.addr.role.ship_to">卸货地</label>
+                  <input id="invShipTo" data-i18n="gr.street_ph" data-i18n-attr="placeholder" placeholder="街道门牌" />
+                  <span class="hint" data-i18n="gr.ship_to_hint">三项都留空＝收货地址</span>
                 </div>
                 <div class="split">
                   <div class="field"><label data-i18n="gr.customer_city">城市</label><input id="invShipToCity" /></div>
@@ -956,7 +956,7 @@
               <strong class="v"><span id="statGrossNet">€0</span><span class="v-meta" id="statInvoiceCountMeta"></span></strong>
             </div>
             <div class="hub-metric">
-              <span class="k" data-i18n="home.stat.cash">现金</span>
+              <span class="k" data-i18n="pay.CASH">现金</span>
               <strong class="v" id="statCashSum">€0</strong>
             </div>
             <div class="hub-metric">
@@ -972,7 +972,7 @@
             <span class="hub-strip-spacer" aria-hidden="true"></span>
             <button type="button" id="ctaNewOrder" data-goto="order" data-i18n="home.cta.new_order">＋ 开票</button>
           </div>
-          <p class="hub-stat-hint" id="hubStatHint" data-i18n="home.stat.hint">统计按开票日 · 全店（不受票种 / 搜索影响）</p>
+          <p class="hub-stat-hint" id="hubStatHint" data-i18n="home.stat.hint">统计按开票日（不受票种 / 搜索影响）</p>
           <div class="panel admin-list-panel invoice-list-panel">
             <div class="invoice-type-tabs" id="invoiceTypeTabs" role="tablist">
               <!-- Tabs rebuilt by renderInvoiceTypeTabs from ACTIVE series (*_series_ok). -->
@@ -1094,24 +1094,24 @@
             <a href="#settings-section-overview" data-settings-nav="overview" data-i18n="settings.nav.overview">概览</a>
             <a href="#settings-section-store" data-settings-nav="store" data-i18n="settings.nav.store">门店与税务</a>
             <a href="#settings-section-series" data-settings-nav="series" data-i18n="settings.nav.series">系列与授权</a>
-            <a href="#settings-section-operators" data-settings-nav="operators" data-i18n="settings.nav.operators">人员</a>
+            <a href="#settings-section-operators" data-settings-nav="operators" data-i18n="settings.nav.operators">开票员</a>
             <a href="#settings-section-audit" data-settings-nav="audit" class="settings-access-only" data-i18n="settings.nav.audit">操作记录</a>
             <a href="#settings-section-printers" data-settings-nav="printers" data-i18n="settings.nav.printers">设备</a>
-            <a href="#settings-section-print-template" data-settings-nav="print-template" class="settings-admin-only">打印模板</a>
+            <a href="#settings-section-print-template" data-settings-nav="print-template" class="settings-admin-only" data-i18n="tpl.title">打印模板</a>
             <a href="#settings-section-terminals" data-settings-nav="terminals" class="settings-access-only" data-i18n="settings.nav.terminals">开票电脑</a>
-            <a href="#settings-section-saft" data-settings-nav="saft" data-i18n="settings.nav.saft">合规</a>
+            <a href="#settings-section-saft" data-settings-nav="saft" data-i18n="settings.nav.saft">SAF-T 报税文件</a>
             <a href="#settings-section-advanced" data-settings-nav="advanced" data-i18n="settings.nav.advanced">高级</a>
           </nav>
           <div class="settings-nav-mobile" id="settingsNavMobile" aria-label="设置分区" data-i18n="settings.a11y.nav" data-i18n-attr="aria-label">
             <a href="#settings-section-overview" data-settings-nav="overview" data-i18n="settings.nav.overview">概览</a>
             <a href="#settings-section-store" data-settings-nav="store" data-i18n="settings.nav.store">门店与税务</a>
             <a href="#settings-section-series" data-settings-nav="series" data-i18n="settings.nav.series">系列与授权</a>
-            <a href="#settings-section-operators" data-settings-nav="operators" data-i18n="settings.nav.operators">人员</a>
+            <a href="#settings-section-operators" data-settings-nav="operators" data-i18n="settings.nav.operators">开票员</a>
             <a href="#settings-section-audit" data-settings-nav="audit" class="settings-access-only" data-i18n="settings.nav.audit">操作记录</a>
             <a href="#settings-section-printers" data-settings-nav="printers" data-i18n="settings.nav.printers">设备</a>
-            <a href="#settings-section-print-template" data-settings-nav="print-template" class="settings-admin-only">打印模板</a>
+            <a href="#settings-section-print-template" data-settings-nav="print-template" class="settings-admin-only" data-i18n="tpl.title">打印模板</a>
             <a href="#settings-section-terminals" data-settings-nav="terminals" class="settings-access-only" data-i18n="settings.nav.terminals">开票电脑</a>
-            <a href="#settings-section-saft" data-settings-nav="saft" data-i18n="settings.nav.saft">合规</a>
+            <a href="#settings-section-saft" data-settings-nav="saft" data-i18n="settings.nav.saft">SAF-T 报税文件</a>
             <a href="#settings-section-advanced" data-settings-nav="advanced" data-i18n="settings.nav.advanced">高级</a>
           </div>
           <div class="settings-main">
@@ -1209,11 +1209,11 @@
                     <div class="panel-footer" style="border:0;padding-top:0"><button type="button" id="btnSeriesGt" class="btn-sm" data-i18n="settings.series.register" data-i18n-type="GT">注册 GT</button></div>
                   </div>
                 </div>
-                <h3 style="margin:1rem 0 0.5rem;font-size:0.95rem" data-i18n="settings.series.activate">激活开票</h3>
+                <h3 style="margin:1rem 0 0.5rem;font-size:0.95rem" data-i18n="settings.series.activate">开票授权</h3>
                 <div class="panel-footer" style="border:0;justify-content:flex-start">
                   <button type="button" id="btnActCloud" data-i18n="settings.series.sync">申请开票授权</button>
                 </div>
-                <div id="actCloudStatus" class="sync-status" role="status" data-i18n="settings.series.sync_hint">尚未同步 · 点上方按钮从运营领取</div>
+                <div id="actCloudStatus" class="sync-status" role="status" data-i18n="settings.series.sync_hint">尚未申请 · 点上方「申请开票授权」</div>
                 <div id="localPemBlock" class="hidden" style="margin-top:1rem">
                   <p class="hint" data-i18n="settings.series.pem_hint">开发/UAT：允许粘贴产品 RSA 私钥 PEM。</p>
                   <div class="field"><textarea id="pem" rows="4" placeholder="-----BEGIN … PRIVATE KEY-----"></textarea><span class="field-error" id="pemError"></span></div>
@@ -1223,7 +1223,7 @@
             </details>
 
             <details class="settings-panel admin-list-panel" id="settings-section-operators" data-settings-section="operators">
-              <summary data-i18n="settings.nav.operators">人员</summary>
+              <summary data-i18n="settings.nav.operators">开票员</summary>
               <div class="settings-panel-body">
                 <p class="hint" id="fiscalProfileHint" data-i18n="settings.ops.profile_loading">门店业态：加载中…</p>
                 <div class="admin-list-toolbar settings-access-only" id="operatorsToolbar">
@@ -1235,12 +1235,12 @@
                 <div class="table-scroll">
                   <table class="list-table" id="operatorsTable">
                     <thead><tr>
-                      <th data-i18n="common.name">姓名</th><th data-i18n="common.role">角色</th><th data-i18n="settings.ops.pin">PIN</th><th data-i18n="settings.ops.can_nc">可冲销</th><th data-i18n="common.status">状态</th><th class="col-actions"></th>
+                      <th data-i18n="common.name">名称</th><th data-i18n="common.role">角色</th><th data-i18n="settings.ops.pin">PIN</th><th data-i18n="settings.ops.can_nc">可冲销</th><th data-i18n="common.status">状态</th><th class="col-actions"></th>
                     </tr></thead>
                     <tbody id="operatorsTbody"></tbody>
                   </table>
                 </div>
-                <p class="hint hidden" id="operatorsEmptyHint" data-i18n="settings.ops.empty">无开票员 · 请退出后在登录页创建管理员</p>
+                <p class="hint hidden" id="operatorsEmptyHint" data-i18n="settings.ops.empty">还没有开票员 · 请退出登录，在登录页创建管理员</p>
               </div>
             </details>
 
@@ -1253,7 +1253,7 @@
                     <select id="auditActionFilter"><option value="" data-i18n="common.all">全部</option></select>
                   </div>
                   <div class="field admin-list-select-field">
-                    <label for="auditOperatorFilter" data-i18n="settings.audit.operator">开票员</label>
+                    <label for="auditOperatorFilter" data-i18n="common.operator">开票员</label>
                     <select id="auditOperatorFilter"><option value="" data-i18n="common.all">全部</option></select>
                   </div>
                   <div class="admin-list-toolbar__actions">
@@ -1262,7 +1262,7 @@
                 </div>
                 <div class="table-scroll">
                   <table class="list-table" id="auditLogTable">
-                    <thead><tr><th data-i18n="settings.audit.time">时间</th><th data-i18n="settings.audit.operator">开票员</th><th data-i18n="common.actions">操作</th><th data-i18n="settings.audit.detail">说明</th></tr></thead>
+                    <thead><tr><th data-i18n="settings.audit.time">时间</th><th data-i18n="common.operator">开票员</th><th data-i18n="common.actions">操作</th><th data-i18n="settings.audit.detail">说明</th></tr></thead>
                     <tbody id="auditLogTbody"></tbody>
                   </table>
                 </div>
@@ -1274,9 +1274,9 @@
               <summary data-i18n="settings.printers.title">打印机</summary>
               <div class="settings-panel-body">
                 <p class="hint">
-                  <a href="http://127.0.0.1:17892/configure" target="_blank" rel="noopener" data-i18n="settings.printers.configure_link">档口打印机映射：打开配置向导</a>
+                  <a href="http://127.0.0.1:17892/configure" target="_blank" rel="noopener" data-i18n="settings.printers.configure_link">打开「打印机设置」，为每个档口选择打印机</a>
                 </p>
-                <p class="hint" data-i18n="settings.printers.configure_hint">在配置向导里把每个档口绑定到物理打印机；本页「开票电脑」为每台电脑指定默认档口。</p>
+                <p class="hint" data-i18n="settings.printers.configure_hint">这里只能在主机上打开。每台电脑默认用哪个档口，在「开票电脑」里设置。</p>
                 <h3 class="settings-subhead" data-i18n="settings.drawer.heading">钱箱</h3>
                 <p class="hint" data-i18n="settings.drawer.hint">钱箱插在打印机 DK 口。选 pin2 或 pin5（默认 pin2）；装机时用「测试开箱」确认。</p>
                 <div class="field">
@@ -1294,48 +1294,48 @@
             </details>
 
             <details class="settings-panel settings-admin-only" id="settings-section-print-template" data-settings-section="print-template">
-              <summary>打印模板（80mm 小票）</summary>
+              <summary data-i18n="tpl.heading">打印模板（80mm 小票）</summary>
               <div class="settings-panel-body">
-                <p class="hint">单机本地保存，保存后下一张小票立即生效。带 🔒 的税务必留块不能隐藏或删除，也不能放在 QR 二维码下方。</p>
+                <p class="hint" data-i18n="tpl.hint">保存后下一张小票起生效。带 🔒 的是税务必须内容，不能隐藏，也不能放到二维码下方。</p>
                 <div style="display:flex;flex-wrap:wrap;gap:0.5rem;align-items:center;margin:0.5rem 0 0.75rem">
-                  <span class="hint" style="margin:0">预设底稿：</span>
-                  <button type="button" class="secondary" data-pt-preset="standard">标准版</button>
-                  <button type="button" class="secondary" data-pt-preset="compact">紧凑省纸版</button>
-                  <button type="button" class="secondary" data-pt-preset="large_total">大字总计版</button>
+                  <span class="hint" style="margin:0" data-i18n="tpl.presets">预设版式：</span>
+                  <button type="button" class="secondary" data-pt-preset="standard" data-i18n="tpl.preset.standard">标准版</button>
+                  <button type="button" class="secondary" data-pt-preset="compact" data-i18n="tpl.preset.compact">省纸版</button>
+                  <button type="button" class="secondary" data-pt-preset="large_total" data-i18n="tpl.preset.large_total">大字合计版</button>
                   <span id="ptVersionHint" class="hint" style="margin:0 0 0 auto"></span>
                 </div>
                 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0.75rem;align-items:start">
                   <div>
-                    <div class="hint" style="margin:0 0 0.35rem;font-weight:600">① 积木顺序（拖拽或点 ↑ ↓）</div>
+                    <div class="hint" style="margin:0 0 0.35rem;font-weight:600" data-i18n="tpl.step_order">① 内容顺序（拖动，或点 ↑ ↓）</div>
                     <div id="ptBlockList" style="border:1px solid var(--border,#ddd);border-radius:8px;overflow:hidden"></div>
                   </div>
                   <div>
-                    <div class="hint" style="margin:0 0 0.35rem;font-weight:600">② 实时预览（48 列）</div>
+                    <div class="hint" style="margin:0 0 0.35rem;font-weight:600" data-i18n="tpl.step_preview">② 预览</div>
                     <div id="ptPreview" style="border:1px dashed var(--border,#ccc);border-radius:8px;padding:0.75rem;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;line-height:1.35;background:var(--card,#fff)"></div>
                   </div>
                   <div>
-                    <div class="hint" style="margin:0 0 0.35rem;font-weight:600">③ 选中块样式 &amp; 纸张间距</div>
+                    <div class="hint" style="margin:0 0 0.35rem;font-weight:600" data-i18n="tpl.step_style">③ 选中内容的样式和纸张留白</div>
                     <div id="ptInspector" style="border:1px solid var(--border,#ddd);border-radius:8px;padding:0.75rem;display:flex;flex-direction:column;gap:0.5rem;font-size:13px"></div>
                     <div style="border:1px solid var(--border,#ddd);border-radius:8px;padding:0.75rem;margin-top:0.5rem;display:flex;flex-direction:column;gap:0.4rem;font-size:12px">
                       <label style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem">
-                        <span>店名后留白（0–40 点）</span>
+                        <span data-i18n="tpl.top_gap">店名后留白（0–40 点）</span>
                         <input id="ptTopGap" type="number" min="0" max="40" style="width:72px" />
                       </label>
                       <label style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem">
-                        <span>切刀前留白（20–60 点）</span>
+                        <span data-i18n="tpl.cut_feed">切纸前留白（20–60 点）</span>
                         <input id="ptCutFeed" type="number" min="20" max="60" style="width:72px" />
                       </label>
                       <label style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem">
-                        <span>中文基准字号（0=默认 22）</span>
+                        <span data-i18n="tpl.han_px">中文字号（0 = 默认 22）</span>
                         <input id="ptHanPx" type="number" min="0" max="40" style="width:72px" />
                       </label>
                     </div>
                   </div>
                 </div>
                 <div class="panel-footer" style="border:0;justify-content:flex-start;gap:0.5rem;padding:0.75rem 0 0;flex-wrap:wrap">
-                  <button type="button" id="btnPtSave">保存并立即生效</button>
-                  <button type="button" class="secondary" id="btnPtTestPrint">测试打印</button>
-                  <button type="button" class="secondary" id="btnPtReset">恢复默认</button>
+                  <button type="button" id="btnPtSave" data-i18n="common.save">保存</button>
+                  <button type="button" class="secondary" id="btnPtTestPrint" data-i18n="tpl.test">测试打印</button>
+                  <button type="button" class="secondary" id="btnPtReset" data-i18n="tpl.reset">恢复默认</button>
                 </div>
               </div>
             </details>
@@ -1343,19 +1343,19 @@
             <details class="settings-panel settings-access-only admin-list-panel" id="settings-section-terminals" data-settings-section="terminals">
               <summary data-i18n="settings.nav.terminals">开票电脑</summary>
               <div class="settings-panel-body">
-                <h3 class="settings-subhead" data-i18n="settings.lan.heading">① 其它电脑能否连上本机</h3>
-                <p class="hint" id="lanAccessStatus" data-i18n="settings.lan.status_local">仅本机可开票</p>
+                <h3 class="settings-subhead" data-i18n="settings.lan.heading">① 其它电脑能否连上主机</h3>
+                <p class="hint" id="lanAccessStatus" data-i18n="settings.lan.status_local">只有主机可以开票</p>
                 <p class="hint hidden" id="lanAccessEndpointRow">
-                  <span data-i18n="settings.lan.endpoint_label">其它电脑请填写</span>
+                  <span data-i18n="settings.lan.endpoint_label">主机地址（其它电脑填这个）</span>
                   <code id="lanAccessEndpoint"></code>
                   <button type="button" class="secondary" id="btnLanCopyEndpoint" data-i18n="settings.lan.copy">复制</button>
                 </p>
                 <div class="field settings-admin-only" id="lanAccessToggleRow">
                   <label class="check-row" style="display:flex;align-items:center;gap:0.5rem;cursor:pointer">
                     <input type="checkbox" id="lanAccessAllow" />
-                    <span data-i18n="settings.lan.toggle">允许店内其它电脑连接本机</span>
+                    <span data-i18n="settings.lan.toggle">允许店内其它电脑连接主机</span>
                   </label>
-                  <p class="hint" data-i18n="settings.lan.toggle_hint">打开后，其它电脑安装「OULIN 开票」，填入上面的地址即可连接。</p>
+                  <p class="hint" data-i18n="settings.lan.toggle_hint">打开后，在其它电脑安装「OULIN 开票」，填入上面的主机地址即可连接。</p>
                   <div class="panel-footer" style="border:0;justify-content:flex-start;gap:0.5rem;padding:0.5rem 0 0">
                     <button type="button" id="btnLanAccessSave" data-i18n="settings.lan.save">保存连接设置</button>
                   </div>
@@ -1367,9 +1367,9 @@
                 </div>
 
                 <h3 class="settings-subhead" style="margin-top:1.25rem" data-i18n="settings.terminals.reg_heading">② 批准哪些电脑可以开票</h3>
-                <p class="hint" id="terminalsQuotaHint" data-i18n="settings.terminals.quota_placeholder">已批准 — / 最多 —（本机不占名额）</p>
+                <p class="hint" id="terminalsQuotaHint" data-i18n="settings.terminals.quota_placeholder">已批准 — 台，最多 — 台（主机不占名额）</p>
                 <div class="field settings-admin-only" id="terminalsMaxRow">
-                  <label for="terminalsMaxInput" data-i18n="settings.terminals.max">最多几台外来电脑可开票</label>
+                  <label for="terminalsMaxInput" data-i18n="settings.terminals.max">除主机外，最多几台电脑可以开票</label>
                   <div class="panel-footer" style="border:0;justify-content:flex-start;gap:0.5rem;padding:0">
                     <input id="terminalsMaxInput" type="number" min="1" max="99" style="width:5rem" />
                     <button type="button" class="secondary" id="btnTerminalsMaxSave" data-i18n="settings.terminals.save_max">保存上限</button>
@@ -1386,10 +1386,10 @@
                   </div>
                 </div>
                 <div id="terminalsAddWizard" class="hidden" style="margin:0.75rem 0;padding:1rem;border:1px solid #c5d6cc;border-radius:8px;background:#f7faf8">
-                  <p class="hint" style="margin:0 0 0.5rem" data-i18n="settings.terminals.wizard_title">添加开票电脑</p>
+                  <p class="hint" style="margin:0 0 0.5rem" data-i18n="settings.terminals.allow">添加开票电脑</p>
                   <ol class="hint" style="margin:0 0 0.75rem;padding-left:1.25rem">
-                    <li data-i18n="settings.terminals.wizard_step1">在新电脑打开 OULIN 开票，填入本机地址并测试连接</li>
-                    <li data-i18n="settings.terminals.wizard_step2">在新电脑登录页输入下面的配对码</li>
+                    <li data-i18n="settings.terminals.wizard_step1">在新电脑上打开「OULIN 开票」，填入主机地址并测试连接</li>
+                    <li data-i18n="settings.terminals.wizard_step2">在新电脑的登录页输入下面的登记码</li>
                   </ol>
                   <p style="font-size:1.75rem;letter-spacing:0.2em;font-weight:700;margin:0.5rem 0;text-align:center" id="terminalsWizardCode"></p>
                   <p class="hint" id="terminalsWizardMeta" style="text-align:center"></p>
@@ -1405,18 +1405,18 @@
                       <th class="col-status" data-i18n="common.status">状态</th>
                       <th class="col-ip" data-i18n="settings.terminals.ip">最近 IP</th>
                       <th class="col-seen" data-i18n="settings.terminals.seen">最近使用</th>
-                      <th class="col-station" data-i18n="settings.terminals.print_station">打印档口</th>
+                      <th class="col-station" data-i18n="settings.terminals.print_station">默认档口</th>
                       <th class="col-actions"></th>
                     </tr></thead>
                     <tbody id="terminalsTbody"></tbody>
                   </table>
                 </div>
-                <p class="hint" id="terminalsEmptyHint" data-i18n="settings.terminals.empty">还没有外来开票电脑。本机开票不用登记。</p>
+                <p class="hint" id="terminalsEmptyHint" data-i18n="settings.terminals.empty">还没有添加其它开票电脑。主机开票不用登记。</p>
               </div>
             </details>
 
             <details class="settings-panel" id="settings-section-saft" data-settings-section="saft">
-              <summary data-i18n="settings.saft.title">SAF-T</summary>
+              <summary data-i18n="settings.nav.saft">SAF-T 报税文件</summary>
               <div class="settings-panel-body">
                 <div id="saftDateRange"></div>
                 <div class="admin-list-toolbar">
@@ -1442,9 +1442,9 @@
                 </label>
                 <p id="integrityResult" class="hint" style="margin-top:0.5rem"></p>
                 <div class="panel-footer">
-                  <button type="button" class="secondary" id="btnPrepareSwap" data-i18n="settings.advanced.swap">本机停用开票授权（换机）</button>
+                  <button type="button" class="secondary" id="btnPrepareSwap" data-i18n="settings.advanced.swap">停用主机的开票授权（换机）</button>
                 </div>
-                <p class="hint" data-i18n="settings.advanced.swap_hint">停用前会自动备份。新机须重新「从运营同步」。</p>
+                <p class="hint" data-i18n="settings.advanced.swap_hint">停用前会自动备份。换到新主机后，请点「申请开票授权」。</p>
               </div>
             </details>
 
@@ -1481,10 +1481,10 @@
           <button type="button" class="secondary hidden" id="btnInvoiceDetailCredit" data-i18n="action.credit">冲销</button>
           <button type="button" class="secondary hidden" id="btnInvoiceDetailDebit" data-i18n="action.debit">借记</button>
           <button type="button" class="secondary hidden" id="btnInvoiceDetailReceipt" data-i18n="action.receipt">登记收款</button>
-          <button type="button" class="secondary hidden" id="btnInvoiceDetailIssueFromPf" data-i18n="action.issue_from_pf">开真票</button>
-          <button type="button" class="secondary hidden" id="btnInvoiceDetailIssueFromGr" data-i18n="action.issue_from_gr">开发票</button>
+          <button type="button" class="secondary hidden" id="btnInvoiceDetailIssueFromPf" data-i18n="action.issue_invoice">开发票</button>
+          <button type="button" class="secondary hidden" id="btnInvoiceDetailIssueFromGr" data-i18n="action.issue_invoice">开发票</button>
           <button type="button" class="secondary hidden" id="btnInvoiceDetailAnnulPf" data-i18n="action.annul_pf">作废</button>
-          <button type="button" class="secondary hidden" id="btnInvoiceDetailEmail" data-i18n="invoice.email.action">发送邮件</button>
+          <button type="button" class="secondary hidden" id="btnInvoiceDetailEmail" data-i18n="email.action">发送邮件</button>
           <button type="button" class="secondary" id="btnInvoiceDetailReprint" data-i18n="action.reprint">重打</button>
           <button type="button" class="secondary" id="btnCloseInvoiceDetail" data-i18n="common.close">关闭</button>
         </div>
@@ -1504,7 +1504,7 @@
           <button type="button" class="secondary active" id="adjustTabPartial" data-i18n="adjust.tab.lines">按行</button>
         </div>
         <div id="adjustFullPane" class="hidden">
-          <p class="hint" id="adjustFullHint" data-i18n="adjust.full_hint">将对整张发票剩余金额全额处理。</p>
+          <p class="hint" id="adjustFullHint" data-i18n="adjust.full_hint_nc">将对整张发票剩余金额全额冲销。</p>
         </div>
         <div id="adjustPartialPane">
           <table class="credit-lines-table">
@@ -1545,7 +1545,7 @@
   <div id="receiptModal" class="modal-backdrop hidden">
     <div class="modal" style="max-width:480px">
       <div class="sheet-head">
-        <h2 data-i18n="receipt.title">登记收款</h2>
+        <h2 data-i18n="action.receipt">登记收款</h2>
         <button type="button" class="ghost sheet-close" data-sheet-close data-i18n="common.close" data-i18n-attr="aria-label" aria-label="关闭">&times;</button>
       </div>
       <div class="sheet-body">
@@ -1666,7 +1666,7 @@
   <div id="productPicker" class="modal-backdrop hidden">
     <div class="modal">
       <div class="sheet-head">
-        <h2 id="productPickerTitle" data-i18n="picker.title.create">新建商品</h2>
+        <h2 id="productPickerTitle" data-i18n="products.new">新建商品</h2>
         <button type="button" class="ghost sheet-close" data-sheet-close data-i18n="common.close" data-i18n-attr="aria-label" aria-label="关闭">&times;</button>
       </div>
       <div class="sheet-body">
@@ -1709,7 +1709,7 @@
         <p class="hint" id="invoiceEmailMeta" style="margin-top:0"></p>
         <p class="hint" data-i18n="invoice.email.hint">云端将生成带二维码与 ATCUD 的 A4 PDF 并发送，发送失败不影响发票本身。</p>
         <div class="field">
-          <label for="invoiceEmailTo" data-i18n="invoice.email.label">收件邮箱</label>
+          <label for="invoiceEmailTo" data-i18n="email.label">收件邮箱</label>
           <input id="invoiceEmailTo" type="email" autocomplete="email" data-i18n="invoice.email.ph" data-i18n-attr="placeholder" placeholder="例如 cliente@empresa.pt" />
         </div>
         <div class="field">
@@ -1728,7 +1728,7 @@
       </div>
       <div class="sheet-foot">
         <div class="actions">
-          <button type="button" id="btnSendInvoiceEmail" data-i18n="invoice.email.send">发送</button>
+          <button type="button" id="btnSendInvoiceEmail" data-i18n="email.send">发送</button>
           <button type="button" class="secondary" id="btnCloseInvoiceEmail" data-i18n="common.close">关闭</button>
         </div>
       </div>
@@ -1745,20 +1745,20 @@
         <p class="hint" id="saftEmailMeta" style="margin-top:0"></p>
         <p class="hint" data-i18n="settings.saft.email_hint">将自动打包为 ZIP 压缩包并通过 OULIN 邮箱发送</p>
         <div class="field">
-          <label for="saftEmailTo" data-i18n="settings.saft.email_label">收件邮箱</label>
+          <label for="saftEmailTo" data-i18n="email.label">收件邮箱</label>
           <input id="saftEmailTo" type="email" autocomplete="email" data-i18n="settings.saft.email_ph" data-i18n-attr="placeholder" placeholder="例如 accountant@example.pt" />
         </div>
         <div id="saftEmailWarnBlock" class="hidden" style="margin-top:0.5rem;padding:0.65rem 0.75rem;border-radius:8px;background:rgba(180,83,9,0.08);border:1px solid rgba(180,83,9,0.28)">
           <p class="hint" id="saftEmailWarnText" style="margin:0 0 0.4rem;color:#92400e"></p>
           <label style="display:flex;gap:0.45rem;align-items:center;font-size:0.9rem;cursor:pointer">
             <input id="saftEmailConfirmInvalid" type="checkbox" />
-            <span data-i18n="settings.saft.email_confirm_invalid">我已知晓校验状态异常，仍要发送</span>
+            <span data-i18n="settings.saft.email_confirm_invalid">我知道文件校验未通过，仍要发送</span>
           </label>
         </div>
       </div>
       <div class="sheet-foot">
         <div class="actions">
-          <button type="button" id="btnSendSaftEmail" data-i18n="settings.saft.email_send">发送</button>
+          <button type="button" id="btnSendSaftEmail" data-i18n="email.send">发送</button>
           <button type="button" class="secondary" id="btnCloseSaftEmail" data-i18n="common.close">关闭</button>
         </div>
       </div>
@@ -1986,10 +1986,27 @@
     };
   }
 
-  function auditActionText(code, apiLabel) {
+  /** ONLY audit action label (the API returns codes, never text). */
+  function auditActionText(code) {
     const key = 'audit.action.' + String(code || '');
     const tr = FiscalAdminI18n.t(key);
-    return tr !== key ? tr : (apiLabel || code || '');
+    return tr !== key ? tr : String(code || '');
+  }
+
+  /** ONLY audit detail text: summary_kind picks the sentence, summary_value fills it. */
+  function auditSummaryText(row) {
+    const value = String(row.summary_value || '');
+    if (!value) return '';
+    const key = 'audit.summary.' + String(row.summary_kind || '');
+    const tr = FiscalAdminI18n.fmt(key, { value: value });
+    return tr !== key ? tr : value;
+  }
+
+  /** ONLY SAF-T validation status label. */
+  function saftStatusText(code) {
+    const key = 'settings.saft.status.' + String(code || '');
+    const tr = FiscalAdminI18n.t(key);
+    return tr !== key ? tr : String(code || '');
   }
 
   function refreshUILocaleInvoiceHint(invoiceLocale) {
@@ -2027,7 +2044,7 @@
     const list = types || SALE_DOC_TYPES;
     const sel = selected || DEFAULT_SALE_DOC;
     return list.map((t) => {
-      const label = FiscalAdminI18n.t('doc.' + t);
+      const label = t + ' · ' + FiscalAdminI18n.t('doc.tab.' + t);
       return '<option value="' + t + '"' + (t === sel ? ' selected' : '') + '>' + label + '</option>';
     }).join('');
   }
@@ -2069,9 +2086,10 @@
     applyMode();
     renderHomeDateChip();
     if (loggedInOperator) {
-      renderHomeGreeting(loggedInOperator.display_name || FiscalAdminI18n.t('home.greet.operator_fallback'));
+      renderHomeGreeting(loggedInOperator.display_name || FiscalAdminI18n.t('common.operator'));
     }
     if (setupStatusCache) applySettingsStatusUI(setupStatusCache);
+    ptRenderAll();
     [productListPaginationCtrl,
       customerListPaginationCtrl, invoiceListPaginationCtrl, auditLogPaginationCtrl,
       invoiceDateFilterCtrl, saftDateRangeCtrl, movementDatePicker, movementTimePicker, orderEntry]
@@ -2328,7 +2346,7 @@
       const code = t && t.error;
       if (r.status === 401 && code && (code === 'session_revoked' || code === 'operator_inactive' || code === 'unauthorized')) {
         const msg = code === 'session_revoked' ? FiscalAdminI18n.t('session.expired')
-          : code === 'operator_inactive' ? FiscalAdminI18n.t('session.disabled') : FiscalAdminI18n.t('session.relogin');
+          : code === 'operator_inactive' ? FiscalAdminI18n.t('session.disabled') : FiscalAdminI18n.t('errors.unauthorized');
         await forceLogout(msg);
       }
       if (r.status === 403 && (code === 'terminal_required' || code === 'terminal_revoked')) {
@@ -2832,9 +2850,9 @@
 
   function invoiceEmailErrMsg(err) {
     const code = (err && err.code) || (err && err.error) || '';
-    if (code === 'invalid_email') return FiscalAdminI18n.t('invoice.email.err_invalid');
+    if (code === 'invalid_email') return FiscalAdminI18n.t('email.err_invalid');
     if (code === 'cloud_not_paired') return FiscalAdminI18n.t('invoice.email.err_cloud');
-    if (code === 'rate_limited' || code === 'email_cooldown' || code === 'email_rate_limited') return FiscalAdminI18n.t('invoice.email.err_cooldown');
+    if (code === 'rate_limited' || code === 'email_cooldown' || code === 'email_rate_limited') return FiscalAdminI18n.t('email.err_cooldown');
     return FiscalAdminI18n.t('invoice.email.err_generic');
   }
 
@@ -2863,12 +2881,12 @@
     if (inv) openInvoiceEmailModal(inv);
   };
   $('#btnCloseInvoiceEmail').onclick = closeInvoiceEmailModal;
-  $('#btnSendInvoiceEmail').onclick = () => withBusy($('#btnSendInvoiceEmail'), FiscalAdminI18n.t('invoice.email.sending'), async () => {
+  $('#btnSendInvoiceEmail').onclick = () => withBusy($('#btnSendInvoiceEmail'), FiscalAdminI18n.t('email.sending'), async () => {
     const inv = activeInvoiceEmailDoc;
     if (!inv) return;
     const to = ($('#invoiceEmailTo').value || '').trim();
     if (!to || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) {
-      toast(FiscalAdminI18n.t('invoice.email.err_invalid'), 'error');
+      toast(FiscalAdminI18n.t('email.err_invalid'), 'error');
       return;
     }
     const isFinal = !inv.customer_tax_id || String(inv.customer_tax_id) === '999999990';
@@ -2881,7 +2899,7 @@
         save_to_customer: saveToCustomer
       });
       closeInvoiceEmailModal();
-      toast(FiscalAdminI18n.fmt('invoice.email.sent', { email: to }), 'success');
+      toast(FiscalAdminI18n.fmt('email.sent', { email: to }), 'success');
       await loadInvoiceEmailHistory(inv.document_id);
     } catch (err) {
       toast(invoiceEmailErrMsg(err), 'error');
@@ -3486,7 +3504,7 @@
       },
       {
         title: tt('settings.nav.series'), ok: seriesOk,
-        value: seriesOk ? tt('common.synced') : tt('common.incomplete'),
+        value: seriesOk ? tt('common.ready') : tt('common.pending'),
         detail: [
           'FT' + (st.series_ok ? ' ✓' : ' ○'),
           'FS' + (st.fs_series_ok ? ' ✓' : ' ○'),
@@ -3497,7 +3515,7 @@
       {
         title: tt('dash.issue'), ok: st.ready_to_issue,
         value: st.ready_to_issue ? tt('dash.can_issue') : tt('dash.not_ready'),
-        detail: mark(st.operator_ok, 'dash.operator'),
+        detail: mark(st.operator_ok, 'common.operator'),
         adminOnly: false
       },
       {
@@ -3952,7 +3970,7 @@
   async function syncActivateFromCloud(opts) {
     const quiet = opts && opts.quiet;
     const fromPoll = opts && opts.fromPoll;
-    if (!quiet) setActCloudStatus('', FiscalAdminI18n.t('common.syncing'));
+    if (!quiet) setActCloudStatus('', FiscalAdminI18n.t('common.processing'));
     try {
       const st = await j('POST', '/local/v1/setup/activate-from-cloud', {});
       actCloudState = 'ok';
@@ -3960,7 +3978,7 @@
       applySetupStatusFromResponse(st);
       setActCloudStatus('ok', FiscalAdminI18n.t('settings.series.ok'));
       updateActCloudBtnLabel(st);
-      if (!quiet || fromPoll) toast(FiscalAdminI18n.t('settings.series.synced_toast'), 'success');
+      if (!quiet || fromPoll) toast(FiscalAdminI18n.t('settings.series.ok'), 'success');
     } catch (er) {
       const code = er && er.error ? String(er.error) : '';
       const text = cloudSyncFailText(er);
@@ -3969,7 +3987,7 @@
         setActCloudStatus('wait', text);
         updateActCloudBtnLabel();
         scheduleActCloudPoll();
-        if (!quiet) toast(FiscalAdminI18n.t('settings.series.pending_ops'), 'info');
+        if (!quiet) toast(FiscalAdminI18n.t('cloud.fail.ops_activate_pending'), 'info');
         return;
       }
       actCloudState = 'fail';
@@ -3985,7 +4003,7 @@
     const st = await j('GET', '/local/v1/setup/status');
     if (!isFullSetupStatus(st)) {
       // Anonymous Public must never poison session cache (login uses loadLoginSetupPublic).
-      throw { error: 'setup_status_incomplete', message: FiscalAdminI18n.t('session.relogin') };
+      throw { error: 'setup_status_incomplete', message: FiscalAdminI18n.t('errors.unauthorized') };
     }
     setupStatusCache = st;
     applySettingsStatusUI(st);
@@ -4047,7 +4065,7 @@
   function renderHomeGreeting(displayName) {
     const greetEl = $('#homeGreeting');
     if (!greetEl) return;
-    const name = String(displayName || '').trim() || FiscalAdminI18n.t('home.greet.operator_fallback');
+    const name = String(displayName || '').trim() || FiscalAdminI18n.t('common.operator');
     const h = new Date().getHours();
     const greetKey = h < 12 ? 'home.greet.morning' : h < 18 ? 'home.greet.afternoon' : 'home.greet.evening';
     greetEl.textContent = FiscalAdminI18n.fmt('home.greet.fmt', { greet: FiscalAdminI18n.t(greetKey), name: name });
@@ -4272,10 +4290,12 @@
     const prevOp = opSel.value;
     const actions = data.filter_actions || auditFilterActions || [];
     auditFilterActions = actions;
-    actionSel.innerHTML = '<option value="">' + FiscalAdminI18n.t('common.all') + '</option>' + actions.map(a =>
-      '<option value="' + escHtml(a.value) + '">' + escHtml(auditActionText(a.value, a.label)) + '</option>'
-    ).join('');
-    if (prevAction && actions.some(a => a.value === prevAction)) actionSel.value = prevAction;
+    actionSel.innerHTML = '<option value="">' + FiscalAdminI18n.t('common.all') + '</option>' + actions
+      .map(a => ({ value: a, label: auditActionText(a) }))
+      .sort((a, b) => a.label.localeCompare(b.label, FiscalAdminI18n.getLocale()))
+      .map(a => '<option value="' + escHtml(a.value) + '">' + escHtml(a.label) + '</option>')
+      .join('');
+    if (prevAction && actions.includes(prevAction)) actionSel.value = prevAction;
 
     const ops = operatorManageCache || [];
     opSel.innerHTML = '<option value="">' + FiscalAdminI18n.t('common.all') + '</option>' + ops.map(o =>
@@ -4293,11 +4313,11 @@
       return;
     }
     tbody.innerHTML = items.map(row => {
-      const summary = row.summary || '';
+      const summary = auditSummaryText(row);
       return '<tr>' +
         '<td>' + escHtml(formatAuditLogTime(row.at)) + '</td>' +
         '<td>' + escHtml(row.operator_display_name || FiscalAdminI18n.t('common.system')) + '</td>' +
-        '<td>' + escHtml(auditActionText(row.action, row.action_label)) + '</td>' +
+        '<td>' + escHtml(auditActionText(row.action)) + '</td>' +
         '<td title="' + escHtml(summary) + '">' + escHtml(summary) + '</td>' +
         '</tr>';
     }).join('');
@@ -4661,7 +4681,7 @@
       escHtml(FiscalAdminI18n.t('product.barcode_internal')) + '</label>' +
       (locked ? '' :
         (i > 0 ? '<button type="button" class="secondary" data-barcode-top>' + escHtml(FiscalAdminI18n.t('product.barcode_top')) + '</button>' : '') +
-        '<button type="button" class="secondary" data-barcode-remove>' + escHtml(FiscalAdminI18n.t('product.barcode_remove')) + '</button>') +
+        '<button type="button" class="secondary" data-barcode-remove>' + escHtml(FiscalAdminI18n.t('common.remove')) + '</button>') +
       '</li>').join('');
   }
 
@@ -4720,7 +4740,7 @@
       fillProductFields(product);
       $('#productFormHint').textContent = FiscalAdminI18n.t(readOnly ? 'picker.hint.readonly' : 'picker.hint.edit');
     } else {
-      $('#productPickerTitle').textContent = FiscalAdminI18n.t('picker.title.create');
+      $('#productPickerTitle').textContent = FiscalAdminI18n.t('products.new');
       saveBtn.textContent = FiscalAdminI18n.t(miss ? 'picker.save_add' : 'common.save');
       clearProductFields();
       $('#productFormHint').textContent = FiscalAdminI18n.t(miss ? 'picker.hint.create' : 'picker.hint.local');
@@ -5618,7 +5638,7 @@
     if (name === 'invoices') {
       renderHomeDateChip();
       if (loggedInOperator) {
-        renderHomeGreeting(loggedInOperator.display_name || FiscalAdminI18n.t('home.greet.operator_fallback'));
+        renderHomeGreeting(loggedInOperator.display_name || FiscalAdminI18n.t('common.operator'));
       }
       initInvoiceFilters();
       await refreshInvoices().catch(reportError);
@@ -5698,7 +5718,7 @@
 
   async function enterApp() {
     const op = loggedInOperator || {};
-    const displayName = op.display_name || FiscalAdminI18n.t('home.greet.operator_fallback');
+    const displayName = op.display_name || FiscalAdminI18n.t('common.operator');
     $('#operatorName').textContent = displayName;
     renderHomeGreeting(displayName);
     const avatar = $('#operatorAvatar');
@@ -5895,7 +5915,7 @@
     openConfirmAction({
       title: FiscalAdminI18n.t('settings.terminals.activate_title'),
       body: FiscalAdminI18n.t('settings.terminals.activate_body'),
-      submitLabel: FiscalAdminI18n.t('settings.terminals.activate_btn'),
+      submitLabel: FiscalAdminI18n.t('common.activate'),
       onConfirm: async () => {
         await j('POST', '/local/v1/setup/terminals/' + encodeURIComponent(id) + '/activate', {});
         toast(FiscalAdminI18n.t('settings.terminals.activated'), 'success');
@@ -5936,7 +5956,7 @@
 
     const localTr = document.createElement('tr');
     localTr.innerHTML = '<td class="col-note">' + escHtml(FiscalAdminI18n.t('settings.terminals.local_row')) + '</td>'
-      + '<td class="col-status">' + FiscalAdminI18n.t('settings.terminals.active') + '</td>'
+      + '<td class="col-status">' + FiscalAdminI18n.t('common.enabled') + '</td>'
       + '<td class="col-ip">127.0.0.1</td>'
       + '<td class="col-seen">—</td>'
       + '<td class="col-station"></td><td class="col-actions"></td>';
@@ -5949,7 +5969,7 @@
 
     rows.forEach(function (row) {
       const tr = document.createElement('tr');
-      const status = row.active ? FiscalAdminI18n.t('settings.terminals.active') : FiscalAdminI18n.t('common.disabled');
+      const status = row.active ? FiscalAdminI18n.t('common.enabled') : FiscalAdminI18n.t('common.disabled');
       tr.innerHTML = '<td class="col-note"></td>'
         + '<td class="col-status">' + status + '</td>'
         + '<td class="col-ip">' + escHtml(row.last_seen_ip || '—') + '</td>'
@@ -5979,10 +5999,10 @@
     openConfirmAction({
       title: FiscalAdminI18n.t('settings.terminals.revoke_title'),
       body: FiscalAdminI18n.t('settings.terminals.revoke_body'),
-      submitLabel: FiscalAdminI18n.t('settings.terminals.revoke_btn'),
+      submitLabel: FiscalAdminI18n.t('common.deactivate'),
       onConfirm: async () => {
         await j('POST', '/local/v1/setup/terminals/' + encodeURIComponent(id) + '/revoke', {});
-        toast(FiscalAdminI18n.t('settings.terminals.revoked'), 'success');
+        toast(FiscalAdminI18n.t('common.disabled'), 'success');
         await refreshTerminalsPanel();
       }
     });
@@ -6431,9 +6451,9 @@
 
   function saftEmailErrMsg(err) {
     const code = (err && (err.error || err.code)) || '';
-    if (code === 'invalid_email') return FiscalAdminI18n.t('settings.saft.email_err_invalid');
+    if (code === 'invalid_email') return FiscalAdminI18n.t('email.err_invalid');
     if (code === 'cloud_not_paired') return FiscalAdminI18n.t('settings.saft.email_err_cloud');
-    if (code === 'email_cooldown' || code === 'email_rate_limited') return FiscalAdminI18n.t('settings.saft.email_err_cooldown');
+    if (code === 'email_cooldown' || code === 'email_rate_limited') return FiscalAdminI18n.t('email.err_cooldown');
     if (code === 'attachment_too_large') return FiscalAdminI18n.t('settings.saft.email_err_too_large');
     if (code === 'saft_file_integrity_mismatch') return FiscalAdminI18n.t('settings.saft.email_err_integrity');
     return FiscalAdminI18n.t('settings.saft.email_err_generic');
@@ -6458,7 +6478,7 @@
     const confirmCb = $('#saftEmailConfirmInvalid');
     confirmCb.checked = false;
     if (isInvalid) {
-      $('#saftEmailWarnText').textContent = FiscalAdminI18n.fmt('settings.saft.email_invalid_warn', { status: ex.validation_status });
+      $('#saftEmailWarnText').textContent = FiscalAdminI18n.fmt('settings.saft.email_invalid_warn', { status: saftStatusText(ex.validation_status) });
       warnBlock.classList.remove('hidden');
     } else {
       warnBlock.classList.add('hidden');
@@ -6480,11 +6500,11 @@
     el.innerHTML = list.map(ex => {
       const period = ex.start_date + ' ~ ' + ex.end_date;
       return '<li class="' + (ex.validation_status === 'VALID' ? 'ok' : 'no') + '">' +
-      FiscalAdminI18n.fmt('settings.saft.row', { period: period, count: ex.invoice_count, status: ex.validation_status }) +
+      FiscalAdminI18n.fmt('settings.saft.row', { period: period, count: ex.invoice_count, status: saftStatusText(ex.validation_status) }) +
       ' · <a href="/local/v1/saft/exports/' + escHtml(ex.id) + '/download" download="' + escHtml(ex.file_name || 'saft.xml') + '">' +
       FiscalAdminI18n.t('settings.saft.download') + '</a>' +
       ' · <button type="button" class="ghost" style="padding:0 4px;min-height:auto;font-size:inherit;text-decoration:underline" data-saft-email-id="' + escHtml(ex.id) + '">' +
-      FiscalAdminI18n.t('settings.saft.email') + '</button></li>';
+      FiscalAdminI18n.t('email.action') + '</button></li>';
     }).join('');
   }
 
@@ -6522,7 +6542,7 @@
   });
 
   $('#btnTerminalsRefresh').onclick = () => withBusy($('#btnTerminalsRefresh'), FiscalAdminI18n.t('common.refreshing'), async () => {
-    await refreshTerminalsPanel(); toast(FiscalAdminI18n.t('settings.terminals.refreshed'), 'success');
+    await refreshTerminalsPanel(); toast(FiscalAdminI18n.t('common.list_refreshed'), 'success');
   });
   $('#btnTerminalsAllowNext').onclick = () => withBusy($('#btnTerminalsAllowNext'), FiscalAdminI18n.t('common.generating'), async () => {
     await startAddTerminalWizard();
@@ -6539,7 +6559,7 @@
     $('#btnLanCopyEndpoint').onclick = async () => {
       const t = ($('#lanAccessEndpoint') && $('#lanAccessEndpoint').textContent) || '';
       if (!t) return;
-      try { await navigator.clipboard.writeText(t); toast(FiscalAdminI18n.t('settings.lan.copied'), 'success'); }
+      try { await navigator.clipboard.writeText(t); toast(FiscalAdminI18n.t('common.copied'), 'success'); }
       catch (er) { reportError(er); }
     };
   }
@@ -6553,7 +6573,7 @@
     $('#btnTerminalsWizardCopy').onclick = async () => {
       const t = ($('#terminalsWizardCode') && $('#terminalsWizardCode').textContent) || '';
       if (!t) return;
-      try { await navigator.clipboard.writeText(t); toast(FiscalAdminI18n.t('settings.lan.copied'), 'success'); }
+      try { await navigator.clipboard.writeText(t); toast(FiscalAdminI18n.t('common.copied'), 'success'); }
       catch (er) { reportError(er); }
     };
   }
@@ -6564,10 +6584,10 @@
   $('#btnSaftExport').onclick = () => withBusy($('#btnSaftExport'), FiscalAdminI18n.t('common.exporting'), async () => {
       const res = await exportSAFT();
       await refreshSAFTExports();
-      toast(FiscalAdminI18n.fmt('settings.saft.exported', { count: res.invoice_count, status: res.validation_status }), 'success');
+      toast(FiscalAdminI18n.fmt('settings.saft.exported', { count: res.invoice_count, status: saftStatusText(res.validation_status) }), 'success');
   });
   $('#btnSaftRefresh').onclick = () => withBusy($('#btnSaftRefresh'), FiscalAdminI18n.t('common.refreshing'), async () => {
-    await refreshSAFTExports(); toast(FiscalAdminI18n.t('settings.saft.list_refreshed'), 'success');
+    await refreshSAFTExports(); toast(FiscalAdminI18n.t('common.list_refreshed'), 'success');
   });
   $('#saftExportList').addEventListener('click', (ev) => {
     const btn = ev.target && ev.target.closest ? ev.target.closest('[data-saft-email-id]') : null;
@@ -6576,23 +6596,23 @@
     if (ex) openSaftEmailModal(ex);
   });
   $('#btnCloseSaftEmail').onclick = closeSaftEmailModal;
-  $('#btnSendSaftEmail').onclick = () => withBusy($('#btnSendSaftEmail'), FiscalAdminI18n.t('settings.saft.email_sending'), async () => {
+  $('#btnSendSaftEmail').onclick = () => withBusy($('#btnSendSaftEmail'), FiscalAdminI18n.t('email.sending'), async () => {
     const ex = activeSaftEmailExport;
     if (!ex) return;
     const to = ($('#saftEmailTo').value || '').trim();
     if (!to || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) {
-      toast(FiscalAdminI18n.t('settings.saft.email_err_invalid'), 'error');
+      toast(FiscalAdminI18n.t('email.err_invalid'), 'error');
       return;
     }
     if (ex.validation_status && ex.validation_status !== 'VALID' && !$('#saftEmailConfirmInvalid').checked) {
-      toast(FiscalAdminI18n.fmt('settings.saft.email_invalid_warn', { status: ex.validation_status }), 'error');
+      toast(FiscalAdminI18n.fmt('settings.saft.email_invalid_warn', { status: saftStatusText(ex.validation_status) }), 'error');
       return;
     }
     try {
       await j('POST', '/local/v1/saft/exports/' + encodeURIComponent(ex.id) + '/email', { to });
       try { localStorage.setItem(SAFT_LAST_EMAIL_KEY, to); } catch {}
       closeSaftEmailModal();
-      toast(FiscalAdminI18n.fmt('settings.saft.email_sent', { email: to }), 'success');
+      toast(FiscalAdminI18n.fmt('email.sent', { email: to }), 'success');
     } catch (err) {
       toast(saftEmailErrMsg(err), 'error');
     }
@@ -6872,7 +6892,7 @@
     });
   }
   $('#btnActCloud').onclick = async () => {
-    await withBusy($('#btnActCloud'), FiscalAdminI18n.t('common.syncing'), async () => {
+    await withBusy($('#btnActCloud'), FiscalAdminI18n.t('common.processing'), async () => {
       await syncActivateFromCloud();
     });
     updateActCloudBtnLabel();
@@ -6889,7 +6909,7 @@
     applySetupStatusFromResponse(st);
     setActCloudStatus('ok', FiscalAdminI18n.t('settings.series.ok'));
     markSaveSuccess($('#btnAct'));
-    toast(FiscalAdminI18n.t('settings.series.activated'), 'success');
+    toast(FiscalAdminI18n.t('settings.series.ok'), 'success');
   });
 
   $('#btnSettingsShowFull').onclick = () => setSettingsViewMode('full', setupStatusCache);
@@ -7002,15 +7022,15 @@
       return [
         { action: 'edit', label: FiscalAdminI18n.t('common.edit'), hidden: !operatorMenuActionVisible('edit', id, role, active) },
         { action: 'reset-pin', label: FiscalAdminI18n.t('settings.ops.reset_pin'), hidden: !operatorMenuActionVisible('reset-pin', id, role, active) },
-        { action: 'deactivate', label: FiscalAdminI18n.t('settings.ops.deactivate'), hidden: !operatorMenuActionVisible('deactivate', id, role, active) },
-        { action: 'activate', label: FiscalAdminI18n.t('settings.ops.activate'), hidden: !operatorMenuActionVisible('activate', id, role, active) }
+        { action: 'deactivate', label: FiscalAdminI18n.t('common.deactivate'), hidden: !operatorMenuActionVisible('deactivate', id, role, active) },
+        { action: 'activate', label: FiscalAdminI18n.t('common.activate'), hidden: !operatorMenuActionVisible('activate', id, role, active) }
       ];
     }
     if (kind === 'terminal') {
       const active = trigger.dataset.termActive === '1';
       return [
-        { action: 'revoke', label: FiscalAdminI18n.t('settings.terminals.revoke_btn'), hidden: !active },
-        { action: 'activate', label: FiscalAdminI18n.t('settings.terminals.activate_btn'), hidden: active },
+        { action: 'revoke', label: FiscalAdminI18n.t('common.deactivate'), hidden: !active },
+        { action: 'activate', label: FiscalAdminI18n.t('common.activate'), hidden: active },
         { action: 'delete', label: FiscalAdminI18n.t('settings.terminals.delete_btn'), hidden: active }
       ];
     }
@@ -7344,12 +7364,16 @@
     presets: [],
     metaMap: {},
     basePreset: 'standard',
-    name: '标准版',
     version: 0,
     selectedId: 'merchant_legal_name',
     dragFrom: -1,
     template: null,
   };
+
+  /** ONLY print template block label (the API returns block ids, never text). */
+  function ptBlockLabel(id) {
+    return FiscalAdminI18n.t('tpl.block.' + id);
+  }
 
   function ptSampleText(b) {
     switch (b.id) {
@@ -7357,7 +7381,7 @@
       case 'merchant_business_name': return 'Farvoo Bistro';
       case 'merchant_address': return 'Rua da Prata 123, Lisboa';
       case 'merchant_nif': return 'NIF: PT517535009';
-      case 'custom_header': return b.custom_text || '（自定义页头）';
+      case 'custom_header': return b.custom_text || '[' + ptBlockLabel(b.id) + ']';
       case 'doc_identity': return 'Fatura No.: FT 2026/00128\n25/12/2026 13:30  Original';
       case 'mesa': return 'MESA: 12';
       case 'customer': return 'Consumidor Final | NIF: 999999990';
@@ -7366,7 +7390,7 @@
       case 'totals_grand': return 'TOTAL:               16.90';
       case 'payments': return 'Dinheiro:            16.90\nValor entregue:      20.00\nTroco:                3.10';
       case 'iva_summary': return 'Resumo IVA\n13%  14.96   1.94   16.90';
-      case 'custom_footer': return b.custom_text || '（自定义页脚）';
+      case 'custom_footer': return b.custom_text || '[' + ptBlockLabel(b.id) + ']';
       case 'certification_line': return 'TEST-Processado por programa certificado n. 0000/AT';
       case 'atcud': return 'ATCUD: TEST0000-1';
       case 'qr_code': return '[ QR CODE (module=6) ]';
@@ -7383,7 +7407,9 @@
     if (!listEl || !prevEl || !inspEl) return;
 
     if (verEl) {
-      verEl.textContent = ptState.version > 0 ? ('当前版本 v' + ptState.version + '（自定义已生效）') : '当前：官方默认模板';
+      verEl.textContent = ptState.version > 0
+        ? FiscalAdminI18n.fmt('tpl.version_custom', { n: ptState.version })
+        : FiscalAdminI18n.t('tpl.version_default');
     }
     const topEl = $('#ptTopGap');
     const cutEl = $('#ptCutFeed');
@@ -7394,7 +7420,7 @@
 
     listEl.innerHTML = '';
     ptState.template.blocks.forEach((b, idx) => {
-      const meta = ptState.metaMap[b.id] || { label: b.id, locked: false, allowed_sizes: ['1x1'] };
+      const meta = ptState.metaMap[b.id] || { locked: false, allowed_sizes: ['1x1'] };
       const row = document.createElement('div');
       row.draggable = true;
       row.style.cssText = 'display:flex;align-items:center;gap:0.4rem;padding:0.4rem 0.5rem;border-bottom:1px solid var(--border,#eee);font-size:12px;cursor:pointer;' +
@@ -7412,7 +7438,7 @@
       row.onclick = () => { ptState.selectedId = b.id; ptRenderAll(); };
       const nameDiv = document.createElement('div');
       nameDiv.style.cssText = 'flex:1;min-width:0';
-      nameDiv.textContent = (meta.locked ? '🔒 ' : '') + meta.label;
+      nameDiv.textContent = (meta.locked ? '🔒 ' : '') + ptBlockLabel(b.id);
       const upBtn = document.createElement('button');
       upBtn.type = 'button'; upBtn.className = 'secondary'; upBtn.textContent = '↑';
       upBtn.style.cssText = 'padding:1px 6px;font-size:11px';
@@ -7422,7 +7448,7 @@
       dnBtn.style.cssText = 'padding:1px 6px;font-size:11px';
       dnBtn.onclick = (e) => { e.stopPropagation(); ptMoveBlock(idx, idx + 1); };
       const visBtn = document.createElement('button');
-      visBtn.type = 'button'; visBtn.className = 'secondary'; visBtn.textContent = b.visible ? '显' : '隐';
+      visBtn.type = 'button'; visBtn.className = 'secondary'; visBtn.textContent = FiscalAdminI18n.t(b.visible ? 'tpl.shown' : 'tpl.hidden');
       visBtn.style.cssText = 'padding:1px 6px;font-size:11px';
       visBtn.disabled = !!meta.locked;
       visBtn.onclick = (e) => { e.stopPropagation(); if (!meta.locked) { b.visible = !b.visible; ptRenderAll(); } };
@@ -7448,27 +7474,27 @@
     const sel = ptState.template.blocks.find(x => x.id === ptState.selectedId);
     inspEl.innerHTML = '';
     if (!sel) return;
-    const meta = ptState.metaMap[sel.id] || { label: sel.id, locked: false, has_text: false, allowed_sizes: ['1x1'] };
+    const meta = ptState.metaMap[sel.id] || { locked: false, has_text: false, allowed_sizes: ['1x1'] };
     const title = document.createElement('div');
     title.style.fontWeight = '600';
-    title.textContent = meta.label + (meta.locked ? '（🔒 必留）' : '（可选）');
+    title.textContent = FiscalAdminI18n.fmt(meta.locked ? 'tpl.required' : 'tpl.optional', { name: ptBlockLabel(sel.id) });
     inspEl.appendChild(title);
 
     const alignSel = document.createElement('select');
-    [['left', '左对齐'], ['center', '居中'], ['right', '右对齐']].forEach(([v, l]) => {
-      const o = document.createElement('option'); o.value = v; o.textContent = l;
+    ['left', 'center', 'right'].forEach((v) => {
+      const o = document.createElement('option'); o.value = v; o.textContent = FiscalAdminI18n.t('tpl.align.' + v);
       if (sel.align === v) o.selected = true;
       alignSel.appendChild(o);
     });
     alignSel.onchange = () => { sel.align = alignSel.value; ptRenderAll(); };
     const alignRow = document.createElement('label');
     alignRow.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:0.5rem';
-    alignRow.append('对齐', alignSel);
+    alignRow.append(FiscalAdminI18n.t('tpl.align'), alignSel);
     inspEl.appendChild(alignRow);
 
     const sizeSel = document.createElement('select');
-    [['1x1', '1×1 普通'], ['1x2', '1×2 加高'], ['2x2', '2×2 大号']].forEach(([v, l]) => {
-      const o = document.createElement('option'); o.value = v; o.textContent = l;
+    ['1x1', '1x2', '2x2'].forEach((v) => {
+      const o = document.createElement('option'); o.value = v; o.textContent = FiscalAdminI18n.t('tpl.size.' + v);
       o.disabled = !(meta.allowed_sizes || ['1x1']).includes(v);
       if (sel.size_mode === v) o.selected = true;
       sizeSel.appendChild(o);
@@ -7476,7 +7502,7 @@
     sizeSel.onchange = () => { sel.size_mode = sizeSel.value; ptRenderAll(); };
     const sizeRow = document.createElement('label');
     sizeRow.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:0.5rem';
-    sizeRow.append('字体档位', sizeSel);
+    sizeRow.append(FiscalAdminI18n.t('tpl.size'), sizeSel);
     inspEl.appendChild(sizeRow);
 
     const boldChk = document.createElement('input');
@@ -7484,7 +7510,7 @@
     boldChk.onchange = () => { sel.bold = boldChk.checked; ptRenderAll(); };
     const boldRow = document.createElement('label');
     boldRow.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:0.5rem';
-    boldRow.append('加粗（ESC E）', boldChk);
+    boldRow.append(FiscalAdminI18n.t('tpl.bold'), boldChk);
     inspEl.appendChild(boldRow);
 
     const gapInp = document.createElement('input');
@@ -7494,18 +7520,18 @@
     gapInp.onchange = () => { sel.gap_before_dots = Math.max(0, Math.min(40, parseInt(gapInp.value || '0', 10) || 0)); ptRenderAll(); };
     const gapRow = document.createElement('label');
     gapRow.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:0.5rem';
-    gapRow.append('块前间距（点）', gapInp);
+    gapRow.append(FiscalAdminI18n.t('tpl.gap'), gapInp);
     inspEl.appendChild(gapRow);
 
     if (meta.has_text) {
       const txtInp = document.createElement('input');
       txtInp.type = 'text'; txtInp.maxLength = 200;
       txtInp.value = sel.custom_text || '';
-      txtInp.placeholder = '自定义文字（禁含发票/ATCUD词）';
+      txtInp.placeholder = FiscalAdminI18n.t('tpl.custom_text_ph');
       txtInp.oninput = () => { sel.custom_text = txtInp.value; ptRenderAll(); };
       const txtRow = document.createElement('label');
       txtRow.style.cssText = 'display:flex;flex-direction:column;gap:0.25rem';
-      txtRow.append('自定义文字', txtInp);
+      txtRow.append(FiscalAdminI18n.t('tpl.custom_text'), txtInp);
       inspEl.appendChild(txtRow);
     }
   }
@@ -7520,11 +7546,11 @@
     const certIdx = next.findIndex(x => x.id === 'certification_line');
     const atcudIdx = next.findIndex(x => x.id === 'atcud');
     if (certIdx > qrIdx || atcudIdx > qrIdx) {
-      toast('合规拦截：认证句和 ATCUD 必须在 QR 二维码之前', 'error');
+      toast(FiscalAdminI18n.t('tpl.block_cert_order'), 'error');
       return;
     }
     if (next.slice(qrIdx + 1).some(x => x.visible)) {
-      toast('合规拦截：QR 二维码下方不能放置任何可见块', 'error');
+      toast(FiscalAdminI18n.t('tpl.block_below_qr'), 'error');
       return;
     }
     ptState.template.blocks = next;
@@ -7543,7 +7569,6 @@
       (presetRes.blocks || []).forEach(m => { ptState.metaMap[m.id] = m; });
       ptState.template = activeRes.template;
       ptState.basePreset = activeRes.base_preset || 'standard';
-      ptState.name = activeRes.name || '标准版';
       ptState.version = activeRes.version || 0;
       ptState.loaded = true;
       ptRenderAll();
@@ -7564,9 +7589,8 @@
         if (!found) return;
         ptState.template = JSON.parse(JSON.stringify(found.template));
         ptState.basePreset = pid;
-        ptState.name = found.name;
         ptRenderAll();
-        toast('已切换预设底稿：' + found.name, 'success');
+        toast(FiscalAdminI18n.fmt('tpl.preset_applied', { name: FiscalAdminI18n.t('tpl.preset.' + pid) }), 'success');
       };
     });
     const bindNum = (sel, key, min, max) => {
@@ -7583,11 +7607,10 @@
     bindNum('#ptHanPx', 'han_bitmap_font_px', 16, 40);
 
     const btnSave = $('#btnPtSave');
-    if (btnSave) btnSave.onclick = () => withBusy(btnSave, '保存中…', async () => {
+    if (btnSave) btnSave.onclick = () => withBusy(btnSave, FiscalAdminI18n.t('common.saving'), async () => {
       if (!ptState.template) return;
       const res = await j('PUT', '/local/v1/setup/print-templates/active', {
         scope: 'receipt_80mm',
-        name: ptState.name,
         base_preset: ptState.basePreset,
         version: ptState.version,
         template: ptState.template,
@@ -7595,25 +7618,24 @@
       ptState.version = res.version || ptState.version;
       ptState.template = res.template || ptState.template;
       ptRenderAll();
-      toast('模板已保存，下一张小票立即生效', 'success');
+      toast(FiscalAdminI18n.t('tpl.saved'), 'success');
     });
 
     const btnTest = $('#btnPtTestPrint');
-    if (btnTest) btnTest.onclick = () => withBusy(btnTest, '打印中…', async () => {
+    if (btnTest) btnTest.onclick = () => withBusy(btnTest, FiscalAdminI18n.t('tpl.testing'), async () => {
       if (!ptState.template) return;
       await j('POST', '/local/v1/setup/print-templates/test-print', { template: ptState.template });
-      toast('测试打印已发送', 'success');
+      toast(FiscalAdminI18n.t('tpl.test_sent'), 'success');
     });
 
     const btnReset = $('#btnPtReset');
-    if (btnReset) btnReset.onclick = () => withBusy(btnReset, '恢复中…', async () => {
+    if (btnReset) btnReset.onclick = () => withBusy(btnReset, FiscalAdminI18n.t('tpl.resetting'), async () => {
       const res = await j('POST', '/local/v1/setup/print-templates/reset?scope=receipt_80mm');
       ptState.version = res.version || 0;
       ptState.basePreset = 'standard';
-      ptState.name = '标准版';
       ptState.template = res.template;
       ptRenderAll();
-      toast('已恢复默认模板', 'success');
+      toast(FiscalAdminI18n.t('tpl.reset_ok'), 'success');
     });
   }
 

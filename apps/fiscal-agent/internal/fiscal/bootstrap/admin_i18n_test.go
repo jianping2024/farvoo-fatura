@@ -4,6 +4,9 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"farvoo-fiscal-agent/internal/fiscal/audit"
+	fiscalprint "farvoo-fiscal-agent/internal/fiscal/print"
 )
 
 func i18nBundleKeys(src, locale string) []string {
@@ -184,14 +187,14 @@ func TestAdminSettingsI18nUniqueWriters(t *testing.T) {
 	}
 	// Full-screen pages must be wired (spot checks).
 	for _, key := range []string{
-		"brand.name", "login.enter", "home.cta.new_order", "col.doc_no", "doc.FT",
+		"brand.name", "login.enter", "home.cta.new_order", "col.doc_no", "doc.tab.FT",
 		"buyer.nif", "action.reprint", "orders.new",
 		"invoice.detail.title", "adjust.title",
 		"products.new", "customers.new", "nav.invoices",
 	} {
 		if !strings.Contains(html, `data-i18n="`+key+`"`) && !strings.Contains(html, "FiscalAdminI18n.t('"+key+"')") && !strings.Contains(html, "FiscalAdminI18n.fmt('"+key+"'") {
-			// doc.FT is via t('doc.' + t) — allow doc. prefix usage
-			if key == "doc.FT" && strings.Contains(html, "FiscalAdminI18n.t('doc.'") {
+			// document type names are looked up by code
+			if key == "doc.tab.FT" && strings.Contains(html, "FiscalAdminI18n.t('doc.tab.' + t)") {
 				continue
 			}
 			t.Fatalf("missing wiring for %s", key)
@@ -249,5 +252,77 @@ func TestAdminI18nResidualGapsClosed(t *testing.T) {
 	}
 	if strings.Contains(html, `invoiceDetailRow(FiscalAdminI18n.t('col.source'), inv.`) {
 		t.Fatal("detail source must use formatInvoiceOrderCell, not raw inv fields")
+	}
+}
+
+func i18nBundle(t *testing.T, locale string) map[string]string {
+	t.Helper()
+	src := string(fiscalUIAdminI18nJS)
+	start := strings.Index(src, "    "+locale+": {")
+	if start < 0 {
+		t.Fatalf("no %s bundle", locale)
+	}
+	block := src[start:]
+	block = block[:strings.Index(block, "\n    }")]
+	out := map[string]string{}
+	for _, m := range regexp.MustCompile(`(?m)^      '([^']+)': '((?:[^'\\]|\\.)*)',$`).FindAllStringSubmatch(block, -1) {
+		if _, dup := out[m[1]]; dup {
+			t.Fatalf("%s: key %s defined twice", locale, m[1])
+		}
+		out[m[1]] = strings.ReplaceAll(m[2], `\'`, `'`)
+	}
+	return out
+}
+
+// Chinese in the page is only the static copy of a dictionary entry, never a second source.
+func TestAdminHTMLHasNoSecondCopySource(t *testing.T) {
+	zh := i18nBundle(t, "zh")
+	han := regexp.MustCompile(`\p{Han}`)
+	comments := regexp.MustCompile(`(?s)<!--.*?-->|/\*.*?\*/`)
+	html := comments.ReplaceAllString(adminHTML, "")
+	tag := regexp.MustCompile(`<[a-zA-Z0-9]+\b[^<>]*\bdata-i18n="([^"]+)"[^<>]*>([^<]*)`)
+	for _, m := range tag.FindAllStringSubmatch(html, -1) {
+		if strings.Contains(m[0], "data-i18n-type") || strings.Contains(m[0], "data-i18n-attr") || !han.MatchString(m[2]) {
+			continue
+		}
+		if got := strings.ReplaceAll(m[2], "&amp;", "&"); got != zh[m[1]] {
+			t.Errorf("%s: page says %q, dictionary says %q", m[1], got, zh[m[1]])
+		}
+	}
+	allowed := map[string]bool{"<title>OULIN 开票</title>": true, `<option value="zh">中文 (zh)</option>`: true}
+	for i, line := range strings.Split(html, "\n") {
+		s := strings.TrimSpace(line)
+		if k := strings.Index(s, "//"); k >= 0 && !strings.Contains(s[:k], "http") {
+			s = strings.TrimSpace(s[:k])
+		}
+		if han.MatchString(s) && !strings.Contains(s, "data-i18n") && !allowed[s] && !strings.Contains(s, "'日一二三四五六'") {
+			t.Errorf("hard-coded text outside the dictionary near line %d: %s", i+1, s)
+		}
+	}
+}
+
+// Codes sent by Go must have a name in every language.
+func TestServerCodesAreTranslated(t *testing.T) {
+	var keys []string
+	for _, a := range audit.FilterActionsForRole("admin") {
+		keys = append(keys, "audit.action."+a)
+	}
+	for _, k := range []string{audit.SummaryOperator, audit.SummaryPeriod, audit.SummarySeries, audit.SummaryFile} {
+		keys = append(keys, "audit.summary."+k)
+	}
+	for _, b := range fiscalprint.TemplateBlockCatalog() {
+		keys = append(keys, "tpl.block."+b.ID)
+	}
+	for _, p := range fiscalprint.BuiltInPresets() {
+		keys = append(keys, "tpl.preset."+p.ID)
+	}
+	keys = append(keys, "settings.saft.status.VALID", "settings.saft.status.INVALID")
+	for _, loc := range []string{"zh", "en", "pt"} {
+		b := i18nBundle(t, loc)
+		for _, k := range keys {
+			if b[k] == "" {
+				t.Errorf("%s: missing %s", loc, k)
+			}
+		}
 	}
 }

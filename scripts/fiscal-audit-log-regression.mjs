@@ -104,9 +104,9 @@ async function main() {
     record('admin sees fiscal_db_backup', adminActions.includes('fiscal_db_backup'));
     record('admin sees series_integrity_failed', adminActions.includes('series_integrity_failed'));
     record('admin filter_actions includes backup',
-      (adminList.filter_actions || []).some((a) => a.value === 'fiscal_db_backup'));
-    record('admin action_label present',
-      (adminList.items || []).every((i) => i.action_label && i.action_label.length > 0));
+      (adminList.filter_actions || []).includes('fiscal_db_backup'));
+    record('admin rows carry summary_kind, no server text',
+      (adminList.items || []).every((i) => typeof i.summary_kind === 'string' && !('action_label' in i)));
 
     const defaultPage = uatJson(['req', 'GET', '/local/v1/audit-log?page=1'], adminEnv);
     record('default page_size is 10', defaultPage.page_size === 10,
@@ -144,7 +144,7 @@ async function main() {
     record('owner hides fiscal_db_backup', !ownerActions.includes('fiscal_db_backup'));
     record('owner hides series_integrity_failed', !ownerActions.includes('series_integrity_failed'));
     record('owner filter_actions excludes backup',
-      !(ownerList.filter_actions || []).some((a) => a.value === 'fiscal_db_backup'));
+      !(ownerList.filter_actions || []).includes('fiscal_db_backup'));
 
     const ownerForbidden = await fetchStatus('/local/v1/audit-log?action=fiscal_db_backup', ownerCookie);
     record('owner ?action=fiscal_db_backup → 403', ownerForbidden.status === 403, `status ${ownerForbidden.status}`);

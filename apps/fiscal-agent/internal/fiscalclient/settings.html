@@ -1,8 +1,8 @@
 <!DOCTYPE html>
-<html lang="zh-Hans">
+<html>
 <head>
 <meta charset="utf-8" />
-<title>连接 Agent</title>
+<title>OULIN 开票</title>
 <style>
   body { font-family: system-ui, sans-serif; margin: 24px; color: #1a1a1a; }
   label { display: block; margin-top: 12px; font-weight: 600; }
@@ -13,17 +13,36 @@
 </style>
 </head>
 <body>
-  <h2>OULIN 开票 · 连接 Agent</h2>
-  <p>输入运行 OULIN Fiscal Agent 的电脑 IP（店网地址）。</p>
-  <label>Agent IP / 主机名<input id="host" autocomplete="off" /></label>
-  <label>端口<input id="port" value="17880" autocomplete="off" /></label>
+  <h2 data-t="title"></h2>
+  <p data-t="lead"></p>
+  <label><span data-t="host"></span><input id="host" autocomplete="off" /></label>
+  <label><span data-t="port"></span><input id="port" value="17880" autocomplete="off" /></label>
   <div id="msg"></div>
   <div class="actions">
-    <button type="button" id="test">测试连接</button>
-    <button type="button" id="save">保存并打开</button>
-    <button type="button" id="cancel">取消</button>
+    <button type="button" id="test" data-t="test"></button>
+    <button type="button" id="save" data-t="save"></button>
+    <button type="button" id="cancel" data-t="cancel"></button>
   </div>
 <script>
+  // ONLY wording for this window. It opens before any Agent is known, so it follows the Windows language.
+  const TEXT = {
+    zh: { title: '连接主机', lead: '请填写主机地址。在主机的「设置 → 开票电脑」里可以看到。', host: '主机地址（IP 或电脑名）', port: '端口',
+      test: '测试连接', save: '保存并打开', cancel: '取消', testing: '测试中…', saving: '保存中…', ok: '连接成功',
+      host_required: '请填写主机地址', host_invalid: '主机地址只填 IP 或电脑名，不要带 http:// 或斜杠', port_invalid: '端口须为 1–65535 的数字',
+      unreachable: '连不上主机。请检查地址，并确认主机已开机且允许其它电脑连接', unhealthy: '已连上主机，但开票服务不正常，请在主机托盘重启打印助手', unknown: '出错了，请重试' },
+    en: { title: 'Connect to the main PC', lead: 'Enter the main PC address. It is shown on the main PC under Settings → Invoicing PCs.', host: 'Main PC address (IP or computer name)', port: 'Port',
+      test: 'Test connection', save: 'Save and open', cancel: 'Cancel', testing: 'Testing…', saving: 'Saving…', ok: 'Connected',
+      host_required: 'Enter the main PC address', host_invalid: 'Enter only an IP or computer name, without http:// or slashes', port_invalid: 'The port must be a number from 1 to 65535',
+      unreachable: 'Cannot reach the main PC. Check the address, and that it is on and allows other PCs to connect', unhealthy: 'The main PC answered but invoicing is not working. Restart OULIN Fiscal Agent from its tray', unknown: 'Something went wrong. Try again' },
+    pt: { title: 'Ligar ao PC principal', lead: 'Introduza o endereço do PC principal. Aparece no PC principal em Definições → PCs de faturação.', host: 'Endereço do PC principal (IP ou nome)', port: 'Porta',
+      test: 'Testar ligação', save: 'Guardar e abrir', cancel: 'Cancelar', testing: 'A testar…', saving: 'A guardar…', ok: 'Ligado',
+      host_required: 'Introduza o endereço do PC principal', host_invalid: 'Introduza só o IP ou o nome do PC, sem http:// nem barras', port_invalid: 'A porta deve ser um número de 1 a 65535',
+      unreachable: 'Não é possível ligar ao PC principal. Verifique o endereço e se está ligado e permite outros PCs', unhealthy: 'O PC principal respondeu, mas a faturação não funciona. Reinicie o Agente OULIN na bandeja', unknown: 'Ocorreu um erro. Tente de novo' },
+  };
+  const lang = (navigator.language || 'zh').slice(0, 2).toLowerCase();
+  const L = TEXT[lang] || TEXT.en;
+  document.documentElement.lang = TEXT[lang] ? lang : 'en';
+  document.querySelectorAll('[data-t]').forEach((el) => { el.textContent = L[el.dataset.t]; });
   const hostEl = document.getElementById('host');
   const portEl = document.getElementById('port');
   const msgEl = document.getElementById('msg');
@@ -34,18 +53,19 @@
     msgEl.style.color = ok ? '#0a7' : '#b00020';
   }
   document.getElementById('test').onclick = async () => {
-    showMsg('测试中…', true);
+    showMsg(L.testing, true);
     try {
-      const r = await testConnection(hostEl.value, portEl.value);
-      showMsg(r || '连接成功', true);
-    } catch (e) { showMsg(String(e), false); }
+      const code = await testConnection(hostEl.value, portEl.value);
+      showMsg(code ? (L[code] || L.unknown) : L.ok, !code);
+    } catch (e) { showMsg(L.unknown, false); }
   };
   // Save closes via Go finishSettings (Terminate). Do not also call closeSettings.
   document.getElementById('save').onclick = async () => {
-    showMsg('保存中…', true);
+    showMsg(L.saving, true);
     try {
-      await saveSettings(hostEl.value, portEl.value);
-    } catch (e) { showMsg(String(e), false); }
+      const code = await saveSettings(hostEl.value, portEl.value);
+      if (code) showMsg(L[code] || L.unknown, false);
+    } catch (e) { showMsg(L.unknown, false); }
   };
   document.getElementById('cancel').onclick = () => { closeSettings(''); };
 </script>

@@ -75,7 +75,7 @@ func TestAdminMultiPC_NoAllowNextCopyAndSingleWizard(t *testing.T) {
 	if strings.Contains(string(fiscalUIAdminI18nJS), "停止这台开票") {
 		t.Fatal("revoke button copy must be 停用, not 停止这台开票")
 	}
-	if !strings.Contains(string(fiscalUIAdminI18nJS), "'settings.terminals.revoke_btn': '停用'") {
+	if !strings.Contains(string(fiscalUIAdminI18nJS), "'common.deactivate': '停用'") {
 		t.Fatal("zh revoke_btn must be 停用")
 	}
 	if n := strings.Count(adminHTML, "function formatMdHms"); n != 1 {
