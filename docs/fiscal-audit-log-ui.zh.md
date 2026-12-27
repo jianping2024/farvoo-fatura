@@ -127,11 +127,13 @@
 
 ### 5.1 action → UI 文案（P0 定法）
 
+接口只返回 `action` 代码；三语文案唯一来源是 `ui/admin-i18n.js` 的 `audit.action.<code>`。下表为中文。
+
 | action | UI 文案 |
 |--------|---------|
 | `LOGIN` | 登录 |
 | `LOGIN_FAILED` | 登录失败 |
-| `LOGOUT` | 退出 |
+| `LOGOUT` | 退出登录 |
 | `PIN_CHANGE` | 修改 PIN |
 | `PIN_RESET` | 重置 PIN |
 | `OPERATOR_ACTIVATE` | 启用开票员 |
@@ -141,18 +143,21 @@
 | `prepare_machine_swap` | 换机准备 |
 | `series_integrity_failed` | 系列校验失败 |
 | `series_integrity_healed` | 系列校验修复 |
+| `at_transport_unsaved` | 运输单已在税务局（AT）登记，但主机没有保存 |
 
 未知 action：admin 列表显示原文；**禁止**崩溃。
 
 ### 5.2 说明列格式化（P0 定法）
 
+接口返回 `summary_kind` + `summary_value`（不含文案，`audit.Summarize` 唯一生成）；句子由 `audit.summary.<kind>` 三语字典拼出，`summary_value` 为空时说明列留空。
+
 | entity_type | 规则 |
 |-------------|------|
-| `operator` | 「开票员：{display_name}」；`entity_id` 解析不到名称时用「未知开票员」 |
+| `operator` | 「开票员：{display_name}」；解析不到名称时显示开票员 ID |
 | `saft_exports` | 「期间：{year}-{month}」；从 `detail_json` 或二次查 `saft_exports`（P0 允许 export 时写 `detail_json` 含 `period_year` / `period_month`） |
 | `series` | 「系列：{series_code}」；来自 `detail_json` |
-| `sqlite` | 「路径：{file_name}」；`detail_json.path`  basename |
-| `installation` | 「本机换机准备」 |
+| `sqlite` | 「文件：{file_name}」；`detail_json.path`  basename |
+| `installation` | 留空（操作列已写明「换机准备」） |
 | 其它 | `detail_json` 键值只读展示；**过滤** 含 `password` / `pin` / `key` 键 |
 
 **P0 不写新 DDL。** 若现有 `detail_json` 不足，实现时 **仅补 InsertAuditLog 的 detail**（不改表）。
@@ -205,8 +210,8 @@
       "operator_id": "…",
       "operator_display_name": "张三",
       "action": "LOGIN",
-      "action_label": "登录",
-      "summary": "开票员：张三"
+      "summary_kind": "operator",
+      "summary_value": "张三"
     }
   ],
   "page": 1,

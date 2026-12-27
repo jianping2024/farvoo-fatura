@@ -47,7 +47,7 @@ func RunSettings(host, port string) (string, error) {
 	}
 
 	if err := fiscalwebview.RunHTMLWindow(fiscalwebview.HTMLWindowOptions{
-		Title:    "OULIN 开票 · 设置",
+		Title:    "OULIN 开票",
 		HTML:     buf.String(),
 		DataPath: dataPath,
 		Width:    520,
@@ -61,32 +61,33 @@ func RunSettings(host, port string) (string, error) {
 				closeDialog()
 				return nil
 			}
+			// testConnection and saveSettings return "" on success, else a SettingsErrorCode.
 			return map[string]interface{}{
 				"testConnection": func(h, p string) (string, error) {
 					base, err := NormalizeAgentBase(h, p)
 					if err != nil {
-						return "", err
+						return SettingsErrorCode(err), nil
 					}
 					if err := ProbeHealth(base); err != nil {
-						return "", err
+						return SettingsErrorCode(err), nil
 					}
-					return "连接成功", nil
+					return "", nil
 				},
 				"saveSettings": func(h, p string) (string, error) {
 					base, err := NormalizeAgentBase(h, p)
 					if err != nil {
-						return "", err
+						return SettingsErrorCode(err), nil
 					}
 					if err := ProbeHealth(base); err != nil {
-						return "", err
+						return SettingsErrorCode(err), nil
 					}
 					if err := SaveConfig(Config{AgentBase: base}); err != nil {
-						return "", err
+						return SettingsErrorCode(err), nil
 					}
 					if err := finishSettings(base); err != nil {
-						return "", err
+						return SettingsErrorCode(err), nil
 					}
-					return base, nil
+					return "", nil
 				},
 				"closeSettings": finishSettings,
 			}

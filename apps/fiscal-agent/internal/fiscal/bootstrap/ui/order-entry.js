@@ -172,7 +172,7 @@
     function renderMisses() {
       missBox.innerHTML = misses.map(function (m, i) {
         return '<div class="order-miss"><span>' + o.esc(o.fmt('order.miss', { code: m.code, qty: m.qty })) + '</span>' +
-          '<button type="button" class="secondary btn-sm" data-miss-create="' + i + '">' + o.esc(o.t('order.miss_create')) + '</button>' +
+          '<button type="button" class="secondary btn-sm" data-miss-create="' + i + '">' + o.esc(o.t('products.new')) + '</button>' +
           '<button type="button" class="secondary btn-sm" data-miss-drop="' + i + '">' + o.esc(o.t('order.miss_drop')) + '</button></div>';
       }).join('');
     }

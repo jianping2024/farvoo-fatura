@@ -13,11 +13,11 @@ const (
 	TemplateSchemaVersion = 1
 	ScopeReceipt80mm      = "receipt_80mm"
 
-	TemplateTopGapMin  = 0
-	TemplateTopGapMax  = 40
-	TemplateCutFeedMin = 20
-	TemplateCutFeedMax = 60
-	TemplateBlockGapMax = 40
+	TemplateTopGapMin          = 0
+	TemplateTopGapMax          = 40
+	TemplateCutFeedMin         = 20
+	TemplateCutFeedMax         = 60
+	TemplateBlockGapMax        = 40
 	TemplateCustomTextMaxRunes = 200
 )
 
@@ -46,7 +46,6 @@ type TemplateBlock struct {
 // TemplateBlockMeta describes UI metadata and compliance locks for a block ID.
 type TemplateBlockMeta struct {
 	ID           string   `json:"id"`
-	Label        string   `json:"label"`
 	Locked       bool     `json:"locked"`
 	HasText      bool     `json:"has_text"`
 	AllowedSizes []string `json:"allowed_sizes"`
@@ -55,29 +54,28 @@ type TemplateBlockMeta struct {
 // TemplatePreset is a built-in starting template offered by the editor.
 type TemplatePreset struct {
 	ID       string         `json:"id"`
-	Name     string         `json:"name"`
 	Template TemplateConfig `json:"template"`
 }
 
 // Block catalog (single source of truth for validation and editor metadata).
 var blockCatalog = []TemplateBlockMeta{
-	{ID: "merchant_legal_name", Label: "商户法定名称", Locked: true, AllowedSizes: []string{"1x1", "1x2", "2x2"}},
-	{ID: "merchant_business_name", Label: "商户营业名", Locked: false, AllowedSizes: []string{"1x1", "1x2", "2x2"}},
-	{ID: "merchant_address", Label: "商户地址", Locked: true, AllowedSizes: []string{"1x1", "1x2"}},
-	{ID: "merchant_nif", Label: "商户 NIF", Locked: true, AllowedSizes: []string{"1x1", "1x2"}},
-	{ID: "custom_header", Label: "自定义页头文字", Locked: false, HasText: true, AllowedSizes: []string{"1x1", "1x2", "2x2"}},
-	{ID: "doc_identity", Label: "票号 / 日期 / 联次", Locked: true, AllowedSizes: []string{"1x1"}},
-	{ID: "mesa", Label: "桌号 (MESA)", Locked: false, AllowedSizes: []string{"1x1", "1x2", "2x2"}},
-	{ID: "customer", Label: "客户信息", Locked: true, AllowedSizes: []string{"1x1"}},
-	{ID: "items_table", Label: "明细表（含表头）", Locked: true, AllowedSizes: []string{"1x1"}},
-	{ID: "totals_subtotal_tax", Label: "不含税合计 / 税额", Locked: true, AllowedSizes: []string{"1x1"}},
-	{ID: "totals_grand", Label: "应付总额 TOTAL", Locked: true, AllowedSizes: []string{"1x1", "1x2", "2x2"}},
-	{ID: "payments", Label: "付款与找零", Locked: true, AllowedSizes: []string{"1x1"}},
-	{ID: "iva_summary", Label: "Resumo IVA 税率表", Locked: true, AllowedSizes: []string{"1x1"}},
-	{ID: "custom_footer", Label: "自定义页脚文字", Locked: false, HasText: true, AllowedSizes: []string{"1x1", "1x2", "2x2"}},
-	{ID: "certification_line", Label: "认证句（含 4 字哈希）", Locked: true, AllowedSizes: []string{"1x1"}},
-	{ID: "atcud", Label: "ATCUD 编码", Locked: true, AllowedSizes: []string{"1x1"}},
-	{ID: "qr_code", Label: "合规二维码 (QR)", Locked: true, AllowedSizes: []string{"1x1"}},
+	{ID: "merchant_legal_name", Locked: true, AllowedSizes: []string{"1x1", "1x2", "2x2"}},
+	{ID: "merchant_business_name", Locked: false, AllowedSizes: []string{"1x1", "1x2", "2x2"}},
+	{ID: "merchant_address", Locked: true, AllowedSizes: []string{"1x1", "1x2"}},
+	{ID: "merchant_nif", Locked: true, AllowedSizes: []string{"1x1", "1x2"}},
+	{ID: "custom_header", Locked: false, HasText: true, AllowedSizes: []string{"1x1", "1x2", "2x2"}},
+	{ID: "doc_identity", Locked: true, AllowedSizes: []string{"1x1"}},
+	{ID: "mesa", Locked: false, AllowedSizes: []string{"1x1", "1x2", "2x2"}},
+	{ID: "customer", Locked: true, AllowedSizes: []string{"1x1"}},
+	{ID: "items_table", Locked: true, AllowedSizes: []string{"1x1"}},
+	{ID: "totals_subtotal_tax", Locked: true, AllowedSizes: []string{"1x1"}},
+	{ID: "totals_grand", Locked: true, AllowedSizes: []string{"1x1", "1x2", "2x2"}},
+	{ID: "payments", Locked: true, AllowedSizes: []string{"1x1"}},
+	{ID: "iva_summary", Locked: true, AllowedSizes: []string{"1x1"}},
+	{ID: "custom_footer", Locked: false, HasText: true, AllowedSizes: []string{"1x1", "1x2", "2x2"}},
+	{ID: "certification_line", Locked: true, AllowedSizes: []string{"1x1"}},
+	{ID: "atcud", Locked: true, AllowedSizes: []string{"1x1"}},
+	{ID: "qr_code", Locked: true, AllowedSizes: []string{"1x1"}},
 }
 
 var blockMetaMap = func() map[string]TemplateBlockMeta {
@@ -149,9 +147,9 @@ func BuiltInPresets() []TemplatePreset {
 	setBlock(&large, "totals_grand", func(b *TemplateBlock) { b.Align = "center"; b.SizeMode = "2x2"; b.GapBeforeDots = 6 })
 
 	return []TemplatePreset{
-		{ID: "standard", Name: "标准版", Template: std},
-		{ID: "compact", Name: "紧凑省纸版", Template: compact},
-		{ID: "large_total", Name: "大字总计版", Template: large},
+		{ID: "standard", Template: std},
+		{ID: "compact", Template: compact},
+		{ID: "large_total", Template: large},
 	}
 }
 

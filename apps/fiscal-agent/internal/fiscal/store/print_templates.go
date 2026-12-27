@@ -18,7 +18,6 @@ type PrintTemplateRow struct {
 	ID            string `json:"id"`
 	StoreID       string `json:"store_id"`
 	TemplateScope string `json:"template_scope"`
-	Name          string `json:"name"`
 	BasePreset    string `json:"base_preset"`
 	SchemaVersion int    `json:"schema_version"`
 	TemplateJSON  string `json:"template_json"`
@@ -37,12 +36,12 @@ func (d *DB) GetActivePrintTemplate(storeID, scope string) (*PrintTemplateRow, e
 	var isActive int
 	var updatedBy sql.NullString
 	err := d.SQL.QueryRow(`
-		SELECT id, store_id, template_scope, name, base_preset, schema_version,
+		SELECT id, store_id, template_scope, base_preset, schema_version,
 		       template_json, is_active, version, updated_by, created_at, updated_at
 		FROM print_templates
 		WHERE store_id = ? AND template_scope = ? AND is_active = 1
 		LIMIT 1`, sid, sc).Scan(
-		&row.ID, &row.StoreID, &row.TemplateScope, &row.Name, &row.BasePreset,
+		&row.ID, &row.StoreID, &row.TemplateScope, &row.BasePreset,
 		&row.SchemaVersion, &row.TemplateJSON, &isActive, &row.Version,
 		&updatedBy, &row.CreatedAt, &row.UpdatedAt,
 	)
@@ -58,8 +57,9 @@ func (d *DB) GetActivePrintTemplate(storeID, scope string) (*PrintTemplateRow, e
 }
 
 // SaveActivePrintTemplate upserts the active template for (storeID, scope).
+// The preset id is the only identity; the NOT NULL name column mirrors it (display names live in the UI dictionary).
 // If expectedVersion > 0 and an active row exists with a different version, returns ErrVersionConflict.
-func (d *DB) SaveActivePrintTemplate(storeID, scope, name, basePreset string, schemaVersion int, templateJSON string, expectedVersion int, updatedBy string) (*PrintTemplateRow, error) {
+func (d *DB) SaveActivePrintTemplate(storeID, scope, basePreset string, schemaVersion int, templateJSON string, expectedVersion int, updatedBy string) (*PrintTemplateRow, error) {
 	sid := strings.TrimSpace(storeID)
 	sc := strings.TrimSpace(scope)
 	if sid == "" || sc == "" {
@@ -101,7 +101,7 @@ func (d *DB) SaveActivePrintTemplate(storeID, scope, name, basePreset string, sc
 				id, store_id, template_scope, name, base_preset, schema_version,
 				template_json, is_active, version, updated_by, created_at, updated_at
 			) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)`,
-			savedID, sid, sc, strings.TrimSpace(name), strings.TrimSpace(basePreset),
+			savedID, sid, sc, strings.TrimSpace(basePreset), strings.TrimSpace(basePreset),
 			schemaVersion, templateJSON, newVer, nullableString(updatedBy), createdAt, now,
 		); err != nil {
 			return nil, err
@@ -117,7 +117,7 @@ func (d *DB) SaveActivePrintTemplate(storeID, scope, name, basePreset string, sc
 			SET name = ?, base_preset = ?, schema_version = ?, template_json = ?,
 			    version = ?, updated_by = ?, updated_at = ?
 			WHERE id = ?`,
-			strings.TrimSpace(name), strings.TrimSpace(basePreset), schemaVersion,
+			strings.TrimSpace(basePreset), strings.TrimSpace(basePreset), schemaVersion,
 			templateJSON, newVer, nullableString(updatedBy), now, savedID,
 		); err != nil {
 			return nil, err
@@ -133,7 +133,6 @@ func (d *DB) SaveActivePrintTemplate(storeID, scope, name, basePreset string, sc
 		ID:            savedID,
 		StoreID:       sid,
 		TemplateScope: sc,
-		Name:          strings.TrimSpace(name),
 		BasePreset:    strings.TrimSpace(basePreset),
 		SchemaVersion: schemaVersion,
 		TemplateJSON:  templateJSON,

@@ -20,7 +20,7 @@ func TestPrintTemplatesLifecycle(t *testing.T) {
 	}
 
 	// First save creates version 1.
-	row1, err := db.SaveActivePrintTemplate("store-1", "receipt_80mm", "前台省纸版", "compact", 1, `{"schema_version":1}`, 0, "op-1")
+	row1, err := db.SaveActivePrintTemplate("store-1", "receipt_80mm", "compact", 1, `{"schema_version":1}`, 0, "op-1")
 	if err != nil {
 		t.Fatalf("save v1: %v", err)
 	}
@@ -29,16 +29,16 @@ func TestPrintTemplatesLifecycle(t *testing.T) {
 	}
 
 	// Optimistic concurrency conflict.
-	if _, err := db.SaveActivePrintTemplate("store-1", "receipt_80mm", "冲突版", "standard", 1, `{"schema_version":1}`, 99, "op-2"); !errors.Is(err, ErrVersionConflict) {
+	if _, err := db.SaveActivePrintTemplate("store-1", "receipt_80mm", "standard", 1, `{"schema_version":1}`, 99, "op-2"); !errors.Is(err, ErrVersionConflict) {
 		t.Fatalf("expected ErrVersionConflict, got %v", err)
 	}
 
 	// Valid update bumps version to 2.
-	row2, err := db.SaveActivePrintTemplate("store-1", "receipt_80mm", "大字版", "large_total", 1, `{"schema_version":1}`, 1, "op-2")
+	row2, err := db.SaveActivePrintTemplate("store-1", "receipt_80mm", "large_total", 1, `{"schema_version":1}`, 1, "op-2")
 	if err != nil {
 		t.Fatalf("save v2: %v", err)
 	}
-	if row2.Version != 2 || row2.Name != "大字版" || row2.ID != row1.ID {
+	if row2.Version != 2 || row2.BasePreset != "large_total" || row2.ID != row1.ID {
 		t.Fatalf("unexpected v2 row: %+v", row2)
 	}
 

@@ -43,7 +43,6 @@ func handleGetActivePrintTemplate(w http.ResponseWriter, r *http.Request, deps H
 		writeJSON(w, http.StatusOK, map[string]any{
 			"scope":       scope,
 			"is_custom":   false,
-			"name":        "标准版",
 			"base_preset": "standard",
 			"version":     0,
 			"template":    fiscalprint.DefaultTemplate(),
@@ -59,7 +58,6 @@ func handleGetActivePrintTemplate(w http.ResponseWriter, r *http.Request, deps H
 		writeJSON(w, http.StatusOK, map[string]any{
 			"scope":       scope,
 			"is_custom":   false,
-			"name":        "标准版",
 			"base_preset": "standard",
 			"version":     row.Version,
 			"template":    fiscalprint.DefaultTemplate(),
@@ -71,7 +69,6 @@ func handleGetActivePrintTemplate(w http.ResponseWriter, r *http.Request, deps H
 		"id":          row.ID,
 		"scope":       row.TemplateScope,
 		"is_custom":   true,
-		"name":        row.Name,
 		"base_preset": row.BasePreset,
 		"version":     row.Version,
 		"updated_at":  row.UpdatedAt,
@@ -91,7 +88,6 @@ func handlePutActivePrintTemplate(w http.ResponseWriter, r *http.Request, deps H
 	}
 	var body struct {
 		Scope           string                     `json:"scope"`
-		Name            string                     `json:"name"`
 		BasePreset      string                     `json:"base_preset"`
 		ExpectedVersion int                        `json:"version"`
 		Template        fiscalprint.TemplateConfig `json:"template"`
@@ -109,10 +105,6 @@ func handlePutActivePrintTemplate(w http.ResponseWriter, r *http.Request, deps H
 		writeErr(w, http.StatusBadRequest, "template_invalid", err.Error())
 		return
 	}
-	name := strings.TrimSpace(body.Name)
-	if name == "" {
-		name = "自定义模板"
-	}
 	preset := strings.TrimSpace(body.BasePreset)
 	if preset == "" {
 		preset = "standard"
@@ -123,7 +115,7 @@ func handlePutActivePrintTemplate(w http.ResponseWriter, r *http.Request, deps H
 		return
 	}
 	row, err := deps.Fiscal.DB().SaveActivePrintTemplate(
-		deps.StoreID, scope, name, preset, body.Template.SchemaVersion,
+		deps.StoreID, scope, preset, body.Template.SchemaVersion,
 		string(rawJSON), body.ExpectedVersion, opID,
 	)
 	if errors.Is(err, store.ErrVersionConflict) {
@@ -138,7 +130,6 @@ func handlePutActivePrintTemplate(w http.ResponseWriter, r *http.Request, deps H
 		"id":          row.ID,
 		"scope":       row.TemplateScope,
 		"is_custom":   true,
-		"name":        row.Name,
 		"base_preset": row.BasePreset,
 		"version":     row.Version,
 		"updated_at":  row.UpdatedAt,
@@ -164,7 +155,6 @@ func handleResetActivePrintTemplate(w http.ResponseWriter, r *http.Request, deps
 	writeJSON(w, http.StatusOK, map[string]any{
 		"scope":       scope,
 		"is_custom":   false,
-		"name":        "标准版",
 		"base_preset": "standard",
 		"version":     0,
 		"template":    fiscalprint.DefaultTemplate(),

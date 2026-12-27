@@ -1,4 +1,4 @@
-// Package audit is the ONLY action label / summary / RBAC filter source for audit_log UI.
+// Package audit is the ONLY action code / summary / RBAC filter source for audit_log UI.
 package audit
 
 import (
@@ -33,109 +33,66 @@ func OwnerActionList() []string {
 	return out
 }
 
-var actionLabels = map[string]string{
-	"LOGIN":                   "登录",
-	"LOGIN_FAILED":            "登录失败",
-	"LOGOUT":                  "退出",
-	"PIN_CHANGE":              "修改 PIN",
-	"PIN_RESET":               "重置 PIN",
-	"OPERATOR_ACTIVATE":       "启用开票员",
-	"OPERATOR_DEACTIVATE":     "停用开票员",
-	"EXPORT_SAFT":             "导出 SAF-T",
-	"fiscal_db_backup":        "备份税务库",
-	"prepare_machine_swap":    "换机准备",
-	"series_integrity_failed": "系列校验失败",
-	"series_integrity_healed": "系列校验修复",
-	"at_transport_unsaved":    "运输单 AT 已登记但本地未保存",
-}
-
-// ActionLabel maps DB action to product UI text (design §5.1).
-func ActionLabel(action string) string {
-	if l, ok := actionLabels[action]; ok {
-		return l
-	}
-	return action
-}
+// allActions is the ONLY list of audit actions the UI can filter by, in stable order.
+// Labels live in the Admin dictionary (audit.action.<code>); this package returns codes only.
+var allActions = append(append([]string{}, ownerActionOrder...),
+	"fiscal_db_backup", "prepare_machine_swap",
+	"series_integrity_failed", "series_integrity_healed", "at_transport_unsaved",
+)
 
 // OwnerMayView reports whether role owner may see action (admin always may).
 func OwnerMayView(action string) bool {
 	return OwnerVisibleActions[action]
 }
 
-// FilterActionsForRole returns dropdown options for audit filter UI.
-func FilterActionsForRole(role string) []FilterAction {
-	if role == "admin" {
-		out := make([]FilterAction, 0, len(actionLabels))
-		for action, label := range actionLabels {
-			out = append(out, FilterAction{Value: action, Label: label})
-		}
-		return sortFilterActions(out)
+// FilterActionsForRole returns the action codes the role may filter by.
+func FilterActionsForRole(role string) []string {
+	switch role {
+	case "admin":
+		return append([]string{}, allActions...)
+	case "owner":
+		return OwnerActionList()
+	default:
+		return nil
 	}
-	if role == "owner" {
-		out := make([]FilterAction, 0, len(OwnerVisibleActions))
-		for action := range OwnerVisibleActions {
-			out = append(out, FilterAction{Value: action, Label: ActionLabel(action)})
-		}
-		return sortFilterActions(out)
-	}
-	return nil
-}
-
-// FilterAction is one audit filter dropdown entry.
-type FilterAction struct {
-	Value string `json:"value"`
-	Label string `json:"label"`
-}
-
-func sortFilterActions(in []FilterAction) []FilterAction {
-	// stable sort by label for UI
-	for i := 0; i < len(in); i++ {
-		for j := i + 1; j < len(in); j++ {
-			if in[j].Label < in[i].Label {
-				in[i], in[j] = in[j], in[i]
-			}
-		}
-	}
-	return in
 }
 
 var sensitiveDetailKeys = map[string]bool{
 	"password": true, "pin": true, "key": true, "private_key": true,
 }
 
-// FormatSummary is the ONLY audit row summary formatter (design §5.2).
-func FormatSummary(entityType, entityID, detailJSON, operatorDisplayName string) string {
-	entityType = strings.TrimSpace(entityType)
-	switch entityType {
+// Summary kinds; the Admin dictionary holds the sentence (audit.summary.<kind>).
+const (
+	SummaryOperator = "operator"
+	SummaryPeriod   = "period"
+	SummarySeries   = "series"
+	SummaryFile     = "file"
+	SummaryDetail   = "detail" // untranslated key=value preview
+)
+
+// Summarize is the ONLY audit row summary builder (design §5.2). It returns a kind and a
+// language-neutral value; an empty value means the action label already says it all.
+func Summarize(entityType, detailJSON, operatorDisplayName string) (kind, value string) {
+	switch strings.TrimSpace(entityType) {
 	case "operator":
-		name := strings.TrimSpace(operatorDisplayName)
-		if name == "" {
-			name = "未知开票员"
-		}
-		return "开票员：" + name
+		return SummaryOperator, strings.TrimSpace(operatorDisplayName)
 	case "saft_exports":
-		if s := saftPeriodSummary(detailJSON); s != "" {
-			return s
-		}
-		return "SAF-T 导出"
+		return SummaryPeriod, saftPeriod(detailJSON)
 	case "series":
-		if code := detailString(detailJSON, "series_code"); code != "" {
-			return "系列：" + code
-		}
-		return "系列校验"
+		return SummarySeries, detailString(detailJSON, "series_code")
 	case "sqlite":
 		if p := detailString(detailJSON, "path"); p != "" {
-			return "路径：" + filepath.Base(p)
+			return SummaryFile, filepath.Base(p)
 		}
-		return "税务库备份"
+		return SummaryFile, ""
 	case "installation":
-		return "本机换机准备"
+		return "", ""
 	default:
-		return safeDetailPreview(detailJSON)
+		return SummaryDetail, safeDetailPreview(detailJSON)
 	}
 }
 
-func saftPeriodSummary(detailJSON string) string {
+func saftPeriod(detailJSON string) string {
 	var m map[string]any
 	if json.Unmarshal([]byte(strings.TrimSpace(detailJSON)), &m) != nil {
 		return ""
@@ -167,7 +124,7 @@ func formatPeriodInt(y, m int) string {
 	if y < 2000 || m < 1 || m > 12 {
 		return ""
 	}
-	return fmt.Sprintf("期间：%d-%02d", y, m)
+	return fmt.Sprintf("%d-%02d", y, m)
 }
 
 func intString(n int) string {
@@ -211,7 +168,7 @@ func safeDetailPreview(detailJSON string) string {
 		if sensitiveDetailKeys[strings.ToLower(k)] {
 			continue
 		}
-		parts = append(parts, k+"="+ stringifyPreview(v))
+		parts = append(parts, k+"="+stringifyPreview(v))
 	}
 	if len(parts) == 0 {
 		return ""

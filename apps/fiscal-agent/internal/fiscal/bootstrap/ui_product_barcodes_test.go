@@ -19,7 +19,7 @@ func TestProductFormBarcodes(t *testing.T) {
 	i18n := string(fiscalUIAdminI18nJS)
 	for _, key := range []string{"errors.barcode_invalid", "errors.barcode_check_digit", "errors.barcode_in_use", "errors.product_exists",
 		"product.field.barcodes", "product.barcode_ph", "product.barcode_add", "product.barcode_hint", "product.barcode_primary",
-		"product.barcode_internal", "product.barcode_top", "product.barcode_remove"} {
+		"product.barcode_internal", "product.barcode_top", "common.remove"} {
 		if strings.Count(i18n, "'"+key+"'") != 3 {
 			t.Errorf("%s needs zh, en and pt", key)
 		}

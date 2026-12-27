@@ -58,7 +58,7 @@ func handleListAuditLog(w http.ResponseWriter, r *http.Request, deps HandlerDeps
 		result.Items = []service.AuditLogItem{}
 	}
 	if result.FilterActions == nil {
-		result.FilterActions = []audit.FilterAction{}
+		result.FilterActions = []string{}
 	}
 	writeJSON(w, http.StatusOK, result)
 }
