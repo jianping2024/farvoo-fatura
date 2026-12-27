@@ -2054,7 +2054,7 @@
       paySel.innerHTML = paymentMethodOptionsHtml();
       paySel.value = cur;
     }
-    syncSaleDocTypeSuggestion($('#docType'), $('#invNif'), $('#invPay'));
+    syncSaleDocTypeSuggestion($('#docType'), $('#invNif'));
     syncCashTenderWrap($('#invPay'), $('#invCashTenderWrap'), $('#invTendered'), $('#invChange'), orderCashTenderDue);
   }
 
@@ -3168,23 +3168,11 @@
     return true;
   }
 
-  /** ONLY soft FT/FS suggestion: identified buyer NIF or non-CASH → FT; else DEFAULT_SALE_DOC. */
-  function suggestedSaleDocumentType(nifRaw, paymentRaw) {
-    const pay = String(paymentRaw || '').trim().toUpperCase() || 'CASH';
-    if (pay !== 'CASH') return 'FT';
-    return isIdentifiedNif(nifRaw) ? 'FT' : DEFAULT_SALE_DOC;
-  }
-
-  /** ONLY writer that applies suggestedSaleDocumentType onto a doc-type select.
-   *  Upgrade only: FS → FT when the buyer is identified or payment is not cash. Never downgrades
-   *  (an FT for a walk-in is valid and may be a deliberate choice) and never touches FR / PF / GR / GT. */
-  function syncSaleDocTypeSuggestion(docSel, nifEl, payEl) {
-    if (!docSel || docSel.disabled || docSel.value !== DEFAULT_SALE_DOC) return;
-    const next = suggestedSaleDocumentType(
-      nifEl ? nifEl.value : '',
-      payEl ? payEl.value : 'CASH'
-    );
-    if (next === 'FT') setSelectValue(docSel, next);
+  /** ONLY soft FT/FS suggestion: a buyer NIF turns FS into FT. Never downgrades (an FT for a walk-in
+   *  is valid and may be a deliberate choice) and never touches FR / PF / GR / GT. The payment method
+   *  does not matter: CIVA art. 40 sets no such condition. */
+  function syncSaleDocTypeSuggestion(docSel, nifEl) {
+    if (!docSel.disabled && docSel.value === DEFAULT_SALE_DOC && isIdentifiedNif(nifEl.value)) setSelectValue(docSel, 'FT');
   }
 
   /** ONLY programmatic select writer: sets the value and notifies change listeners like a user pick. */
@@ -3194,16 +3182,12 @@
     sel.dispatchEvent(new Event('change', { bubbles: true }));
   }
 
-  /** ONLY binder for soft bidirectional FT/FS suggestion. */
-  function bindSaleDocTypeSuggestion(docSel, nifEl, payEl) {
-    if (!docSel || !nifEl || !payEl || docSel.dataset.docSuggestBound) return;
-    docSel.dataset.docSuggestBound = '1';
-    const sync = () => syncSaleDocTypeSuggestion(docSel, nifEl, payEl);
+  /** ONLY binder for the soft FT/FS suggestion. */
+  function bindSaleDocTypeSuggestion(docSel, nifEl) {
+    const sync = () => syncSaleDocTypeSuggestion(docSel, nifEl);
     nifEl.addEventListener('input', sync);
     nifEl.addEventListener('change', sync);
     nifEl.addEventListener('blur', sync);
-    payEl.addEventListener('change', sync);
-    sync();
   }
 
   function renderCustomerNifDatalist() {
@@ -6337,7 +6321,7 @@
   bindCustomerNifAutofill($('#invNif'), $('#invName'));
   ['input', 'change', 'blur'].forEach(ev => $('#invNif').addEventListener(ev, syncRecipientVatFromNif));
   bindCustomerNifAutofill($('#cNif'), $('#cName'));
-  bindSaleDocTypeSuggestion($('#docType'), $('#invNif'), $('#invPay'));
+  bindSaleDocTypeSuggestion($('#docType'), $('#invNif'));
   bindCashTenderUI($('#invPay'), $('#invCashTenderWrap'), $('#invTendered'), $('#invChange'), orderCashTenderDue);
   fillProductVatSelect();
 

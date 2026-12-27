@@ -40,7 +40,6 @@
 | software_certificate_number | `0` | **产品默认**；Modelo 24 通过前固定 `0`；通过后由**运营下发/发版配置**改为真号，一般不手改 |
 | product_id | `Farvoo/InvoiceEngine` | **产品常量**（安装包/代码内嵌） |
 | product_version | `0.1.0` | **运行中 Agent 版本号**（与 `VERSION` 文件一致） |
-| fs_amount_threshold | `100.00` | 表单默认；可改；会计确认后的门店配置 |
 | tax_country_region | `PT` | 表单默认；P0 大陆 |
 | created_at | `2026-08-20T13:00:00Z` | Agent 首次插入时 `time.Now().UTC()` |
 | updated_at | `2026-08-20T13:00:00Z` | 每次保存刷新 |

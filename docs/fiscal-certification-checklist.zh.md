@@ -82,7 +82,7 @@
 | # | 检查项 | 通过标准 | 分类 | 验证方式 |
 |---|--------|----------|------|----------|
 | C6.1 | 重发挡重 | 同一份结账票据再发 → 返回原票，不开第二张 | 自动 | d62 `go test TestTicketResendReturnsOriginal` |
-| C6.2 | FS 限额按实付 | 实付 €100.00 可开 FS，€100.01 拒绝 | 自动 | d62 `go test TestTicketFSLimitUsesPaidTotal` |
+| C6.2 | FS 限额（CIVA art. 40 n.º 1，折后不含 IVA） | 餐馆净额 €100.00 开 FS，€100.01 改开 FT；零售卖货给未提供 NIF 的客人为 €1000.00 / €1000.01 | 自动 | `go test` `TestApplyFSLimit`、`TestIssueDocument_FSOverTheLimitBecomesFT`、`TestTicketFSLimitUsesPaidTotal` |
 
 ## 7. 运维（D6.3 / D6.4）
 
