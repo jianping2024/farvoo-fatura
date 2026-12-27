@@ -14,6 +14,7 @@ type Payload struct {
 	IssuedAt         string `json:"issued_at"`
 	Locale           string `json:"locale,omitempty"` // invoice chrome: en | pt (scheme A); empty → pt at render
 	TableDisplayName string `json:"table_display_name,omitempty"`
+	SourceSystem     string `json:"source_system,omitempty"` // where the sale was collected; never printed
 	Merchant         MerchantBlock  `json:"merchant"`
 	Customer         CustomerBlock  `json:"customer"`
 	Lines            []LineBlock    `json:"lines"`

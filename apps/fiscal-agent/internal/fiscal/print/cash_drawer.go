@@ -47,12 +47,16 @@ func PayloadIncludesCashTender(p *Payload) bool {
 }
 
 // ShouldAppendCashDrawerKick is the ONLY gate for auto kick on fiscal print.
-// ORIGINAL FT/FS with cash tender only — not REPRINT, not NC/ND.
+// ORIGINAL FT/FS with cash tender only — not REPRINT, not NC/ND, and not a sale collected in Farvoo:
+// whoever collects the money opens the drawer, and Farvoo already did (cashdrawer.Puller).
 func ShouldAppendCashDrawerKick(p *Payload) bool {
 	if p == nil {
 		return false
 	}
 	if !strings.EqualFold(strings.TrimSpace(p.PrintPurpose), string(domain.PrintOriginal)) {
+		return false
+	}
+	if p.SourceSystem == domain.SourceFarvoo {
 		return false
 	}
 	dt := strings.ToUpper(strings.TrimSpace(p.DocumentType))

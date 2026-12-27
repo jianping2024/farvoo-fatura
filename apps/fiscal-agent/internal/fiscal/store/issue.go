@@ -206,6 +206,7 @@ func (d *DB) IssueFT(ctx context.Context, signer Signer, p IssueParams) (*IssueR
 		InvoiceNo:                 invoiceNo,
 		IssuedAt:                  systemEntry,
 		TableDisplayName:          tableName,
+		SourceSystem:              p.Snapshot.SourceSystem,
 		LegalName:                 legalName,
 		BusinessName:              businessName,
 		TaxRegistrationNumber:     nif,

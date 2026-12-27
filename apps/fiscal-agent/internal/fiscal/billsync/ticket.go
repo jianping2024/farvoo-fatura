@@ -17,8 +17,6 @@ import (
 const (
 	// ContractVersion is the only ticket format accepted.
 	ContractVersion = 2
-	// SourceSystem is the only sender of tickets.
-	SourceSystem = "farvoo"
 	// ScopeTicket is invoices.scope_type of a ticket sale; scope_id is the ticket_id.
 	ScopeTicket = "ticket"
 )
@@ -87,8 +85,8 @@ func ParseJob(payload json.RawMessage) (Job, error) {
 	if t.TicketID == "" || t.SourceSaleID == "" || strings.TrimSpace(t.RequestID) == "" {
 		return Job{}, ingestErr(CodeValidationFailed, "request_id, ticket_id and source_sale_id required")
 	}
-	if t.SourceSystem != SourceSystem {
-		return Job{}, ingestErr(CodeValidationFailed, "source_system must be "+SourceSystem)
+	if t.SourceSystem != domain.SourceFarvoo {
+		return Job{}, ingestErr(CodeValidationFailed, "source_system must be "+domain.SourceFarvoo)
 	}
 	return Job{Ticket: t}, nil
 }
@@ -126,7 +124,7 @@ func (t Ticket) Sale() (TicketSale, error) {
 	}
 
 	sale := domain.SaleSnapshot{
-		SourceSystem: SourceSystem, SourceSaleID: t.SourceSaleID,
+		SourceSystem: domain.SourceFarvoo, SourceSaleID: t.SourceSaleID,
 		ScopeType: ScopeTicket, ScopeID: t.TicketID, FiscalPurpose: "sale",
 		Payments: payments, DisplayMeta: map[string]string{},
 	}
