@@ -2,6 +2,14 @@
 
 Each release section starts with `## X.Y.Z`. The release workflow reads the matching section and appends standard install instructions.
 
+## 0.5.88
+
+**修复：点「设置」提示「请重新登录」并退回登录页**
+
+- **升级前请先备份数据库**：从 0.5.85 或更早版本升级会改数据库（迁移 025），升级后不能直接退回旧版本。从 0.5.87 升级不改数据库。
+- **点「设置」被退出**（0.5.84 起）：主机还没完成开票授权、打印助手的配对又已失效时，不再退出登录，改为留在设置并提示「打印助手的配对已失效，请重新配对」。看到这条提示后，仍需重新配对，才能完成开票授权。
+- **接口变更**：总部拒绝打印助手的配对时，`POST /local/v1/setup/activate-from-cloud` 返回 403 `cloud_pairing_rejected`，不再是 401 `unauthorized`；后者只表示登录失效。
+
 ## 0.5.87
 
 **界面文案统一，中 / 英 / 葡三语补齐（包含未单独发布的 0.5.86）**
