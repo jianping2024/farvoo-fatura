@@ -227,8 +227,8 @@ M3.1 单 checkbox 改 **`op-demo-cashier`** 为 **临时 demo**；M3.2 落地后
 | 载体 | **HttpOnly** Cookie（`SameSite=Lax`；绑 Agent 主机，本机与局域网 IP 访问通用） |
 | Payload | `operator_id`、`role`、`display_name`、`issued_at`、`last_seen`、**`epoch`**（= 登录时 `operators.session_epoch`） |
 | 多端 | 本机与 `http://<AgentIP>:17880` **同一套** login/logout；禁止仅 `sessionStorage` 手填 token |
-| 绝对 / 空闲过期 | 8h / 30min |
-| 注销 | `POST /setup/logout`；侧栏「退出」 |
+| 绝对 / 空闲过期 | 8h / 30min；有效请求续期空闲时间（`SessionManager.Renew`，最多每分钟一次），`issued_at` 不变；页面定时轮询带 `X-Fiscal-Background`，不续期 |
+| 注销 | `POST /setup/logout`；侧栏「退出」；服务端同时作废该次登录（`SessionManager.End`），在途请求的续期不能让它复活 |
 | 运行时校验 | 每次受保护请求 **查库** `active`、`session_epoch`；middleware **以库中 `role` 为准**（§3.7.2、§3.7.4） |
 
 **登录限速：** 按 `operator_id`（5 失败 / 15min）。按 **来源 IP** 防撞库 → **P1**（§7 备选）。

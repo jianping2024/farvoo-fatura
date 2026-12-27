@@ -75,6 +75,7 @@ func (deps HandlerDeps) guardAuto(h http.HandlerFunc) http.HandlerFunc {
 		if !deps.requireActiveLANTerminal(w, r) {
 			return
 		}
+		deps.Sessions.Renew(w, r, *sess)
 		h(w, r.WithContext(ctx))
 	}
 }

@@ -2326,13 +2326,17 @@
     toast(FiscalAdminI18n.t('settings.ops.pin_updated'), 'success');
   }
 
-  async function j(method, path, body) {
+  /** opts.background: sent by a timer, so it must not keep an unattended session alive. */
+  async function j(method, path, body, opts) {
+    const headers = {};
+    if (body) headers['Content-Type'] = 'application/json';
+    if (opts && opts.background) headers['X-Fiscal-Background'] = '1';
     let r, t;
     try {
       r = await fetch(path, {
         method,
         credentials: 'include',
-        headers: body ? { 'Content-Type': 'application/json' } : undefined,
+        headers,
         body: body ? JSON.stringify(body) : undefined
       });
     } catch (net) {
@@ -3969,7 +3973,7 @@
     const fromPoll = opts && opts.fromPoll;
     if (!quiet) setActCloudStatus('', FiscalAdminI18n.t('common.processing'));
     try {
-      const st = await j('POST', '/local/v1/setup/activate-from-cloud', {});
+      const st = await j('POST', '/local/v1/setup/activate-from-cloud', {}, { background: fromPoll });
       actCloudState = 'ok';
       stopActCloudPoll();
       applySetupStatusFromResponse(st);

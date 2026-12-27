@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -25,6 +26,10 @@ const (
 	terminalCookieName = "fiscal_terminal_id"
 	sessionMaxAge      = 8 * time.Hour
 	sessionIdle        = 30 * time.Minute
+	sessionRenewEvery  = time.Minute // at most one renewal per minute, not one per request
+
+	// backgroundHeader marks a request sent by a timer. Nobody touched the screen, so it does not renew.
+	backgroundHeader = "X-Fiscal-Background"
 )
 
 type ctxKey int
@@ -33,6 +38,7 @@ const ctxSessionKey ctxKey = 1
 
 // Session holds authenticated operator state.
 type Session struct {
+	ID          string // one login; empty only on cookies issued before renewal existed
 	OperatorID  string
 	Role        string
 	DisplayName string
@@ -44,6 +50,9 @@ type Session struct {
 // SessionManager signs HttpOnly session cookies — ONLY session write path.
 type SessionManager struct {
 	secret []byte
+
+	mu    sync.Mutex
+	ended map[string]time.Time // logged-out session ID → when
 }
 
 // SessionSecretFileName is persisted under DataDir when Retail Agent embed starts (scheme A).
@@ -122,6 +131,7 @@ func NewSessionManager(dataDir string, autoFile bool) (*SessionManager, error) {
 }
 
 type sessionPayload struct {
+	ID          string `json:"sid,omitempty"`
 	OperatorID  string `json:"op"`
 	Role        string `json:"role"`
 	DisplayName string `json:"name"`
@@ -143,7 +153,11 @@ func (m *SessionManager) SetSessionCookie(w http.ResponseWriter, sess Session) e
 		sess.IssuedAt = now
 	}
 	sess.LastSeen = now
+	if sess.ID == "" {
+		sess.ID = NewTerminalID()
+	}
 	p := sessionPayload{
+		ID:          sess.ID,
 		OperatorID:  sess.OperatorID,
 		Role:        sess.Role,
 		DisplayName: sess.DisplayName,
@@ -167,6 +181,42 @@ func (m *SessionManager) SetSessionCookie(w http.ResponseWriter, sess Session) e
 		MaxAge:   int(sessionMaxAge.Seconds()),
 	})
 	return nil
+}
+
+// Renew moves the idle deadline after operator activity — ONLY renewal path (called by guardAuto).
+// IssuedAt is kept, so the 8 h limit still counts from the login.
+func (m *SessionManager) Renew(w http.ResponseWriter, r *http.Request, sess Session) {
+	if r.Header.Get(backgroundHeader) != "" || time.Since(sess.LastSeen) < sessionRenewEvery {
+		return
+	}
+	_ = m.SetSessionCookie(w, sess)
+}
+
+// End refuses the session from now on. Clearing the cookie is not enough: a slower request that was
+// already running may still answer with a renewed one.
+func (m *SessionManager) End(sess Session) {
+	if sess.ID == "" {
+		return
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	now := time.Now()
+	for id, at := range m.ended {
+		if now.Sub(at) > sessionMaxAge {
+			delete(m.ended, id)
+		}
+	}
+	if m.ended == nil {
+		m.ended = map[string]time.Time{}
+	}
+	m.ended[sess.ID] = now
+}
+
+func (m *SessionManager) isEnded(id string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	_, ok := m.ended[id]
+	return ok
 }
 
 // ClearSessionCookie removes session.
@@ -206,7 +256,11 @@ func (m *SessionManager) ParseRequest(r *http.Request) (*Session, error) {
 	if now.Sub(last) > sessionIdle {
 		return nil, errors.New("idle expired")
 	}
+	if m.isEnded(p.ID) {
+		return nil, errors.New("logged out")
+	}
 	return &Session{
+		ID:          p.ID,
 		OperatorID:  p.OperatorID,
 		Role:        p.Role,
 		DisplayName: p.DisplayName,
