@@ -51,7 +51,7 @@ func TestAdminMultiPC_NoAllowNextCopyAndSingleWizard(t *testing.T) {
 	if strings.Contains(adminHTML, "电脑名称") {
 		t.Fatal("column header must be 备注, not 电脑名称")
 	}
-	if !strings.Contains(string(fiscalUIAdminI18nJS), "'settings.terminals.need_label'") {
+	if !strings.Contains(string(fiscalUIAdminI18nJS), "'errors.terminal_label_required'") {
 		t.Fatal("need_label i18n required")
 	}
 	if strings.Count(adminHTML, "function refreshEffectivePrintStation") != 1 {

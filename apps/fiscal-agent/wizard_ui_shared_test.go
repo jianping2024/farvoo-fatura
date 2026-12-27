@@ -25,8 +25,8 @@ func TestWizardUISharedJSEmbedded(t *testing.T) {
 	if !strings.Contains(body, "force_takeover") {
 		t.Fatal("missing force_takeover in postSetup")
 	}
-	if !strings.Contains(body, "save_auth_revoked") {
-		t.Fatal("missing save_auth_revoked key reference")
+	if !strings.Contains(body, "err_unexpected") {
+		t.Fatal("missing err_unexpected fallback")
 	}
 	for _, name := range []string{
 		"printerDisplayName", "savedPrinterAddrs", "mergePrinterGroup",
@@ -52,7 +52,7 @@ func TestConfigureUIUsesSharedWizardJS(t *testing.T) {
 		t.Fatal("configure_ui.html must load /wizard-ui-shared.js")
 	}
 	for _, fn := range []string{
-		"function formatSaveError",
+		"function formatError",
 		"function printerDisplayName",
 		"function savedPrinterAddrs",
 		"function mergePrinterGroup",
@@ -93,7 +93,7 @@ func TestSetupUIUsesSharedWizardJS(t *testing.T) {
 		t.Fatal("setup_ui.html must load /wizard-ui-shared.js")
 	}
 	for _, fn := range []string{
-		"function formatSaveError",
+		"function formatError",
 		"function printerDisplayName",
 		"function savedPrinterAddrs",
 		"function mergePrinterGroup",
@@ -142,8 +142,8 @@ func TestMappingSaveI18nKeys(t *testing.T) {
 	for _, loc := range []string{"zh", "en", "pt"} {
 		bundle := uiBundleMap(loc)
 		for _, key := range []string{
-			"save_ok", "save_cleared_ok", "save_need_mapping",
-			"save_station_conflict_takeover_hint", "save_takeover_btn", "save_auth_revoked",
+			"save_ok", "save_cleared_ok", "err_test_needs_printer",
+			"save_station_conflict_takeover_hint", "save_takeover_btn", "err_agent_revoked",
 			"finish_close_anyway", "finish_back_to_test",
 			"manual_lan_label", "manual_lan_add", "manual_lan_empty", "manual_lan_invalid",
 			"stations_orphans_pruned",

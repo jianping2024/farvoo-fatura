@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"farvoo-fiscal-agent/internal/fiscal/fiscalsigning"
+	"farvoo-fiscal-agent/internal/fiscal/refusal"
 	"farvoo-fiscal-agent/internal/fiscal/store"
 )
 
@@ -147,7 +148,7 @@ func (s *FiscalService) AllowNextTerminal(storeID, actorID, label string) (*Allo
 	}
 	label = strings.TrimSpace(label)
 	if label == "" {
-		return nil, coded(ErrCodeValidationFailed, "label required")
+		return nil, refusal.New(refusal.TerminalLabelRequired, "label required")
 	}
 	used, max, err := s.TerminalSummary(storeID)
 	if err != nil {
@@ -178,15 +179,11 @@ func (s *FiscalService) PairFiscalTerminal(storeID, pairingCode, label string) (
 	}
 	id, lab, err := s.db.RedeemTerminalPairCode(storeID, pairingCode, strings.TrimSpace(label))
 	if err != nil {
-		if errors.Is(err, store.ErrNotFound) {
+		if errors.Is(err, store.ErrNotFound) || errors.Is(err, store.ErrPairCodeInvalid) {
 			return nil, coded(ErrCodePairInvalid, "invalid pairing code")
 		}
-		msg := err.Error()
-		if strings.Contains(msg, "expired") {
+		if errors.Is(err, store.ErrPairCodeExpired) {
 			return nil, coded(ErrCodePairExpired, "pairing code expired")
-		}
-		if strings.Contains(msg, "already used") {
-			return nil, coded(ErrCodePairInvalid, "pairing code already used")
 		}
 		return nil, err
 	}
@@ -271,7 +268,7 @@ func (s *FiscalService) SetFiscalTerminalLabel(storeID, terminalID, label, actor
 	}
 	label = strings.TrimSpace(label)
 	if label == "" {
-		return coded(ErrCodeValidationFailed, "label required")
+		return refusal.New(refusal.TerminalLabelRequired, "label required")
 	}
 	if err := s.db.SetFiscalTerminalLabel(storeID, terminalID, label); err != nil {
 		return err

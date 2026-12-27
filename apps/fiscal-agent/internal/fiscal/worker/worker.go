@@ -37,6 +37,26 @@ type Worker struct {
 	CashDrawerPinFn   CashDrawerPinFn
 }
 
+var (
+	errStationRequired    = errors.New("worker: station_id required for fiscal print")
+	errStationUnmapped    = errors.New("worker: not mapped in station_printers")
+	errPrintNotConfigured = errors.New("worker: print not configured")
+)
+
+// failCode is what a failed job stores in last_error: the code Admin translates (errors.<code>).
+func failCode(err error) string {
+	switch {
+	case errors.Is(err, errStationRequired):
+		return "station_required"
+	case errors.Is(err, errStationUnmapped):
+		return "station_unmapped"
+	case errors.Is(err, errPrintNotConfigured):
+		return "print_not_configured"
+	default:
+		return "print_failed"
+	}
+}
+
 // RunOnce processes at most one PENDING job.
 func (w *Worker) RunOnce(ctx context.Context) (bool, error) {
 	_ = ctx
@@ -49,7 +69,7 @@ func (w *Worker) RunOnce(ctx context.Context) (bool, error) {
 	}
 	var payload fiscalprint.Payload
 	if err := json.Unmarshal(payloadJSON, &payload); err != nil {
-		_ = w.DB.CompletePrintJob(jobID, false, err.Error())
+		_ = w.DB.CompletePrintJob(jobID, false, failCode(err))
 		return true, err
 	}
 	var tpl *fiscalprint.TemplateConfig
@@ -73,7 +93,7 @@ func (w *Worker) RunOnce(ctx context.Context) (bool, error) {
 		bytes = fiscalprint.AppendCashDrawerKick(bytes, pin)
 	}
 	if err := w.writeBytes(jobID, stationID, bytes); err != nil {
-		_ = w.DB.CompletePrintJob(jobID, false, err.Error())
+		_ = w.DB.CompletePrintJob(jobID, false, failCode(err))
 		return true, err
 	}
 	if err := w.DB.CompletePrintJob(jobID, true, ""); err != nil {
@@ -86,7 +106,7 @@ func (w *Worker) writeBytes(jobID, stationID string, data []byte) error {
 	if w.PrintBytesFn != nil {
 		sid := strings.TrimSpace(stationID)
 		if sid == "" {
-			return fmt.Errorf("worker: station_id required for fiscal print")
+			return errStationRequired
 		}
 		raw := ""
 		if w.StationPrintersFn != nil {
@@ -95,7 +115,7 @@ func (w *Worker) writeBytes(jobID, stationID string, data []byte) error {
 			}
 		}
 		if raw == "" {
-			return fmt.Errorf("worker: station %q not mapped in station_printers", sid)
+			return fmt.Errorf("%w: station %q", errStationUnmapped, sid)
 		}
 		if err := w.PrintBytesFn(raw, data); err != nil {
 			return err
@@ -108,7 +128,7 @@ func (w *Worker) writeBytes(jobID, stationID string, data []byte) error {
 	if w.Sink != nil {
 		return w.Sink.WriteESCPOS(jobID, data)
 	}
-	return fmt.Errorf("worker: print not configured")
+	return errPrintNotConfigured
 }
 
 // Loop polls until ctx cancelled.

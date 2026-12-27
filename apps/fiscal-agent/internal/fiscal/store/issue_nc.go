@@ -10,10 +10,11 @@ import (
 	"time"
 
 	"farvoo-fiscal-agent/internal/fiscal/compliance"
-	fiscalprint "farvoo-fiscal-agent/internal/fiscal/print"
 	"farvoo-fiscal-agent/internal/fiscal/domain"
+	fiscalprint "farvoo-fiscal-agent/internal/fiscal/print"
 	"farvoo-fiscal-agent/internal/fiscal/software"
 
+	"farvoo-fiscal-agent/internal/fiscal/refusal"
 	"github.com/google/uuid"
 )
 
@@ -35,18 +36,18 @@ type CreditLineInput struct {
 
 // IssueNCParams is input for IssueNC (validated by service.IssueCreditNote).
 type IssueNCParams struct {
-	StoreID              string
-	RequestID            string
-	OriginalInvoiceID    string
-	OperatorID           string
-	StationID            string
-	FiscalTerminalID     string
-	FiscalTerminalLabel  string
-	Reason               string
-	CreditFull           bool
-	Lines                []CreditLineInput
-	InvoiceLocale        string
-	NowUTC               time.Time
+	StoreID             string
+	RequestID           string
+	OriginalInvoiceID   string
+	OperatorID          string
+	StationID           string
+	FiscalTerminalID    string
+	FiscalTerminalLabel string
+	Reason              string
+	CreditFull          bool
+	Lines               []CreditLineInput
+	InvoiceLocale       string
+	NowUTC              time.Time
 }
 
 type origInvoiceRow struct {
@@ -57,9 +58,9 @@ type origInvoiceRow struct {
 }
 
 type origLineRow struct {
-	ID, ProductCode, ProductEAN, ProductDescription, DisplayName string
-	LineNumber int
-	Quantity, UnitOfMeasure, UnitPriceGross           string
+	ID, ProductCode, ProductEAN, ProductDescription, DisplayName                                   string
+	LineNumber                                                                                     int
+	Quantity, UnitOfMeasure, UnitPriceGross                                                        string
 	LineGross, DiscountAmount, VATRate, TaxCode, TaxExemptionCode, TaxExemptionReason, ProductType string
 }
 
@@ -113,7 +114,7 @@ func (d *DB) IssueNC(ctx context.Context, signer Signer, p IssueNCParams) (*Issu
 		return nil, err
 	}
 	if len(ncLines) == 0 {
-		return nil, fmt.Errorf("store: no credit lines")
+		return nil, refusal.New(refusal.LinesRequired, "store: no credit lines")
 	}
 
 	origGross, _ := compliance.ParseDecimal(orig.GrossTotal)

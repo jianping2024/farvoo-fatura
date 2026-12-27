@@ -35,7 +35,7 @@ func registerPairWebRoutes(mux *http.ServeMux, configPath string, cfg **config, 
 func normalizeAPIBase(raw string) (string, error) {
 	s := strings.TrimSpace(raw)
 	if s == "" {
-		return "", fmt.Errorf("%s 网址不能为空", productName)
+		return "", wizErr(wizAPIBaseInvalid, errString("empty"))
 	}
 	if idx := strings.Index(s, "/dashboard"); idx > 0 {
 		s = strings.TrimRight(s[:idx], "/")
@@ -45,7 +45,7 @@ func normalizeAPIBase(raw string) (string, error) {
 	}
 	s = strings.TrimRight(s, "/")
 	if !strings.HasPrefix(s, "http://") && !strings.HasPrefix(s, "https://") {
-		return "", fmt.Errorf("网址须以 http:// 或 https:// 开头")
+		return "", wizErr(wizAPIBaseInvalid, errString(s))
 	}
 	return s, nil
 }
@@ -77,7 +77,6 @@ func runPairingWizard(ctx context.Context, configPath, prefillAPI string) error 
 	var cfg *config
 	cfgPtr := &cfg
 	registerConfigureWizardRoutes(mux, configPath, cfgPtr, done, nil)
-	registerUILocaleRoute(mux, configPath, cfgPtr)
 
 	srv := &http.Server{Addr: listenAddr, Handler: mux, ReadHeaderTimeout: 10 * time.Second}
 	go func() {

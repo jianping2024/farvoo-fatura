@@ -8,6 +8,7 @@ import (
 
 	"farvoo-fiscal-agent/internal/fiscal/catalog"
 	"farvoo-fiscal-agent/internal/fiscal/domain"
+	"farvoo-fiscal-agent/internal/fiscal/refusal"
 	"farvoo-fiscal-agent/internal/fiscal/store"
 )
 
@@ -18,13 +19,13 @@ func (s *FiscalService) IssueTransportNote(ctx context.Context, req domain.Trans
 		return nil, fmt.Errorf("fiscal: service not configured")
 	}
 	if req.RequestID == "" {
-		return nil, coded(ErrCodeValidationFailed, "request_id required")
+		return nil, refusal.New(refusal.RequestIncomplete, "request_id required")
 	}
 	if req.OperatorID == "" {
-		return nil, coded(ErrCodeValidationFailed, "operator_id required")
+		return nil, refusal.New(refusal.RequestIncomplete, "operator_id required")
 	}
 	if len(req.Snapshot.Lines) == 0 {
-		return nil, coded(ErrCodeValidationFailed, "lines required")
+		return nil, refusal.New(refusal.LinesRequired, "lines required")
 	}
 	if err := validateSaleText(&req.Snapshot); err != nil {
 		return nil, err
@@ -34,16 +35,16 @@ func (s *FiscalService) IssueTransportNote(ctx context.Context, req domain.Trans
 	}
 	purpose := strings.TrimSpace(req.MovementPurpose)
 	if purpose != domain.MovementPurposeTransfer && purpose != domain.MovementPurposeCustomer {
-		return nil, coded(ErrCodeValidationFailed, "movement_purpose must be transfer or customer")
+		return nil, refusal.New(refusal.RequestIncomplete, "movement_purpose must be transfer or customer")
 	}
 	moveAt := strings.TrimSpace(req.MovementStartAt)
 	if moveAt == "" {
-		return nil, coded(ErrCodeValidationFailed, "movement_start_at required")
+		return nil, refusal.New(refusal.MovementStartInvalid, "movement_start_at required")
 	}
 
 	storeNIF, err := s.storeTaxpayerNIF(req.StoreID)
 	if err != nil {
-		return nil, coded(ErrCodeValidationFailed, err.Error())
+		return nil, err
 	}
 	vat := req.RecipientIsVATPayer
 	if purpose == domain.MovementPurposeTransfer {
@@ -59,11 +60,7 @@ func (s *FiscalService) IssueTransportNote(ctx context.Context, req domain.Trans
 		}
 	}
 	if err := validateGRCustomer(req.Snapshot.Customer, vat); err != nil {
-		var ce *CodedError
-		if errors.As(err, &ce) {
-			return nil, err
-		}
-		return nil, coded(ErrCodeValidationFailed, err.Error())
+		return nil, err
 	}
 	shipFrom, shipTo, err := s.resolveShipPoints(req.StoreID, req.Snapshot.Customer, req.ShipFrom, req.ShipTo)
 	if err != nil {
@@ -121,9 +118,6 @@ func (s *FiscalService) IssueTransportNote(ctx context.Context, req domain.Trans
 		return nil, coded(ErrCodeClockRollback, "system clock is earlier than last issued document")
 	}
 	if err != nil {
-		if strings.Contains(err.Error(), "required") || strings.Contains(err.Error(), "NIF") || strings.Contains(err.Error(), "address") || strings.Contains(err.Error(), "movement_purpose") {
-			return nil, coded(ErrCodeValidationFailed, err.Error())
-		}
 		return nil, s.transportCommitFailed(req.OperatorID, comm, err)
 	}
 	return &domain.IssueResult{
@@ -138,11 +132,11 @@ func (s *FiscalService) storeTaxpayerNIF(storeID string) (string, error) {
 	var nif string
 	err := s.db.SQL.QueryRow(`SELECT tax_registration_number FROM taxpayer_settings WHERE store_id=?`, storeID).Scan(&nif)
 	if err != nil {
-		return "", fmt.Errorf("taxpayer settings required")
+		return "", coded(ErrCodeTaxpayerMissing, "taxpayer settings required")
 	}
 	nif = strings.TrimSpace(nif)
 	if nif == "" {
-		return "", fmt.Errorf("taxpayer NIF required")
+		return "", coded(ErrCodeTaxpayerMissing, "taxpayer NIF required")
 	}
 	return nif, nil
 }
@@ -150,14 +144,14 @@ func (s *FiscalService) storeTaxpayerNIF(storeID string) (string, error) {
 // IssueManualTransportNote builds a manual snapshot then IssueTransportNote — ONLY manual GT entry.
 func (s *FiscalService) IssueManualTransportNote(ctx context.Context, in catalog.ManualIssueInput, operatorID, stationID, fiscalTerminalID, fiscalTerminalLabel string) (*domain.IssueResult, error) {
 	if strings.TrimSpace(in.RequestID) == "" {
-		return nil, coded(ErrCodeValidationFailed, "request_id required")
+		return nil, refusal.New(refusal.RequestIncomplete, "request_id required")
 	}
 	if strings.TrimSpace(operatorID) == "" {
-		return nil, coded(ErrCodeValidationFailed, "operator_id required")
+		return nil, refusal.New(refusal.RequestIncomplete, "operator_id required")
 	}
 	purpose := strings.TrimSpace(in.MovementPurpose)
 	if purpose != domain.MovementPurposeTransfer && purpose != domain.MovementPurposeCustomer {
-		return nil, coded(ErrCodeValidationFailed, "movement_purpose must be transfer or customer")
+		return nil, refusal.New(refusal.RequestIncomplete, "movement_purpose must be transfer or customer")
 	}
 	if strings.TrimSpace(in.PaymentMethod) == "" {
 		in.PaymentMethod = "CASH"

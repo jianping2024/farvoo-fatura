@@ -1,7 +1,6 @@
 package main
 
 import (
-	"errors"
 	"net/http"
 	"strings"
 )
@@ -13,9 +12,13 @@ func persistStationPrinterSetup(
 	c *config,
 	body setupRequestBody,
 ) (int, map[string]any) {
+	fail := func(status int, code string, cause error) (int, map[string]any) {
+		agentLogTech(c, "log_wizard_error", code+": "+cause.Error())
+		return status, map[string]any{"error_code": code}
+	}
 	cleaned, err := applyPrinterSetup(c, body)
 	if err != nil {
-		return http.StatusBadRequest, map[string]any{"error": err.Error()}
+		return fail(http.StatusBadRequest, wizPrinterInvalid, err)
 	}
 
 	// Drop deleted/foreign station ids before cloud sync (same sole rule as UI prune).
@@ -37,30 +40,19 @@ func persistStationPrinterSetup(
 	if syncErr := syncRoutingToCloud(c, body.ForceTakeover); syncErr != nil {
 		if rse, ok := isRoutingSyncConflict(syncErr); ok {
 			return http.StatusConflict, map[string]any{
-				"error":      rse.Message,
 				"error_code": rse.Code,
 				"conflicts":  rse.Conflicts,
 			}
 		}
-		var rse *RoutingSyncError
-		if errors.As(syncErr, &rse) && rse.Code == "unauthorized" {
-			return http.StatusUnauthorized, map[string]any{
-				"error":      rse.Message,
-				"error_code": "agent_revoked",
-			}
+		code := cloudErrorCode(syncErr)
+		if code == wizAgentRevoked {
+			return fail(http.StatusUnauthorized, code, syncErr)
 		}
-		msg := strings.TrimSpace(syncErr.Error())
-		if msg == "" {
-			msg = "routing sync failed"
-		}
-		return http.StatusBadGateway, map[string]any{
-			"error":      msg,
-			"error_code": "routing_sync_failed",
-		}
+		return fail(http.StatusBadGateway, code, syncErr)
 	}
 
 	if err := saveConfig(configPath, c); err != nil {
-		return http.StatusInternalServerError, map[string]any{"error": err.Error()}
+		return fail(http.StatusInternalServerError, wizConfigSaveFailed, err)
 	}
 	*cfg = c
 	cleared := len(cleaned) == 0

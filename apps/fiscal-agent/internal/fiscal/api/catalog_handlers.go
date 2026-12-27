@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"errors"
+	"farvoo-fiscal-agent/internal/fiscal/refusal"
 	"net/http"
 	"strconv"
 	"strings"
@@ -100,10 +101,6 @@ func handleUpsertProduct(w http.ResponseWriter, r *http.Request, deps HandlerDep
 		Create: body.Create, Barcodes: body.Barcodes,
 	})
 	if err != nil {
-		if strings.Contains(err.Error(), "REMOTE_SYNC") {
-			writeErr(w, http.StatusConflict, "product_conflict", err.Error())
-			return
-		}
 		if errors.Is(err, store.ErrProductExists) {
 			writeErr(w, http.StatusConflict, "product_exists", err.Error())
 			return
@@ -120,10 +117,7 @@ func handleUpsertProduct(w http.ResponseWriter, r *http.Request, deps HandlerDep
 			})
 			return
 		}
-		if writeSAFTTextErr(w, err) {
-			return
-		}
-		writeErr(w, http.StatusBadRequest, "validation_failed", err.Error())
+		writeCoded(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, row)
@@ -176,10 +170,7 @@ func handleUpsertCustomer(w http.ResponseWriter, r *http.Request, deps HandlerDe
 		Email: body.Email,
 	})
 	if err != nil {
-		if writeSAFTTextErr(w, err) {
-			return
-		}
-		writeErr(w, http.StatusBadRequest, "validation_failed", err.Error())
+		writeCoded(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, row)
@@ -221,7 +212,7 @@ func handleIssueManualFT(w http.ResponseWriter, r *http.Request, deps HandlerDep
 		return
 	}
 	if body.LegacyShipFrom != "" || body.LegacyShipTo != "" {
-		writeErr(w, http.StatusBadRequest, "validation_failed",
+		writeErr(w, http.StatusBadRequest, refusal.RequestIncomplete,
 			"ship_from_address/ship_to_address are no longer accepted; send ship_from/ship_to {address_detail, postal_code, city}")
 		return
 	}
@@ -240,11 +231,11 @@ func handleIssueManualFT(w http.ResponseWriter, r *http.Request, deps HandlerDep
 		CustomerNIF: body.CustomerNIF, CustomerName: body.CustomerName,
 		CustomerAddress: body.CustomerAddress, CustomerCity: body.CustomerCity,
 		CustomerPostalCode: body.CustomerPostalCode,
-		PaymentMethod: body.PaymentMethod, Tendered: body.Tendered,
+		PaymentMethod:      body.PaymentMethod, Tendered: body.Tendered,
 		TableDisplayName: body.TableDisplayName, ExpectedTotal: body.ExpectedTotal, Lines: body.Lines,
 		ProformaID: body.ProformaID, DeliveryNoteIDs: body.DeliveryNoteIDs,
 		ValidUntil: body.ValidUntil,
-		ShipFrom: body.ShipFrom, ShipTo: body.ShipTo,
+		ShipFrom:   body.ShipFrom, ShipTo: body.ShipTo,
 		MovementStartAt: body.MovementStartAt, RecipientIsVATPayer: body.RecipientIsVATPayer,
 		MovementPurpose: body.MovementPurpose,
 	}, body.OperatorID, body.StationID, termID, termLabel)

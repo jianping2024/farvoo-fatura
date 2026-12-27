@@ -1,9 +1,9 @@
 package compliance
 
 import (
-	"fmt"
 	"sort"
 
+	"farvoo-fiscal-agent/internal/fiscal/refusal"
 	"github.com/shopspring/decimal"
 )
 
@@ -11,7 +11,7 @@ import (
 func ParseDecimal(s string) (decimal.Decimal, error) {
 	d, err := decimal.NewFromString(s)
 	if err != nil {
-		return decimal.Zero, fmt.Errorf("compliance: invalid decimal %q: %w", s, err)
+		return decimal.Zero, refusal.New(refusal.LineAmountInvalid, "compliance: invalid decimal %q: %v", s, err)
 	}
 	return d, nil
 }
@@ -57,7 +57,7 @@ func PriceLine(in LineInput) (LineMoney, error) {
 		return LineMoney{}, err
 	}
 	if price.IsNegative() {
-		return LineMoney{}, fmt.Errorf("compliance: negative unit price %s", in.UnitPriceGross)
+		return LineMoney{}, refusal.New(refusal.LineAmountInvalid, "compliance: negative unit price %s", in.UnitPriceGross)
 	}
 	before := qty.Mul(price).Round(2)
 	if in.LineBeforeDiscount != "" {
@@ -82,16 +82,16 @@ func LineFromPaid(qty, gross, discount decimal.Decimal, vatRate string) (LineMon
 		return LineMoney{}, err
 	}
 	if rate.IsNegative() || rate.GreaterThan(decimal.NewFromInt(1)) {
-		return LineMoney{}, fmt.Errorf("compliance: VAT rate %q must be a decimal rate such as 0.23", vatRate)
+		return LineMoney{}, refusal.New(refusal.VATRateInvalid, "compliance: VAT rate %q must be a decimal rate such as 0.23", vatRate)
 	}
 	if !qty.IsPositive() {
-		return LineMoney{}, fmt.Errorf("compliance: quantity %s must be positive", qty)
+		return LineMoney{}, refusal.New(refusal.LineAmountInvalid, "compliance: quantity %s must be positive", qty)
 	}
 	if gross.IsNegative() || discount.IsNegative() {
-		return LineMoney{}, fmt.Errorf("compliance: line amounts must not be negative (paid %s, discount %s)", gross, discount)
+		return LineMoney{}, refusal.New(refusal.LineAmountInvalid, "compliance: line amounts must not be negative (paid %s, discount %s)", gross, discount)
 	}
 	if !gross.Equal(gross.Round(2)) || !discount.Equal(discount.Round(2)) {
-		return LineMoney{}, fmt.Errorf("compliance: line amounts must have at most 2 decimals (paid %s, discount %s)", gross, discount)
+		return LineMoney{}, refusal.New(refusal.LineAmountInvalid, "compliance: line amounts must have at most 2 decimals (paid %s, discount %s)", gross, discount)
 	}
 	onePlus := decimal.NewFromInt(1).Add(rate)
 	net := gross.Div(onePlus).Round(2)

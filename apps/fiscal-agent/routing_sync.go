@@ -63,7 +63,7 @@ func parseRoutingSyncError(status int, body []byte) error {
 	if code != "" {
 		return &RoutingSyncError{Code: code, Message: msg}
 	}
-	return fmt.Errorf("HTTP %d: %s", status, msg)
+	return &cloudHTTPError{Status: status, Code: code, Body: msg}
 }
 
 func syncRoutingToCloud(cfg *config, forceTakeover bool) error {

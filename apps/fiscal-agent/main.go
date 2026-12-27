@@ -51,7 +51,7 @@ func claim(apiBase, code, deviceID string) (*config, error) {
 	defer res.Body.Close()
 	raw, _ := io.ReadAll(res.Body)
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
-		return nil, fmt.Errorf("claim %s: %s", res.Status, string(raw))
+		return nil, newCloudHTTPError(res.StatusCode, raw)
 	}
 	var out struct {
 		AgentJWT     string `json:"agentjwt"`
@@ -66,7 +66,7 @@ func claim(apiBase, code, deviceID string) (*config, error) {
 		return nil, err
 	}
 	if out.AgentJWT == "" {
-		return nil, fmt.Errorf("claim: missing agentjwt")
+		return nil, &cloudHTTPError{Status: res.StatusCode, Body: "missing agentjwt"}
 	}
 	cfg := &config{
 		APIBase:      strings.TrimRight(strings.TrimSpace(apiBase), "/"),

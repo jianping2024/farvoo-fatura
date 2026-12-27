@@ -72,8 +72,8 @@ func TestIssueCreditNoteOperatorDenied(t *testing.T) {
 		t.Fatal("expected error")
 	}
 	var ce *service.CodedError
-	if !errors.As(err, &ce) || ce.Code != service.ErrCodeCreditNotAllowed {
-		t.Fatalf("want credit_not_allowed, got %v", err)
+	if !errors.As(err, &ce) || ce.Code != service.ErrCodeNotePermission {
+		t.Fatalf("want note_permission_required, got %v", err)
 	}
 	if ce.Msg != "operator cannot issue credit notes" {
 		t.Fatalf("msg %q", ce.Msg)

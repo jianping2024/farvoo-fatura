@@ -4,10 +4,17 @@ import (
 	"errors"
 	"strings"
 
+	"farvoo-fiscal-agent/internal/fiscal/refusal"
 	"farvoo-fiscal-agent/internal/fiscal/store"
 )
 
-const ErrCodeForbidden = "forbidden"
+const (
+	ErrCodeManagerRequired      = "manager_required" // owner or admin
+	ErrCodeAdminRequired        = "admin_required"
+	ErrCodeOwnerManagesCashiers = "owner_manages_cashiers_only"
+	ErrCodeOwnRoleLocked        = "own_role_locked"
+	ErrCodeAdminRoleReserved    = "admin_role_reserved"
+)
 
 func (s *FiscalService) requireOwnerManagesCashier(actorRole, storeID, operatorID string) error {
 	if actorRole != "owner" {
@@ -18,7 +25,7 @@ func (s *FiscalService) requireOwnerManagesCashier(actorRole, storeID, operatorI
 		return err
 	}
 	if targetRole != "cashier" {
-		return coded(ErrCodeForbidden, "owner may only manage cashiers")
+		return coded(ErrCodeOwnerManagesCashiers, "owner may only manage cashiers")
 	}
 	return nil
 }
@@ -38,7 +45,7 @@ func (s *FiscalService) UpsertOperatorWithActor(actorRole, actorID, id, storeID,
 			return err
 		}
 		if role != currentRole {
-			return coded(ErrCodeForbidden, "cannot change own role")
+			return coded(ErrCodeOwnRoleLocked, "cannot change own role")
 		}
 		return s.db.UpsertOperator(id, storeID, currentRole, name, "local-"+id)
 	}
@@ -48,10 +55,10 @@ func (s *FiscalService) UpsertOperatorWithActor(actorRole, actorID, id, storeID,
 	if actorRole == "owner" {
 		targetRole, err := s.db.GetOperatorPolicyRole(storeID, id)
 		if err == nil && targetRole != "cashier" {
-			return coded(ErrCodeForbidden, "owner may only manage cashiers")
+			return coded(ErrCodeOwnerManagesCashiers, "owner may only manage cashiers")
 		}
 		if errors.Is(err, store.ErrNotFound) && role != "cashier" {
-			return coded(ErrCodeForbidden, "owner may only create cashiers")
+			return coded(ErrCodeOwnerManagesCashiers, "owner may only create cashiers")
 		}
 		if err != nil && !errors.Is(err, store.ErrNotFound) {
 			return err
@@ -88,7 +95,7 @@ func (s *FiscalService) SetOperatorPINWithActor(actorRole, actorID, storeID, ope
 		return errors.New("fiscal: service nil")
 	}
 	if actorRole != "admin" && actorRole != "owner" {
-		return coded(ErrCodeForbidden, "forbidden")
+		return coded(ErrCodeManagerRequired, "forbidden")
 	}
 	if err := s.requireOwnerManagesCashier(actorRole, storeID, operatorID); err != nil {
 		return err
@@ -100,17 +107,17 @@ func validateOperatorRoleWrite(actorRole, role string) error {
 	switch actorRole {
 	case "admin":
 		if role == "admin" {
-			return coded(ErrCodeForbidden, "cannot create admin via API")
+			return coded(ErrCodeAdminRoleReserved, "cannot create admin via API")
 		}
 		if role != "owner" && role != "cashier" {
-			return coded(ErrCodeForbidden, "invalid role")
+			return refusal.New(refusal.RequestIncomplete, "invalid role")
 		}
 	case "owner":
 		if role != "cashier" {
-			return coded(ErrCodeForbidden, "owner may only assign cashier role")
+			return coded(ErrCodeOwnerManagesCashiers, "owner may only assign cashier role")
 		}
 	default:
-		return coded(ErrCodeForbidden, "forbidden")
+		return coded(ErrCodeManagerRequired, "forbidden")
 	}
 	return nil
 }

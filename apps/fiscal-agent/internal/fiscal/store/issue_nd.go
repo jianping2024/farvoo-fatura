@@ -10,10 +10,11 @@ import (
 	"time"
 
 	"farvoo-fiscal-agent/internal/fiscal/compliance"
-	fiscalprint "farvoo-fiscal-agent/internal/fiscal/print"
 	"farvoo-fiscal-agent/internal/fiscal/domain"
+	fiscalprint "farvoo-fiscal-agent/internal/fiscal/print"
 	"farvoo-fiscal-agent/internal/fiscal/software"
 
+	"farvoo-fiscal-agent/internal/fiscal/refusal"
 	"github.com/google/uuid"
 )
 
@@ -28,18 +29,18 @@ var ErrNDSeriesMissing = errors.New("store: ND series missing")
 
 // IssueNDParams is input for IssueND (validated by service.IssueDebitNote).
 type IssueNDParams struct {
-	StoreID              string
-	RequestID            string
-	OriginalInvoiceID    string
-	OperatorID           string
-	StationID            string
-	FiscalTerminalID     string
-	FiscalTerminalLabel  string
-	Reason               string
-	DebitFull            bool
-	Lines                []CreditLineInput
-	InvoiceLocale        string
-	NowUTC               time.Time
+	StoreID             string
+	RequestID           string
+	OriginalInvoiceID   string
+	OperatorID          string
+	StationID           string
+	FiscalTerminalID    string
+	FiscalTerminalLabel string
+	Reason              string
+	DebitFull           bool
+	Lines               []CreditLineInput
+	InvoiceLocale       string
+	NowUTC              time.Time
 }
 
 // IssueND is the ONLY SQLite write path for ND debit notes.
@@ -84,7 +85,7 @@ func (d *DB) IssueND(ctx context.Context, signer Signer, p IssueNDParams) (*Issu
 		return nil, err
 	}
 	if len(ndLines) == 0 {
-		return nil, fmt.Errorf("store: no debit lines")
+		return nil, refusal.New(refusal.LinesRequired, "store: no debit lines")
 	}
 
 	debitedTot, _ := compliance.ParseDecimal(orig.DebitedGross)
@@ -348,7 +349,7 @@ func debitPayloadHash(p IssueNDParams) string {
 	}{
 		OriginalInvoiceID: p.OriginalInvoiceID,
 		Reason:            p.Reason,
-		DebitFull:           p.DebitFull,
+		DebitFull:         p.DebitFull,
 	}
 	if !p.DebitFull {
 		for _, ln := range p.Lines {

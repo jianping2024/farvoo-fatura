@@ -1,6 +1,7 @@
 package api
 
 import (
+	"farvoo-fiscal-agent/internal/fiscal/service"
 	"net/http"
 	"strings"
 )
@@ -66,11 +67,11 @@ func routeAuthFor(r *http.Request) routeAuth {
 		return authManager
 	}
 	managerPaths := map[string]bool{
-		"/local/v1/setup/taxpayer":              true,
-		"/local/v1/setup/operator":              true,
-		"/local/v1/setup/terminals":             true,
-		"/local/v1/setup/terminals/allow-next":  true,
-		"/local/v1/setup/print-station/local":   true,
+		"/local/v1/setup/taxpayer":             true,
+		"/local/v1/setup/operator":             true,
+		"/local/v1/setup/terminals":            true,
+		"/local/v1/setup/terminals/allow-next": true,
+		"/local/v1/setup/print-station/local":  true,
 	}
 	if managerPaths[p] {
 		return authManager
@@ -112,6 +113,10 @@ func roleAllowed(mode routeAuth, role string) bool {
 	}
 }
 
-func forbiddenRole(w http.ResponseWriter, need string) {
-	writeErr(w, http.StatusForbidden, "forbidden", need)
+func forbiddenRole(w http.ResponseWriter, need routeAuth) {
+	if need == authAdmin {
+		writeErr(w, http.StatusForbidden, service.ErrCodeAdminRequired, "admin required")
+		return
+	}
+	writeErr(w, http.StatusForbidden, service.ErrCodeManagerRequired, "admin or owner required")
 }

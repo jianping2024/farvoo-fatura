@@ -3,13 +3,13 @@ package store
 import (
 	"database/sql"
 	"errors"
-	"fmt"
 	"strings"
 	"time"
 
 	"farvoo-fiscal-agent/internal/fiscal/domain"
 	"farvoo-fiscal-agent/internal/fiscal/vatpercent"
 
+	"farvoo-fiscal-agent/internal/fiscal/refusal"
 	"github.com/google/uuid"
 )
 
@@ -78,14 +78,14 @@ func CleanProductText(code, displayName, saftName string) (string, string, error
 func (d *DB) UpsertFiscalProductByCode(in ProductUpsertInput) (created, updated bool, err error) {
 	in.ProductCode = strings.TrimSpace(in.ProductCode)
 	if in.ProductCode == "" {
-		return false, false, fmt.Errorf("store: product_code required")
+		return false, false, refusal.New(refusal.ProductFieldsRequired, "store: product_code required")
 	}
 	in.ProductCode, in.SaftName, err = CleanProductText(in.ProductCode, in.DisplayName, in.SaftName)
 	if err != nil {
 		return false, false, err
 	}
 	if strings.TrimSpace(in.UnitPriceGross) == "" || strings.TrimSpace(in.VATRate) == "" {
-		return false, false, fmt.Errorf("store: unit_price_gross and vat_rate required")
+		return false, false, refusal.New(refusal.ProductFieldsRequired, "store: unit_price_gross and vat_rate required")
 	}
 	normVAT, err := vatpercent.Normalize(in.VATRate)
 	if err != nil {
@@ -147,7 +147,7 @@ func (d *DB) UpsertFiscalProductByCode(in ProductUpsertInput) (created, updated 
 func (d *DB) UpsertLocalFiscalProduct(in LocalProductInput) (*FiscalProductRow, error) {
 	in.ProductCode = strings.TrimSpace(in.ProductCode)
 	if in.ProductCode == "" {
-		return nil, fmt.Errorf("store: product_code required")
+		return nil, refusal.New(refusal.ProductFieldsRequired, "store: product_code required")
 	}
 	var err error
 	in.ProductCode, in.SaftName, err = CleanProductText(in.ProductCode, in.DisplayName, in.SaftName)
@@ -155,7 +155,7 @@ func (d *DB) UpsertLocalFiscalProduct(in LocalProductInput) (*FiscalProductRow, 
 		return nil, err
 	}
 	if strings.TrimSpace(in.UnitPriceGross) == "" || strings.TrimSpace(in.VATRate) == "" {
-		return nil, fmt.Errorf("store: unit_price_gross and vat_rate required")
+		return nil, refusal.New(refusal.ProductFieldsRequired, "store: unit_price_gross and vat_rate required")
 	}
 	normVAT, err := vatpercent.Normalize(in.VATRate)
 	if err != nil {
@@ -175,7 +175,7 @@ func (d *DB) UpsertLocalFiscalProduct(in LocalProductInput) (*FiscalProductRow, 
 	var id, source string
 	err = tx.QueryRow(`SELECT id, source FROM fiscal_products WHERE product_code = ?`, in.ProductCode).Scan(&id, &source)
 	if err == nil && source == "REMOTE_SYNC" {
-		return nil, fmt.Errorf("store: product_code %q owned by REMOTE_SYNC", in.ProductCode)
+		return nil, refusal.New(refusal.ProductFromCloud, "store: product_code %q owned by REMOTE_SYNC", in.ProductCode)
 	}
 	if err == nil && in.Create {
 		return nil, ErrProductExists

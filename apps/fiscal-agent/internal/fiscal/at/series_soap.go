@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/rsa"
 	"encoding/xml"
+	"farvoo-fiscal-agent/internal/fiscal/refusal"
 	"fmt"
 	"net/http"
 	"regexp"
@@ -58,13 +59,13 @@ func SeriesDocClass(docType string) (string, error) {
 // ValidateSeriesID applies manual §1.3.2 identifier rules before calling AT.
 func ValidateSeriesID(id string) error {
 	if id == "" || len(id) > 35 {
-		return fmt.Errorf("at: series id must be 1..35 chars")
+		return refusal.New(refusal.SeriesCodeInvalid, "at: series id must be 1..35 chars")
 	}
 	if !seriesIDPattern.MatchString(id) {
-		return fmt.Errorf("at: series id %q: only [A-Za-z0-9] and single inner [._-]", id)
+		return refusal.New(refusal.SeriesCodeInvalid, "at: series id %q: only [A-Za-z0-9] and single inner [._-]", id)
 	}
 	if strings.HasPrefix(strings.ToUpper(id), "AT") {
-		return fmt.Errorf("at: series id %q: prefix AT is reserved", id)
+		return refusal.New(refusal.SeriesCodeInvalid, "at: series id %q: prefix AT is reserved", id)
 	}
 	return nil
 }
@@ -227,8 +228,16 @@ type seriesResult struct {
 	Msg string `xml:"msgResultOper"`
 }
 
+// SeriesRejectedError: AT read the series request and refused it; Msg is AT's own Portuguese reason.
+type SeriesRejectedError struct {
+	Cod int
+	Msg string
+}
+
+func (e *SeriesRejectedError) Error() string { return fmt.Sprintf("at: AT %d: %s", e.Cod, e.Msg) }
+
 func (r seriesResult) err() error {
-	return fmt.Errorf("at: AT %d: %s", r.Cod, strings.TrimSpace(r.Msg))
+	return &SeriesRejectedError{Cod: r.Cod, Msg: strings.TrimSpace(r.Msg)}
 }
 
 type seriesResp struct {

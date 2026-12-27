@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	fiscalprint "farvoo-fiscal-agent/internal/fiscal/print"
+	"farvoo-fiscal-agent/internal/fiscal/refusal"
 	"farvoo-fiscal-agent/internal/fiscal/store"
 )
 
@@ -102,7 +103,7 @@ func handlePutActivePrintTemplate(w http.ResponseWriter, r *http.Request, deps H
 		return
 	}
 	if err := fiscalprint.ValidateTemplate(body.Template); err != nil {
-		writeErr(w, http.StatusBadRequest, "template_invalid", err.Error())
+		writeTemplateErr(w, err)
 		return
 	}
 	preset := strings.TrimSpace(body.BasePreset)
@@ -175,7 +176,7 @@ func handleTestPrintTemplate(w http.ResponseWriter, r *http.Request, deps Handle
 		return
 	}
 	if err := fiscalprint.ValidateTemplate(body.Template); err != nil {
-		writeErr(w, http.StatusBadRequest, "template_invalid", err.Error())
+		writeTemplateErr(w, err)
 		return
 	}
 	printerRaw := ""
@@ -205,6 +206,15 @@ func handleTestPrintTemplate(w http.ResponseWriter, r *http.Request, deps Handle
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "bytes": len(data)})
+}
+
+// writeTemplateErr: a refused custom text names itself; any other breach is template_invalid.
+func writeTemplateErr(w http.ResponseWriter, err error) {
+	if refusal.As(err) != nil {
+		writeCoded(w, err)
+		return
+	}
+	writeErr(w, http.StatusBadRequest, "template_invalid", err.Error())
 }
 
 func sampleReceiptPayload() *fiscalprint.Payload {

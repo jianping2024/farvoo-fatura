@@ -11,10 +11,11 @@ import (
 	"time"
 
 	"farvoo-fiscal-agent/internal/fiscal/compliance"
-	fiscalprint "farvoo-fiscal-agent/internal/fiscal/print"
 	"farvoo-fiscal-agent/internal/fiscal/domain"
+	fiscalprint "farvoo-fiscal-agent/internal/fiscal/print"
 	"farvoo-fiscal-agent/internal/fiscal/software"
 
+	"farvoo-fiscal-agent/internal/fiscal/refusal"
 	"github.com/google/uuid"
 	"github.com/shopspring/decimal"
 )
@@ -32,18 +33,18 @@ type Signer interface {
 
 // IssueParams is input already validated by service.
 type IssueParams struct {
-	StoreID              string
-	RequestID            string
-	DocType              domain.DocumentType
-	Snapshot             domain.SaleSnapshot
-	OperatorID           string
-	StationID            string // Agent station_printers key for ORIGINAL print job
-	FiscalTerminalID     string // issuing PC (fiscal_terminals.id or domain.LoopbackFiscalTerminalID)
-	FiscalTerminalLabel  string // frozen display name at issue time
-	InvoiceLocale        string // en | pt — frozen into print payload (scheme A)
-	ProformaID           string   // optional; sale → one PF soft link
-	DeliveryNoteIDs      []string // optional; FT → 1..N GR soft links
-	NowUTC               time.Time // injectable for tests
+	StoreID             string
+	RequestID           string
+	DocType             domain.DocumentType
+	Snapshot            domain.SaleSnapshot
+	OperatorID          string
+	StationID           string    // Agent station_printers key for ORIGINAL print job
+	FiscalTerminalID    string    // issuing PC (fiscal_terminals.id or domain.LoopbackFiscalTerminalID)
+	FiscalTerminalLabel string    // frozen display name at issue time
+	InvoiceLocale       string    // en | pt — frozen into print payload (scheme A)
+	ProformaID          string    // optional; sale → one PF soft link
+	DeliveryNoteIDs     []string  // optional; FT → 1..N GR soft links
+	NowUTC              time.Time // injectable for tests
 }
 
 // IssueRecord is the committed fiscal document + ORIGINAL print job.
@@ -289,7 +290,7 @@ func (d *DB) IssueFT(ctx context.Context, signer Signer, p IssueParams) (*IssueR
 			return nil, err
 		}
 	} else if len(p.DeliveryNoteIDs) > 0 {
-		return nil, fmt.Errorf("store: delivery_note_ids only allowed on FT")
+		return nil, refusal.New(refusal.DeliveryLinkNeedsFT, "store: delivery_note_ids only allowed on FT")
 	}
 
 	payloadJSON, err := json.Marshal(printPayload)

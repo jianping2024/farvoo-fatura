@@ -128,13 +128,13 @@ func (s *FiscalService) EmailInvoice(ctx context.Context, in EmailInvoiceInput) 
 
 	snap, err := s.db.GetInvoiceEmailSnapshot(in.DocumentID)
 	if errors.Is(err, store.ErrNotFound) {
-		return nil, coded("not_found", "fiscal document not found")
+		return nil, coded(ErrCodeNotFound, "fiscal document not found")
 	}
 	if err != nil {
 		return nil, err
 	}
 	if in.StoreID != "" && snap.StoreID != in.StoreID {
-		return nil, coded("not_found", "fiscal document not found")
+		return nil, coded(ErrCodeNotFound, "fiscal document not found")
 	}
 	if !emailableDocTypes[snap.DocumentType] {
 		return nil, coded(ErrCodeDocTypeNotEmailable, "document type cannot be emailed")
@@ -142,7 +142,7 @@ func (s *FiscalService) EmailInvoice(ctx context.Context, in EmailInvoiceInput) 
 
 	tp, err := s.db.GetTaxpayerSettings(snap.StoreID)
 	if err != nil {
-		return nil, coded(ErrCodeValidationFailed, "taxpayer settings required before emailing invoices")
+		return nil, coded(ErrCodeTaxpayerMissing, "taxpayer settings required before emailing invoices")
 	}
 
 	hasSent, err := s.db.HasSentInvoiceEmail(snap.DocumentID)
@@ -315,13 +315,13 @@ func (s *FiscalService) EmailInvoice(ctx context.Context, in EmailInvoiceInput) 
 func (s *FiscalService) ListInvoiceEmailLogs(storeID, documentID string) ([]store.InvoiceEmailLogRow, error) {
 	snap, err := s.db.GetInvoiceEmailSnapshot(documentID)
 	if errors.Is(err, store.ErrNotFound) {
-		return nil, coded("not_found", "fiscal document not found")
+		return nil, coded(ErrCodeNotFound, "fiscal document not found")
 	}
 	if err != nil {
 		return nil, err
 	}
 	if storeID != "" && snap.StoreID != storeID {
-		return nil, coded("not_found", "fiscal document not found")
+		return nil, coded(ErrCodeNotFound, "fiscal document not found")
 	}
 	return s.db.ListInvoiceEmailLogs(documentID, 50)
 }

@@ -3,13 +3,13 @@ package store
 import (
 	"database/sql"
 	"errors"
-	"fmt"
 	"strings"
 	"time"
 
 	"farvoo-fiscal-agent/internal/fiscal/domain"
 	"farvoo-fiscal-agent/internal/fiscal/ptnif"
 
+	"farvoo-fiscal-agent/internal/fiscal/refusal"
 	"github.com/google/uuid"
 )
 
@@ -44,10 +44,10 @@ type CustomerRow struct {
 func (d *DB) UpsertLocalCustomer(in LocalCustomerInput) (*CustomerRow, error) {
 	tax := strings.TrimSpace(in.CustomerTaxID)
 	if tax == "" {
-		return nil, fmt.Errorf("store: customer_tax_id required")
+		return nil, refusal.New(refusal.CustomerNIFInvalid, "store: customer_tax_id required")
 	}
 	if tax == ptnif.FinalConsumer {
-		return nil, fmt.Errorf("store: cannot upsert consumidor final via LOCAL API")
+		return nil, refusal.New(refusal.FinalConsumerReadonly, "store: cannot upsert consumidor final via LOCAL API")
 	}
 	norm, err := ptnif.NormalizeBuyer(tax)
 	if err != nil {

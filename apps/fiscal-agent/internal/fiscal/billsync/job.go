@@ -10,6 +10,7 @@ import (
 const (
 	CodeUnsupportedContract = "unsupported_contract"
 	CodeValidationFailed    = "validation_failed"
+	CodeNotFound            = "not_found"
 	CodeItemCodeConflict    = "item_code_conflict"
 	CodeInvalidVATRate      = "invalid_vat_rate"
 	CodeEmptyItemCode       = "empty_item_code"

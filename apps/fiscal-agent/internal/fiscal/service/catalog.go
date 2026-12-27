@@ -3,21 +3,21 @@ package service
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strings"
 
 	"farvoo-fiscal-agent/internal/fiscal/catalog"
 	"farvoo-fiscal-agent/internal/fiscal/domain"
+	"farvoo-fiscal-agent/internal/fiscal/refusal"
 	"farvoo-fiscal-agent/internal/fiscal/store"
 )
 
 // IssueManualFT builds snapshot via catalog.BuildManualSaleSnapshot then IssueDocument — manual FT/FS/FR entry.
 func (s *FiscalService) IssueManualFT(ctx context.Context, in catalog.ManualIssueInput, operatorID, stationID, fiscalTerminalID, fiscalTerminalLabel string) (*domain.IssueResult, error) {
 	if strings.TrimSpace(in.RequestID) == "" {
-		return nil, fmt.Errorf("fiscal: request_id required")
+		return nil, refusal.New(refusal.RequestIncomplete, "request_id required")
 	}
 	if strings.TrimSpace(operatorID) == "" {
-		return nil, fmt.Errorf("fiscal: operator_id required")
+		return nil, refusal.New(refusal.RequestIncomplete, "operator_id required")
 	}
 	if strings.EqualFold(strings.TrimSpace(in.DocumentType), string(domain.DocumentPF)) {
 		return s.IssueManualProforma(ctx, in, operatorID, stationID, fiscalTerminalID, fiscalTerminalLabel)
@@ -58,7 +58,7 @@ func (s *FiscalService) manualSnapshot(in catalog.ManualIssueInput) (domain.Sale
 	}
 	var pc *catalog.PriceChangedError
 	if !errors.As(err, &pc) {
-		return snap, coded(ErrCodeValidationFailed, err.Error())
+		return snap, err
 	}
 	_, prior := s.db.GetByRequestID(s.storeID, in.RequestID)
 	if prior == nil {

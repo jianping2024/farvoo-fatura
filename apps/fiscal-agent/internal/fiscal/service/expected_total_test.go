@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"farvoo-fiscal-agent/internal/fiscal/catalog"
+	"farvoo-fiscal-agent/internal/fiscal/refusal"
 	"farvoo-fiscal-agent/internal/fiscal/service"
 	"farvoo-fiscal-agent/internal/fiscal/store"
 )
@@ -66,7 +67,7 @@ func TestManualIssueExpectedTotalRounding(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err := issueOrder(svc, catalogOrder("r-3", "FS", "0.5", "abc"))
-	wantCode(t, err, service.ErrCodeValidationFailed)
+	wantCode(t, err, refusal.LineAmountInvalid)
 }
 
 // The reply was lost and the price changed before the retry: the document exists, so the cashier

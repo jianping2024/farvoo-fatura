@@ -1,11 +1,13 @@
 package catalog
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
 	"farvoo-fiscal-agent/internal/fiscal/compliance"
 	"farvoo-fiscal-agent/internal/fiscal/domain"
+	"farvoo-fiscal-agent/internal/fiscal/refusal"
 	"farvoo-fiscal-agent/internal/fiscal/store"
 	"farvoo-fiscal-agent/internal/fiscal/vatpercent"
 )
@@ -25,26 +27,26 @@ type ManualLineInput struct {
 
 // ManualIssueInput is the ONLY API input for manual FT/FS/FR/PF/GR/GT (before snapshot build).
 type ManualIssueInput struct {
-	RequestID            string
-	DocumentType         string
-	CustomerNIF          string
-	CustomerName         string
-	CustomerAddress      string // GR/GT: required address detail
-	CustomerCity         string
-	CustomerPostalCode   string
-	PaymentMethod        string
-	Tendered             string // CASH only; empty → no tendered/change
-	TableDisplayName     string
-	ExpectedTotal        string // total shown to the customer; empty → not checked
-	Lines                []ManualLineInput
-	ProformaID           string // optional; sale → PF link
-	DeliveryNoteIDs      []string // optional; FT → GR links
-	ValidUntil           string // optional; PF only YYYY-MM-DD
-	ShipFrom             domain.Address // GR/GT load point; zero → store address
-	ShipTo               domain.Address // GR/GT unload point; zero → customer address
-	MovementStartAt      string
-	RecipientIsVATPayer  *bool  // GR/GT customer; nil → default true
-	MovementPurpose      string // GT: transfer | customer
+	RequestID           string
+	DocumentType        string
+	CustomerNIF         string
+	CustomerName        string
+	CustomerAddress     string // GR/GT: required address detail
+	CustomerCity        string
+	CustomerPostalCode  string
+	PaymentMethod       string
+	Tendered            string // CASH only; empty → no tendered/change
+	TableDisplayName    string
+	ExpectedTotal       string // total shown to the customer; empty → not checked
+	Lines               []ManualLineInput
+	ProformaID          string         // optional; sale → PF link
+	DeliveryNoteIDs     []string       // optional; FT → GR links
+	ValidUntil          string         // optional; PF only YYYY-MM-DD
+	ShipFrom            domain.Address // GR/GT load point; zero → store address
+	ShipTo              domain.Address // GR/GT unload point; zero → customer address
+	MovementStartAt     string
+	RecipientIsVATPayer *bool  // GR/GT customer; nil → default true
+	MovementPurpose     string // GT: transfer | customer
 }
 
 // CurrentPrice is a catalogue line's price as it would be invoiced now.
@@ -71,10 +73,10 @@ func BuildManualSaleSnapshot(db *store.DB, in ManualIssueInput) (domain.SaleSnap
 	}
 	req := strings.TrimSpace(in.RequestID)
 	if req == "" {
-		return domain.SaleSnapshot{}, fmt.Errorf("catalog: request_id required")
+		return domain.SaleSnapshot{}, refusal.New(refusal.RequestIncomplete, "catalog: request_id required")
 	}
 	if len(in.Lines) == 0 {
-		return domain.SaleSnapshot{}, fmt.Errorf("catalog: lines required")
+		return domain.SaleSnapshot{}, refusal.New(refusal.LinesRequired, "catalog: lines required")
 	}
 	outLines := make([]domain.SaleLine, 0, len(in.Lines))
 	var prices []CurrentPrice
@@ -87,8 +89,11 @@ func BuildManualSaleSnapshot(db *store.DB, in ManualIssueInput) (domain.SaleSnap
 		var display, saft, price, vatPercent string
 		if code != "" {
 			row, err := db.GetFiscalProductByCode(code)
+			if errors.Is(err, store.ErrNotFound) {
+				return domain.SaleSnapshot{}, refusal.AtLine(i+1, refusal.New(refusal.ProductUnavailable, "catalog: product %q not found", code))
+			}
 			if err != nil {
-				return domain.SaleSnapshot{}, fmt.Errorf("catalog: lines[%d]: %w", i, err)
+				return domain.SaleSnapshot{}, refusal.AtLine(i+1, err)
 			}
 			display = row.DisplayName
 			saft = row.SaftName
@@ -104,17 +109,17 @@ func BuildManualSaleSnapshot(db *store.DB, in ManualIssueInput) (domain.SaleSnap
 			price = strings.TrimSpace(ln.UnitPriceGross)
 			vatPercent = strings.TrimSpace(ln.VATRatePercent)
 			if display == "" || saft == "" || price == "" || vatPercent == "" {
-				return domain.SaleSnapshot{}, fmt.Errorf("catalog: lines[%d]: temp line needs display_name, saft_name, unit_price_gross, vat_rate_percent", i)
+				return domain.SaleSnapshot{}, refusal.AtLine(i+1, refusal.New(refusal.TempLineIncomplete, "catalog: temp line needs display_name, saft_name, unit_price_gross, vat_rate_percent"))
 			}
 			code = fmt.Sprintf("TEMP-%d", i+1)
 		}
 		norm, err := vatpercent.Normalize(vatPercent)
 		if err != nil {
-			return domain.SaleSnapshot{}, fmt.Errorf("catalog: lines[%d]: %w", i, err)
+			return domain.SaleSnapshot{}, refusal.AtLine(i+1, err)
 		}
 		dec, err := vatpercent.ToDecimal(norm)
 		if err != nil {
-			return domain.SaleSnapshot{}, fmt.Errorf("catalog: lines[%d]: %w", i, err)
+			return domain.SaleSnapshot{}, refusal.AtLine(i+1, err)
 		}
 		outLines = append(outLines, domain.SaleLine{
 			ProductCode:    code,
@@ -146,7 +151,7 @@ func BuildManualSaleSnapshot(db *store.DB, in ManualIssueInput) (domain.SaleSnap
 	}
 	pay := domain.NormalizePaymentMethod(in.PaymentMethod)
 	if !domain.IsKnownPaymentMethod(pay) {
-		return domain.SaleSnapshot{}, fmt.Errorf("catalog: unknown payment_method %q", pay)
+		return domain.SaleSnapshot{}, refusal.New(refusal.PaymentMethodInvalid, "catalog: unknown payment_method %q", pay)
 	}
 	sale := domain.SaleSnapshot{
 		SourceSystem:  "manual",

@@ -16,6 +16,7 @@ import (
 	fiscalprint "farvoo-fiscal-agent/internal/fiscal/print"
 	"farvoo-fiscal-agent/internal/fiscal/software"
 
+	"farvoo-fiscal-agent/internal/fiscal/refusal"
 	"github.com/google/uuid"
 )
 
@@ -57,10 +58,10 @@ func (d *DB) IssueGT(ctx context.Context, signer Signer, p IssueGTParams) (*Issu
 	atCode := strings.TrimSpace(p.ATDocCodeID)
 	purpose := strings.TrimSpace(p.MovementPurpose)
 	if purpose != domain.MovementPurposeTransfer && purpose != domain.MovementPurposeCustomer {
-		return nil, fmt.Errorf("store: movement_purpose must be transfer or customer")
+		return nil, refusal.New(refusal.TransportDataInvalid, "store: movement_purpose must be transfer or customer")
 	}
 	if shipFrom.IsZero() || shipTo.IsZero() || moveAt == "" {
-		return nil, fmt.Errorf("store: ship_from, ship_to, and movement_start_at required")
+		return nil, refusal.New(refusal.TransportDataInvalid, "store: ship_from, ship_to, and movement_start_at required")
 	}
 	if atCode == "" {
 		return nil, fmt.Errorf("store: at_transport_doc_code required")
@@ -324,14 +325,14 @@ func normalizeGTCustomer(c domain.CustomerInput, vatPayer bool) (domain.Customer
 		c.Country = "PT"
 	}
 	if c.CompanyName == "" {
-		return c, fmt.Errorf("store: GT customer name required")
+		return c, refusal.New(refusal.TransportDataInvalid, "store: GT customer name required")
 	}
 	if c.AddressDetail == "" || c.City == "" || c.PostalCode == "" {
-		return c, fmt.Errorf("store: GT customer address (detail/city/postal) required")
+		return c, refusal.New(refusal.TransportDataInvalid, "store: GT customer address (detail/city/postal) required")
 	}
 	if vatPayer {
 		if c.TaxID == "" || c.TaxID == "999999990" {
-			return c, fmt.Errorf("store: GT VAT payer requires real NIF")
+			return c, refusal.New(refusal.CustomerNIFInvalid, "store: GT VAT payer requires real NIF")
 		}
 	} else {
 		// Non-VAT recipient: keep empty TaxID on snapshot (no silent 999999990).
@@ -383,7 +384,7 @@ func (d *DB) AnnulGT(ctx context.Context, p AnnulGTParams) (*IssueRecord, error)
 	}
 	reason := strings.TrimSpace(p.Reason)
 	if reason == "" {
-		return nil, fmt.Errorf("store: annul reason required")
+		return nil, refusal.New(refusal.TransportDataInvalid, "store: annul reason required")
 	}
 	if len([]rune(reason)) > 50 {
 		reason = string([]rune(reason)[:50])

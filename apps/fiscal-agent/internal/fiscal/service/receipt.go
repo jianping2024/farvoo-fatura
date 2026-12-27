@@ -8,6 +8,7 @@ import (
 
 	"farvoo-fiscal-agent/internal/fiscal/compliance"
 	"farvoo-fiscal-agent/internal/fiscal/domain"
+	"farvoo-fiscal-agent/internal/fiscal/refusal"
 	"farvoo-fiscal-agent/internal/fiscal/store"
 )
 
@@ -22,13 +23,13 @@ func (s *FiscalService) IssueReceipt(ctx context.Context, req domain.ReceiptRequ
 		return nil, fmt.Errorf("fiscal: service not configured")
 	}
 	if req.RequestID == "" {
-		return nil, coded(ErrCodeValidationFailed, "request_id required")
+		return nil, refusal.New(refusal.RequestIncomplete, "request_id required")
 	}
 	if req.OperatorID == "" {
-		return nil, coded(ErrCodeValidationFailed, "operator_id required")
+		return nil, refusal.New(refusal.RequestIncomplete, "operator_id required")
 	}
 	if req.OriginalInvoiceID == "" {
-		return nil, coded(ErrCodeValidationFailed, "original invoice id required")
+		return nil, refusal.New(refusal.RequestIncomplete, "original invoice id required")
 	}
 	if req.StoreID == "" {
 		req.StoreID = s.storeID
@@ -36,23 +37,23 @@ func (s *FiscalService) IssueReceipt(ctx context.Context, req domain.ReceiptRequ
 	if !req.ReceiveFull {
 		amt := strings.TrimSpace(req.Amount)
 		if amt == "" {
-			return nil, coded(ErrCodeValidationFailed, "amount required unless receive_full")
+			return nil, refusal.New(refusal.AmountInvalid, "amount required unless receive_full")
 		}
 		d, err := compliance.ParseDecimal(amt)
 		if err != nil || !d.IsPositive() {
-			return nil, coded(ErrCodeValidationFailed, "amount must be a positive money value")
+			return nil, refusal.New(refusal.AmountInvalid, "amount must be a positive money value")
 		}
 	}
 	payMethod := domain.NormalizePaymentMethod(req.PaymentMethod)
 	if payMethod == domain.PaymentAccount {
-		return nil, coded(ErrCodeValidationFailed, "payment_method cannot be ACCOUNT on receipt")
+		return nil, refusal.New(refusal.PaymentMethodInvalid, "payment_method cannot be ACCOUNT on receipt")
 	}
 	if !domain.IsKnownPaymentMethod(payMethod) {
-		return nil, coded(ErrCodeValidationFailed, fmt.Sprintf("unknown payment_method %q", req.PaymentMethod))
+		return nil, refusal.New(refusal.PaymentMethodInvalid, "unknown payment_method %q", req.PaymentMethod)
 	}
 	reason := strings.TrimSpace(req.Reason)
 	if len(reason) > 200 {
-		return nil, coded(ErrCodeValidationFailed, "reason length must be 1-200")
+		return nil, refusal.New(refusal.ReasonTooLong, "reason length must be 1-200")
 	}
 
 	sig, err := s.ensureSigner()
@@ -93,10 +94,7 @@ func (s *FiscalService) IssueReceipt(ctx context.Context, req domain.ReceiptRequ
 		return nil, coded(ErrCodeClockRollback, "system clock is earlier than last issued document")
 	}
 	if err != nil {
-		if strings.Contains(err.Error(), "payment_method") || strings.Contains(err.Error(), "amount") {
-			return nil, coded(ErrCodeValidationFailed, err.Error())
-		}
-		return nil, coded("issue_failed", err.Error())
+		return nil, failedAs("issue_failed", err)
 	}
 
 	return &domain.IssueResult{

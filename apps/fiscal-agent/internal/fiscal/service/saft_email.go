@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"farvoo-fiscal-agent/internal/fiscal/fiscalsigning"
+	"farvoo-fiscal-agent/internal/fiscal/refusal"
 )
 
 const (
@@ -60,7 +61,7 @@ func normalizeSingleEmail(raw string) (string, error) {
 func zipSingleFile(innerName string, data []byte) (string, []byte, error) {
 	base := filepath.Base(strings.TrimSpace(innerName))
 	if base == "" || base == "." || base == "/" {
-		return "", nil, coded(ErrCodeValidationFailed, "invalid export file name")
+		return "", nil, refusal.New(refusal.RequestIncomplete, "invalid export file name")
 	}
 	zipName := strings.TrimSuffix(base, filepath.Ext(base)) + ".zip"
 

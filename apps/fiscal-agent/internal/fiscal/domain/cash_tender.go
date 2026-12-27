@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"farvoo-fiscal-agent/internal/fiscal/compliance"
+	"farvoo-fiscal-agent/internal/fiscal/refusal"
 )
 
 // ApplyCashTender is the ONLY writer for PaymentInput.Tendered and ChangeDue.
@@ -21,7 +22,7 @@ func ApplyCashTender(pay *PaymentInput, tendered string) error {
 		return nil
 	}
 	if NormalizePaymentMethod(pay.Method) != PaymentCash {
-		return fmt.Errorf("tendered only allowed for CASH")
+		return refusal.New(refusal.CashTenderedInvalid, "tendered only allowed for CASH")
 	}
 	amt, err := compliance.ParseDecimal(pay.Amount)
 	if err != nil {
@@ -29,10 +30,10 @@ func ApplyCashTender(pay *PaymentInput, tendered string) error {
 	}
 	tend, err := compliance.ParseDecimal(tendered)
 	if err != nil {
-		return fmt.Errorf("tendered: %w", err)
+		return refusal.New(refusal.CashTenderedInvalid, "tendered: %v", err)
 	}
 	if tend.LessThan(amt) {
-		return fmt.Errorf("tendered less than amount")
+		return refusal.New(refusal.CashTenderedInvalid, "tendered less than amount")
 	}
 	pay.Tendered = compliance.Money2(tend)
 	pay.ChangeDue = compliance.Money2(tend.Sub(amt))

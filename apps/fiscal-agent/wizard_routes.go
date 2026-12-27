@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -131,7 +132,7 @@ func registerUILocaleRoute(mux *http.ServeMux, configPath string, cfg **config) 
 			PrintBuzzer          string `json:"print_buzzer"`
 		}
 		if err := json.NewDecoder(io.LimitReader(r.Body, 512)).Decode(&body); err != nil {
-			writePairJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid request"})
+			writeWizardError(w, *cfg, http.StatusBadRequest, wizRequestIncomplete, err)
 			return
 		}
 		c := reloadConfig(configPath, *cfg)
@@ -157,7 +158,7 @@ func registerUILocaleRoute(mux *http.ServeMux, configPath string, cfg **config) 
 			c.PrintBuzzer = normalizePrintBuzzer(body.PrintBuzzer)
 		}
 		if err := saveConfig(configPath, c); err != nil {
-			writePairJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			writeWizardError(w, c, http.StatusInternalServerError, wizConfigSaveFailed, err)
 			return
 		}
 		applyThermalEncodingFromConfig(c)
@@ -208,7 +209,7 @@ func registerPrinterWizardRoutes(mux *http.ServeMux, configPath string, cfg **co
 	mux.HandleFunc("/api/printers", func(w http.ResponseWriter, r *http.Request) {
 		tcp, win, err := discoverPrintersForAPI(printersAPIForceRefresh(r))
 		if err != nil && len(tcp) == 0 && len(win) == 0 {
-			writePairJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			writeWizardError(w, *cfg, http.StatusInternalServerError, wizPrinterScanFailed, err)
 			return
 		}
 		writePairJSON(w, http.StatusOK, map[string]any{"tcp": tcp, "winspool": win})
@@ -218,12 +219,12 @@ func registerPrinterWizardRoutes(mux *http.ServeMux, configPath string, cfg **co
 		c := reloadConfig(configPath, *cfg)
 		*cfg = c
 		if strings.TrimSpace(c.AgentJWT) == "" {
-			writePairJSON(w, http.StatusUnauthorized, map[string]string{"error": "请先完成配对"})
+			writeWizardError(w, c, http.StatusUnauthorized, wizNotPaired, nil)
 			return
 		}
 		stations, err := fetchPrintStations(c.APIBase, c.AgentJWT)
 		if err != nil {
-			writePairJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
+			writeWizardError(w, c, http.StatusBadGateway, cloudErrorCode(err), err)
 			return
 		}
 		writePairJSON(w, http.StatusOK, map[string]any{"stations": stations})
@@ -242,12 +243,12 @@ func registerPrinterWizardRoutes(mux *http.ServeMux, configPath string, cfg **co
 		}
 		c := reloadConfig(configPath, *cfg)
 		if strings.TrimSpace(c.AgentJWT) == "" {
-			writePairJSON(w, http.StatusUnauthorized, map[string]string{"error": "请先完成配对"})
+			writeWizardError(w, c, http.StatusUnauthorized, wizNotPaired, nil)
 			return
 		}
 		var body setupRequestBody
 		if err := json.NewDecoder(io.LimitReader(r.Body, 65536)).Decode(&body); err != nil {
-			writePairJSON(w, http.StatusBadRequest, map[string]string{"error": "无效的请求"})
+			writeWizardError(w, c, http.StatusBadRequest, wizRequestIncomplete, err)
 			return
 		}
 		if loc := strings.TrimSpace(body.UILocale); loc != "" {
@@ -273,17 +274,22 @@ func registerPrinterWizardRoutes(mux *http.ServeMux, configPath string, cfg **co
 		}
 		c := reloadConfig(configPath, *cfg)
 		if strings.TrimSpace(c.AgentJWT) == "" {
-			writePairJSON(w, http.StatusUnauthorized, map[string]string{"error": "请先完成配对"})
+			writeWizardError(w, c, http.StatusUnauthorized, wizNotPaired, nil)
 			return
 		}
 		var body testPrintRequest
 		if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&body); err != nil {
-			writePairJSON(w, http.StatusBadRequest, map[string]string{"error": "无效的请求"})
+			writeWizardError(w, c, http.StatusBadRequest, wizRequestIncomplete, err)
 			return
 		}
 		if err := runTestPrintForStation(c, body.StationID, body.Printer, body.Locale, body.Kind); err != nil {
 			agentLog(c, "log_test_print_fail", err.Error())
-			writePairJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			code := wizTestPrintFailed
+			var we *wizardError
+			if errors.As(err, &we) {
+				code = we.Code
+			}
+			writeWizardError(w, c, http.StatusBadRequest, code, nil)
 			return
 		}
 		agentLog(c, "log_test_print_station", strings.TrimSpace(body.StationID))
@@ -302,22 +308,22 @@ func registerPairWizardRoute(mux *http.ServeMux, configPath string, cfg **config
 			Code    string `json:"code"`
 		}
 		if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&body); err != nil {
-			writePairJSON(w, http.StatusBadRequest, map[string]string{"error": "无效的请求"})
+			writePairJSON(w, http.StatusBadRequest, map[string]string{"error_code": wizRequestIncomplete})
 			return
 		}
 		apiBase, err := normalizeAPIBase(body.APIBase)
 		if err != nil {
-			writePairJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			writeWizardError(w, nil, http.StatusBadRequest, wizAPIBaseInvalid, err)
 			return
 		}
 		code := strings.TrimSpace(body.Code)
 		if len(code) != 6 {
-			writePairJSON(w, http.StatusBadRequest, map[string]string{"error": "配对码须为 6 位数字"})
+			writePairJSON(w, http.StatusBadRequest, map[string]string{"error_code": wizPairCodeFormat})
 			return
 		}
 		for _, ch := range code {
 			if ch < '0' || ch > '9' {
-				writePairJSON(w, http.StatusBadRequest, map[string]string{"error": "配对码须为 6 位数字"})
+				writePairJSON(w, http.StatusBadRequest, map[string]string{"error_code": wizPairCodeFormat})
 				return
 			}
 		}
@@ -325,11 +331,11 @@ func registerPairWizardRoute(mux *http.ServeMux, configPath string, cfg **config
 		deviceID := deviceIDForPairing(configPath)
 		next, err := claim(apiBase, code, deviceID)
 		if err != nil {
-			writePairJSON(w, http.StatusBadRequest, map[string]string{"error": pairClaimUserError(err)})
+			writeWizardError(w, nil, http.StatusBadRequest, claimErrorCode(err), err)
 			return
 		}
 		if err := savePairConfig(configPath, next); err != nil {
-			writePairJSON(w, http.StatusInternalServerError, map[string]string{"error": "保存配置失败: " + err.Error()})
+			writeWizardError(w, nil, http.StatusInternalServerError, wizConfigSaveFailed, err)
 			return
 		}
 		if cfg != nil {

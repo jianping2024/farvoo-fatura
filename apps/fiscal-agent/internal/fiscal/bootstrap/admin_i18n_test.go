@@ -176,9 +176,6 @@ func TestAdminSettingsI18nUniqueWriters(t *testing.T) {
 	if strings.Contains(html, "function escapeHtml") {
 		t.Fatal("escapeHtml duplicate must be folded into escHtml")
 	}
-	if n := strings.Count(html, "function cloudSyncFailText"); n != 1 {
-		t.Fatalf("cloudSyncFailText once, got %d", n)
-	}
 	if strings.Contains(html, "label: '门店与税务'") || strings.Contains(html, "s.label") {
 		t.Fatal("wizard steps must use settings.nav.* via s.nav, not a second label field")
 	}

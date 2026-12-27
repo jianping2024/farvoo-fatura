@@ -312,7 +312,7 @@
         var url = '/api/printers' + (forceRefresh ? '?refresh=1' : '');
         return fetch(url).then(function (r) {
           return r.json().then(function (j) {
-            if (!r.ok) throw new Error((j && j.error) || 'printers');
+            if (!r.ok) throw new Error((j && j.error_code) || 'printers');
             return j;
           });
         });
@@ -478,7 +478,7 @@
           if (scanGen !== printerScanGen) return;
           printerScanInFlight = false;
           updateScanHint();
-          err.textContent = t('scan_load_failed');
+          err.textContent = t('err_printer_scan_failed');
           hint.textContent = '';
           throw new Error('printers');
         });
@@ -517,7 +517,7 @@
       function applyStationsResponse(res) {
         if (!res.ok) {
           stationsWarn.classList.remove('hidden');
-          stationsWarn.textContent = (res.j && res.j.error) ? res.j.error : t('stations_load_failed');
+          stationsWarn.textContent = MesaWizardUI.formatError(ui, res.j);
           stations = [];
           return;
         }
@@ -542,7 +542,7 @@
               return;
             }
           } else {
-            err.textContent = t('scan_load_failed');
+            err.textContent = t('err_printer_scan_failed');
             hint.textContent = '';
           }
           if (settled[1].status === 'fulfilled') {
@@ -550,7 +550,7 @@
           } else {
             stations = [];
             stationsWarn.classList.remove('hidden');
-            stationsWarn.textContent = t('stations_reach_failed');
+            stationsWarn.textContent = t('pair_service_unreachable');
           }
           printerScanInFlight = false;
           updateScanHint();
@@ -563,7 +563,7 @@
         fetch('/api/setup-state')
           .then(function (r) {
             return r.json().then(function (j) {
-              if (!r.ok) throw new Error((j && j.error) || 'state');
+              if (!r.ok) throw new Error((j && j.error_code) || 'state');
               return j;
             });
           })
@@ -674,7 +674,7 @@
         var takeoverBtn = document.getElementById('takeoverBtn');
         MesaWizardUI.setTakeoverVisible(takeoverBtn, false);
         if (!window.MesaWizardUI) {
-          err.textContent = t('save_failed') + ' (wizard-ui-shared.js)';
+          err.textContent = t('pair_service_unreachable');
           return;
         }
         var station_printers = MesaWizardUI.collectFromRows(document, { draft: draftMappings });
@@ -701,7 +701,7 @@
         MesaWizardUI.postSetup(station_printers)
           .then(function (res) {
             if (!res.ok) {
-              err.textContent = MesaWizardUI.formatSaveError(ui, res.j, res.status);
+              err.textContent = MesaWizardUI.formatError(ui, res.j);
               if (MesaWizardUI.isStationMappingConflict(res) && takeoverBtn) {
                 MesaWizardUI.setTakeoverVisible(takeoverBtn, true);
                 takeoverBtn.onclick = function () {
@@ -710,7 +710,7 @@
                   MesaWizardUI.postSetup(station_printers, { forceTakeover: true })
                     .then(function (takeRes) {
                       if (!takeRes.ok) {
-                        err.textContent = MesaWizardUI.formatSaveError(ui, takeRes.j, takeRes.status);
+                        err.textContent = MesaWizardUI.formatError(ui, takeRes.j);
                         return;
                       }
                       applySaveOk(takeRes);
@@ -751,7 +751,7 @@
           })
         }).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
           .then(function (res) {
-            if (!res.ok) { testErr.textContent = res.j.error || t('test_failed'); return; }
+            if (!res.ok) { testErr.textContent = MesaWizardUI.formatError(ui, res.j); return; }
             testSent.textContent = t('test_sent');
             document.getElementById('testConfirmBlock').classList.remove('hidden');
           }).catch(function () { testErr.textContent = t('pair_service_unreachable'); })

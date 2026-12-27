@@ -2,14 +2,12 @@ package api
 
 import (
 	"encoding/json"
-	"errors"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
 
 	"farvoo-fiscal-agent/internal/fiscal/domain"
-	"farvoo-fiscal-agent/internal/fiscal/service"
 	"farvoo-fiscal-agent/internal/fiscal/store"
 )
 
@@ -105,11 +103,6 @@ func handleGetFiscalDocument(w http.ResponseWriter, r *http.Request, deps Handle
 	}
 	detail, err := deps.Fiscal.GetInvoiceDetail(r.PathValue("documentId"))
 	if err != nil {
-		var ce *service.CodedError
-		if errors.As(err, &ce) && ce.Code == "not_found" {
-			writeErr(w, http.StatusNotFound, "not_found", ce.Msg)
-			return
-		}
 		writeCoded(w, err)
 		return
 	}
@@ -243,11 +236,6 @@ func handleReprint(w http.ResponseWriter, r *http.Request, deps HandlerDeps) {
 	body.OperatorID = id
 	res, err := deps.Fiscal.ReprintDocument(r.Context(), documentID, body.OperatorID, body.StationID)
 	if err != nil {
-		var ce *service.CodedError
-		if errors.As(err, &ce) && ce.Code == "not_found" {
-			writeErr(w, http.StatusNotFound, "not_found", ce.Msg)
-			return
-		}
 		writeCoded(w, err)
 		return
 	}
@@ -310,11 +298,6 @@ func handleCreditNote(w http.ResponseWriter, r *http.Request, deps HandlerDeps) 
 		Lines:               body.Lines,
 	})
 	if err != nil {
-		var ce *service.CodedError
-		if errors.As(err, &ce) && ce.Code == service.ErrCodeNotFound {
-			writeErr(w, http.StatusNotFound, "not_found", ce.Msg)
-			return
-		}
 		writeCoded(w, err)
 		return
 	}
@@ -376,11 +359,6 @@ func handleDebitNote(w http.ResponseWriter, r *http.Request, deps HandlerDeps) {
 		Lines:               body.Lines,
 	})
 	if err != nil {
-		var ce *service.CodedError
-		if errors.As(err, &ce) && ce.Code == service.ErrCodeNotFound {
-			writeErr(w, http.StatusNotFound, "not_found", ce.Msg)
-			return
-		}
 		writeCoded(w, err)
 		return
 	}
@@ -444,11 +422,6 @@ func handleReceipt(w http.ResponseWriter, r *http.Request, deps HandlerDeps) {
 		Reason:              body.Reason,
 	})
 	if err != nil {
-		var ce *service.CodedError
-		if errors.As(err, &ce) && ce.Code == service.ErrCodeNotFound {
-			writeErr(w, http.StatusNotFound, "not_found", ce.Msg)
-			return
-		}
 		writeCoded(w, err)
 		return
 	}
@@ -488,11 +461,6 @@ func handleAnnulProforma(w http.ResponseWriter, r *http.Request, deps HandlerDep
 	// Dispatch by document_type: PF → AnnulProforma; GR → AnnulDeliveryNote; GT → AnnulTransportNote.
 	detail, err := deps.Fiscal.GetInvoiceDetail(documentID)
 	if err != nil {
-		var ce *service.CodedError
-		if errors.As(err, &ce) && (ce.Code == service.ErrCodeNotFound || ce.Code == "not_found") {
-			writeErr(w, http.StatusNotFound, "not_found", ce.Msg)
-			return
-		}
 		writeCoded(w, err)
 		return
 	}
@@ -515,11 +483,6 @@ func handleAnnulProforma(w http.ResponseWriter, r *http.Request, deps HandlerDep
 		})
 	}
 	if err != nil {
-		var ce *service.CodedError
-		if errors.As(err, &ce) && ce.Code == service.ErrCodeNotFound {
-			writeErr(w, http.StatusNotFound, "not_found", ce.Msg)
-			return
-		}
 		writeCoded(w, err)
 		return
 	}
