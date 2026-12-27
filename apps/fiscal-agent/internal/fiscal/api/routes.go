@@ -12,6 +12,7 @@ import (
 	"farvoo-fiscal-agent/internal/fiscal/billsync"
 	"farvoo-fiscal-agent/internal/fiscal/domain"
 	"farvoo-fiscal-agent/internal/fiscal/service"
+	"farvoo-fiscal-agent/internal/fiscal/software"
 	"farvoo-fiscal-agent/internal/fiscal/store"
 )
 
@@ -81,7 +82,7 @@ func (deps HandlerDeps) guardAuto(h http.HandlerFunc) http.HandlerFunc {
 func registerFiscalRoutes(mux *http.ServeMux, deps HandlerDeps) {
 	g := deps.guardAuto
 	mux.HandleFunc("GET /local/v1/health", g(func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "module": "fiscal"})
+		writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "module": "fiscal", "version": software.Version()})
 	}))
 	mux.HandleFunc("GET /local/v1/setup/status", g(func(w http.ResponseWriter, r *http.Request) {
 		handleSetupStatus(w, r, deps)

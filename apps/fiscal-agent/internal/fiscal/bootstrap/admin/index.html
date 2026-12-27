@@ -315,6 +315,12 @@
     .sidebar .user-name { font-size: 0.8125rem; font-weight: 600; color: #e8f2ec; }
     .sidebar .foot button { color: rgba(200,224,212,.55); padding-left: 0; font-size: 0.78rem; }
     .sidebar .foot button:hover { color: #e8f2ec; background: transparent; filter: none; transform: none; }
+    .app-version { font-size: 0.72rem; line-height: 1.2; letter-spacing: 0.02em; font-variant-numeric: tabular-nums; }
+    .app-version:empty { display: none; }
+    .login-card .app-version { margin-top: 1rem; text-align: center; color: var(--muted); }
+    .sidebar .foot .app-version { margin-top: 0.5rem; color: rgba(200,224,212,.45); }
+    .settings-app-version { margin-left: auto; font-size: 0.82rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+    .settings-app-version strong { color: var(--ink); font-weight: 600; }
     /* ONLY shell chrome for cash-drawer: fixed dock bottom-left of content (not nav, not topbars). */
     .main-chrome {
       position: fixed;
@@ -758,6 +764,7 @@
           <input id="loginPairLabel" placeholder="如：吧台电脑" data-i18n="settings.terminals.pair_label_ph" data-i18n-attr="placeholder" style="margin-bottom:0.75rem" /></div>
         <button type="button" id="btnLoginPairTerminal" style="width:100%" data-i18n="settings.terminals.pair_submit">确认，登记这台电脑</button>
       </div>
+      <div class="app-version" id="loginAppVersion"></div>
     </div>
   </section>
 
@@ -781,6 +788,7 @@
         </div>
         <button type="button" class="ghost" id="btnChangePin" style="color:#cfe3d7;padding-left:0;margin-top:0.2rem" data-i18n="settings.ops.change_pin">修改 PIN</button>
         <button type="button" class="ghost" id="btnLogout" style="color:#cfe3d7;padding-left:0" data-i18n="common.logout">退出</button>
+        <div class="app-version" id="sidebarAppVersion"></div>
       </div>
     </aside>
 
@@ -1150,6 +1158,7 @@
                 <div class="setup-dashboard" id="setupDashboard" role="status"></div>
                 <div class="panel-footer">
                   <button type="button" class="secondary" id="btnRefreshSetup" data-i18n="settings.refresh">刷新状态</button>
+                  <span class="settings-app-version" id="settingsAppVersionWrap" hidden><span data-i18n="settings.app_version">系统版本</span> <strong id="settingsAppVersion"></strong></span>
                 </div>
               </div>
               <div class="field ui-locale-field">
@@ -7078,6 +7087,29 @@
     });
   };
 
+  function formatAppVersion(v) {
+    const s = String(v || '').trim();
+    if (!s) return '';
+    return /^\d/.test(s) ? 'v' + s : s;
+  }
+
+  async function loadAppVersion() {
+    try {
+      const data = await j('GET', '/local/v1/health');
+      const text = formatAppVersion(data && data.version);
+      if (!text) return;
+      const loginEl = $('#loginAppVersion');
+      if (loginEl) loginEl.textContent = text;
+      const sideEl = $('#sidebarAppVersion');
+      if (sideEl) sideEl.textContent = text;
+      const settingsEl = $('#settingsAppVersion');
+      if (settingsEl) settingsEl.textContent = text;
+      const settingsWrap = $('#settingsAppVersionWrap');
+      if (settingsWrap) settingsWrap.hidden = false;
+    } catch (_) {}
+  }
+
+  void loadAppVersion();
   void loadUILocale();
   void loadLoginOperators();
 
