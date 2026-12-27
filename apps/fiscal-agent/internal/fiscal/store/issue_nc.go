@@ -57,8 +57,8 @@ type origInvoiceRow struct {
 }
 
 type origLineRow struct {
-	ID, ProductCode, ProductDescription, DisplayName string
-	LineNumber                                        int
+	ID, ProductCode, ProductEAN, ProductDescription, DisplayName string
+	LineNumber int
 	Quantity, UnitOfMeasure, UnitPriceGross           string
 	LineGross, DiscountAmount, VATRate, TaxCode, TaxExemptionCode, TaxExemptionReason, ProductType string
 }
@@ -393,7 +393,7 @@ func loadOriginalInvoice(tx *sql.Tx, storeID, invoiceID string) (*origInvoiceRow
 }
 
 func loadOriginalLines(tx *sql.Tx, invoiceID string) ([]origLineRow, error) {
-	rows, err := tx.Query(`SELECT id, line_number, product_code, product_description, COALESCE(display_name,''),
+	rows, err := tx.Query(`SELECT id, line_number, product_code, COALESCE(product_ean,''), product_description, COALESCE(display_name,''),
 		quantity, unit_of_measure, unit_price_gross, line_gross, discount_amount,
 		vat_rate, tax_code, COALESCE(tax_exemption_code,''), COALESCE(tax_exemption_reason,''), product_type
 		FROM invoice_lines WHERE invoice_id = ? ORDER BY line_number`, invoiceID)
@@ -404,7 +404,7 @@ func loadOriginalLines(tx *sql.Tx, invoiceID string) ([]origLineRow, error) {
 	var out []origLineRow
 	for rows.Next() {
 		var l origLineRow
-		if err := rows.Scan(&l.ID, &l.LineNumber, &l.ProductCode, &l.ProductDescription, &l.DisplayName,
+		if err := rows.Scan(&l.ID, &l.LineNumber, &l.ProductCode, &l.ProductEAN, &l.ProductDescription, &l.DisplayName,
 			&l.Quantity, &l.UnitOfMeasure, &l.UnitPriceGross, &l.LineGross, &l.DiscountAmount,
 			&l.VATRate, &l.TaxCode, &l.TaxExemptionCode, &l.TaxExemptionReason, &l.ProductType); err != nil {
 			return nil, err

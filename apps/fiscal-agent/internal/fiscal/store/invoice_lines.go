@@ -15,6 +15,7 @@ import (
 type preparedLine struct {
 	LineNumber         int
 	ProductCode        string
+	ProductEAN         string // frozen from the catalog (new sale) or the original line (NC, ND)
 	ProductDescription string
 	DisplayName        string
 	Quantity           string
@@ -89,16 +90,31 @@ func toPrintLines(lines []preparedLine) []fiscalprint.LineAmounts {
 	return out
 }
 
+// insertSaleLines stores the lines of a new sale document (FT/FS/FR, PF, GR, GT) with each product's
+// current EAN.
+func insertSaleLines(tx *sql.Tx, invoiceID, taxRegion string, lines []preparedLine) error {
+	for _, ln := range lines {
+		var err error
+		if ln.ProductEAN, err = productEAN(tx, ln.ProductCode); err != nil {
+			return fmt.Errorf("store: line %d EAN: %w", ln.LineNumber, err)
+		}
+		if _, err := insertInvoiceLine(tx, invoiceID, taxRegion, ln); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // insertInvoiceLine is the ONLY INSERT writer for invoice_lines.
 func insertInvoiceLine(tx *sql.Tx, invoiceID, taxRegion string, ln preparedLine) (string, error) {
 	id := uuid.NewString()
 	_, err := tx.Exec(`INSERT INTO invoice_lines (
-		id, invoice_id, line_number, product_code, product_description, display_name,
+		id, invoice_id, line_number, product_code, product_ean, product_description, display_name,
 		quantity, unit_of_measure, unit_price_gross, line_before_discount, discount_amount,
 		unit_price_net, line_gross, line_net, line_tax,
 		vat_rate, tax_type, tax_country_region, tax_code, tax_exemption_code, tax_exemption_reason, product_type
-	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'IVA', ?, ?, ?, ?, ?)`,
-		id, invoiceID, ln.LineNumber, ln.ProductCode, ln.ProductDescription, nullStr(ln.DisplayName),
+	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'IVA', ?, ?, ?, ?, ?)`,
+		id, invoiceID, ln.LineNumber, ln.ProductCode, nullStr(ln.ProductEAN), ln.ProductDescription, nullStr(ln.DisplayName),
 		ln.Quantity, ln.UnitOfMeasure, ln.UnitPriceGross, ln.LineBeforeDiscount, ln.DiscountAmount,
 		ln.UnitPriceNet, ln.LineGross, ln.LineNet, ln.LineTax,
 		ln.VATRate, taxRegion, ln.TaxCode, nullStr(ln.TaxExemptionCode), nullStr(ln.TaxExemptionReason), ln.ProductType)

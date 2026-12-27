@@ -35,6 +35,8 @@ type FiscalProductRow struct {
 	TaxCode        string `json:"tax_code"`
 	Source         string `json:"source"`
 	Active         int    `json:"active"`
+
+	Barcodes []ProductBarcode `json:"barcodes"`
 }
 
 // LocalProductInput is input for UpsertLocalFiscalProduct (ONLY LOCAL product write).
@@ -45,7 +47,13 @@ type LocalProductInput struct {
 	UnitPriceGross string
 	VATRate        string // percent "23.00"
 	TaxCode        string
+
+	Create   bool            // a new product: refuse a code that already exists
+	Barcodes *[]BarcodeInput // full list, saved with the product; nil leaves them as they are
 }
+
+// ErrProductExists: a new product was given the code of an existing one.
+var ErrProductExists = errors.New("store: product_code already exists")
 
 // CleanProductText is the ONLY product SAF-T text rule (both product writes and bill sync
 // ingest): saft_name falls back to display_name, then product_code (1..60) and saft_name
@@ -159,14 +167,22 @@ func (d *DB) UpsertLocalFiscalProduct(in LocalProductInput) (*FiscalProductRow, 
 	}
 	now := time.Now().UTC().Format(time.RFC3339)
 
+	tx, err := d.SQL.Begin()
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
 	var id, source string
-	err = d.SQL.QueryRow(`SELECT id, source FROM fiscal_products WHERE product_code = ?`, in.ProductCode).Scan(&id, &source)
+	err = tx.QueryRow(`SELECT id, source FROM fiscal_products WHERE product_code = ?`, in.ProductCode).Scan(&id, &source)
 	if err == nil && source == "REMOTE_SYNC" {
 		return nil, fmt.Errorf("store: product_code %q owned by REMOTE_SYNC", in.ProductCode)
 	}
+	if err == nil && in.Create {
+		return nil, ErrProductExists
+	}
 	if errors.Is(err, sql.ErrNoRows) {
 		id = uuid.NewString()
-		_, err = d.SQL.Exec(`
+		_, err = tx.Exec(`
 			INSERT INTO fiscal_products(
 				id, product_code, category_id, display_name, name_pt, name_en, saft_name,
 				product_type, unit_of_measure, unit_price_gross, vat_rate, tax_code,
@@ -180,7 +196,7 @@ func (d *DB) UpsertLocalFiscalProduct(in LocalProductInput) (*FiscalProductRow, 
 	} else if err != nil {
 		return nil, err
 	} else {
-		_, err = d.SQL.Exec(`
+		_, err = tx.Exec(`
 			UPDATE fiscal_products SET display_name = ?, name_pt = ?, saft_name = ?,
 				unit_price_gross = ?, vat_rate = ?, tax_code = ?, source = 'LOCAL', updated_at = ?
 			WHERE product_code = ? AND source = 'LOCAL'`,
@@ -189,6 +205,14 @@ func (d *DB) UpsertLocalFiscalProduct(in LocalProductInput) (*FiscalProductRow, 
 		if err != nil {
 			return nil, err
 		}
+	}
+	if in.Barcodes != nil {
+		if err := setProductBarcodes(tx, id, *in.Barcodes, now); err != nil {
+			return nil, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
 	}
 	return d.GetFiscalProductByCode(in.ProductCode)
 }
@@ -213,7 +237,11 @@ func (d *DB) ListFiscalProducts(limit int) ([]FiscalProductRow, error) {
 		}
 		out = append(out, r)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	return out, d.loadBarcodes(out)
 }
 
 // GetFiscalProductByCode loads one product by code.
@@ -230,7 +258,11 @@ func (d *DB) GetFiscalProductByCode(code string) (*FiscalProductRow, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &r, nil
+	one := []FiscalProductRow{r}
+	if err := d.loadBarcodes(one); err != nil {
+		return nil, err
+	}
+	return &one[0], nil
 }
 
 // TaxCodeFromVATPercent maps percent strings to SAF-T tax codes.

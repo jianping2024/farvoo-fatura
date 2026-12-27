@@ -5,7 +5,7 @@
 //	POST /local/v1/fiscal-documents          (station_id required when Agent PrintBytesFn is live)
 //	POST /local/v1/fiscal-documents/manual   (catalog/temp lines → IssueManualFT)
 //	GET  /local/v1/products
-//	POST /local/v1/products                  (LOCAL only)
+//	POST /local/v1/products                  (LOCAL only; barcodes = full list, create refuses an existing code)
 //	GET  /local/v1/customers
 //	POST /local/v1/customers                 (LOCAL only; not consumidor final)
 //	GET  /local/v1/fiscal-documents            (?page & page_size & from & to & q & document_type)

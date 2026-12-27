@@ -107,6 +107,16 @@
     label { display: block; font-size: 0.82rem; color: var(--muted); margin: 0 0 0.35rem; font-weight: 600; }
     .field { margin: 0 0 0.85rem; }
     .hint { color: var(--muted); font-size: 0.85rem; line-height: 1.5; }
+    .barcode-add { display: flex; gap: 0.5rem; }
+    .barcode-add input { flex: 1; min-width: 0; }
+    .barcode-add button { width: auto; flex-shrink: 0; }
+    .barcode-list { list-style: none; margin: 0.5rem 0; padding: 0; }
+    .barcode-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.75rem; padding: 0.4rem 0.5rem; border-bottom: 1px solid var(--line); }
+    .barcode-list li.field-invalid { background: #fff1f1; }
+    .barcode-list code { flex: 1; min-width: 9rem; overflow-wrap: anywhere; }
+    .barcode-list label { display: inline-flex; align-items: center; gap: 0.3rem; margin: 0; font-size: 0.85rem; }
+    .barcode-list input { width: auto; margin: 0; }
+    .barcode-list button { width: auto; padding: 0.2rem 0.5rem; font-size: 0.85rem; }
     .sync-status {
       margin-top: 0.75rem; padding: 0.65rem 0.75rem; border-radius: 10px;
       font-size: 0.9rem; font-weight: 600; line-height: 1.4; border: 1px solid var(--line);
@@ -1058,7 +1068,7 @@
           <div class="admin-list-toolbar">
             <div class="admin-list-toolbar__search">
               <label for="productsSearch" data-i18n="common.search">搜索</label>
-              <input id="productsSearch" placeholder="编码 / 名称" data-i18n="products.search_ph" data-i18n-attr="placeholder" autocomplete="off" />
+              <input id="productsSearch" placeholder="编码 / 名称 / 条码" data-i18n="products.search_ph" data-i18n-attr="placeholder" autocomplete="off" />
             </div>
             <div class="admin-list-toolbar__actions">
               <button type="button" class="btn-toolbar btn-toolbar--icon" id="btnRefreshProducts" data-i18n="common.refresh" data-i18n-attr="aria-label title" aria-label="刷新" title="刷新">↻</button>
@@ -1066,7 +1076,7 @@
           </div>
           <div class="table-scroll">
             <table class="list-table">
-              <thead><tr><th data-i18n="col.code">编码</th><th data-i18n="common.name">名称</th><th data-i18n="col.price">售价</th><th>IVA</th></tr></thead>
+              <thead><tr><th data-i18n="col.code">编码</th><th data-i18n="common.name">名称</th><th data-i18n="product.field.barcodes">条码</th><th data-i18n="col.price">售价</th><th>IVA</th></tr></thead>
               <tbody id="productsTbody"></tbody>
             </table>
           </div>
@@ -1700,7 +1710,7 @@
       </div>
       <div class="sheet-body">
         <div id="pickerSearchBlock">
-          <div class="field"><label data-i18n="picker.search">检索</label><input id="pickerSearch" placeholder="名称或编码" data-i18n="picker.search_ph" data-i18n-attr="placeholder" autocomplete="off" /></div>
+          <div class="field"><label data-i18n="picker.search">检索</label><input id="pickerSearch" placeholder="名称、编码或条码" data-i18n="picker.search_ph" data-i18n-attr="placeholder" autocomplete="off" /></div>
           <div id="pickerList" style="max-height:12rem;overflow:auto;margin:0.75rem 0"></div>
           <button type="button" class="secondary" id="btnShowProductCreate" style="margin-bottom:0.75rem" data-i18n="picker.create_link">没有？新建商品</button>
         </div>
@@ -1715,6 +1725,15 @@
             <div class="field"><label data-i18n="product.field.price">售价（含税）</label><input id="pPrice" placeholder="4.50" /></div>
           </div>
           <div class="field"><label>IVA %</label><select id="pVat"></select></div>
+          <div class="field">
+            <label for="pBarcode" data-i18n="product.field.barcodes">条码</label>
+            <div class="barcode-add" id="pBarcodeAdd">
+              <input id="pBarcode" autocomplete="off" placeholder="扫码，或输入后按回车" data-i18n="product.barcode_ph" data-i18n-attr="placeholder" />
+              <button type="button" class="secondary" id="btnAddBarcode" data-i18n="product.barcode_add">添加</button>
+            </div>
+            <ul id="pBarcodeList" class="barcode-list"></ul>
+            <p class="hint" data-i18n="product.barcode_hint">排在最上面的标准条码（EAN）会写进税务文件，店内码不会</p>
+          </div>
         </div>
       </div>
       <div class="sheet-foot">
@@ -4534,6 +4553,7 @@
     $('#pSaft').value = '';
     $('#pPrice').value = '';
     $('#pVat').value = DEFAULT_PRODUCT_VAT;
+    setProductBarcodeRows([]);
   }
 
   function fillProductFields(p) {
@@ -4542,6 +4562,44 @@
     $('#pSaft').value = p.saft_name || '';
     $('#pPrice').value = p.unit_price_gross || '';
     $('#pVat').value = productVatOrDefault(p.vat_rate);
+    setProductBarcodeRows((p.barcodes || []).map(b => ({ barcode: b.barcode, internal: b.kind === 'INTERNAL', is_primary: b.is_primary })));
+  }
+
+  /** Barcodes in the product form, in the order they are saved. The Agent checks them on save. */
+  let productBarcodeRows = [];
+  function setProductBarcodeRows(rows) {
+    productBarcodeRows = rows;
+    $('#pBarcode').value = '';
+    renderProductBarcodeRows();
+  }
+
+  function renderProductBarcodeRows() {
+    const locked = $('#pBarcode').disabled;
+    $('#pBarcodeList').innerHTML = productBarcodeRows.map((b, i) =>
+      '<li data-barcode-row="' + i + '"><code>' + escHtml(b.barcode) + '</code>' +
+      (b.is_primary ? '<span class="badge done">' + escHtml(FiscalAdminI18n.t('product.barcode_primary')) + '</span>' : '') +
+      '<label><input type="checkbox" data-barcode-internal' + (b.internal ? ' checked' : '') + (locked ? ' disabled' : '') + ' />' +
+      escHtml(FiscalAdminI18n.t('product.barcode_internal')) + '</label>' +
+      (locked ? '' :
+        (i > 0 ? '<button type="button" class="secondary" data-barcode-top>' + escHtml(FiscalAdminI18n.t('product.barcode_top')) + '</button>' : '') +
+        '<button type="button" class="secondary" data-barcode-remove>' + escHtml(FiscalAdminI18n.t('product.barcode_remove')) + '</button>') +
+      '</li>').join('');
+  }
+
+  /** Any change may move the EAN to another row; only the Agent decides, so drop the mark until saved. */
+  function changeProductBarcodeRows(rows) {
+    productBarcodeRows = rows.map(b => ({ barcode: b.barcode, internal: b.internal, is_primary: false }));
+    renderProductBarcodeRows();
+  }
+
+  /** Scanners end with Enter. Also called on save, so a typed code is never lost. */
+  function addTypedBarcode() {
+    const code = $('#pBarcode').value.trim();
+    $('#pBarcode').value = '';
+    if (code && !productBarcodeRows.some(b => b.barcode === code)) {
+      changeProductBarcodeRows(productBarcodeRows.concat({ barcode: code, internal: false }));
+      $('#pBarcodeList').lastElementChild.scrollIntoView({ block: 'nearest' });
+    }
   }
 
   function readProductFields() {
@@ -4550,7 +4608,9 @@
       display_name: $('#pName').value.trim(),
       saft_name: $('#pSaft').value.trim(),
       unit_price_gross: $('#pPrice').value.trim(),
-      vat_rate: $('#pVat').value.trim()
+      vat_rate: $('#pVat').value.trim(),
+      create: productWorkbenchMode !== 'edit',
+      barcodes: productBarcodeRows.map(b => ({ barcode: b.barcode, internal: b.internal }))
     };
   }
 
@@ -4561,7 +4621,8 @@
     return catalogProducts.filter(p =>
       String(p.product_code || '').toLowerCase().includes(q) ||
       String(p.display_name || '').toLowerCase().includes(q) ||
-      String(p.saft_name || '').toLowerCase().includes(q)
+      String(p.saft_name || '').toLowerCase().includes(q) ||
+      (p.barcodes || []).some(b => b.barcode.toLowerCase().includes(q) || b.lookup_key === q.padStart(14, '0'))
     );
   }
 
@@ -4592,10 +4653,13 @@
 
   /** ONLY lock/unlock for product workbench fields (REMOTE_SYNC is view-only). */
   function setProductFieldsLocked(locked) {
-    ['pCode', 'pName', 'pSaft', 'pPrice', 'pVat'].forEach(id => {
+    ['pCode', 'pName', 'pSaft', 'pPrice', 'pVat', 'pBarcode'].forEach(id => {
       const el = $('#' + id);
       if (el) el.disabled = !!locked;
     });
+    $('#pBarcodeAdd').classList.toggle('hidden', !!locked);
+    // The code identifies the product: changing it would create a second one.
+    if (productWorkbenchMode === 'edit') $('#pCode').disabled = true;
   }
 
   /** ONLY entry to open product workbench (order pick / catalog create / edit). */
@@ -4648,7 +4712,7 @@
     } else if (mode === 'pick') {
       try { $('#pickerSearch').focus(); } catch (_) { /* ignore */ }
     } else {
-      try { $('#pCode').focus(); } catch (_) { /* ignore */ }
+      try { $(mode === 'edit' ? '#pName' : '#pCode').focus(); } catch (_) { /* ignore */ }
     }
   }
 
@@ -4673,27 +4737,37 @@
 
   /** ONLY POST /local/v1/products writer from Admin UI. */
   async function saveProductFromFields() {
+    addTypedBarcode();
     const body = readProductFields();
     if (!body.product_code || !body.display_name || !body.unit_price_gross) {
       toast(FiscalAdminI18n.t('product.toast.need_fields'), 'error');
       return null;
     }
     clearSAFTTextField(PRODUCT_SAFT_FIELDS);
+    let saved;
     try {
-      await j('POST', '/local/v1/products', body);
+      saved = await j('POST', '/local/v1/products', body);
     } catch (er) {
       focusSAFTTextField(er, PRODUCT_SAFT_FIELDS);
+      if (er && er.barcode) {
+        const row = $('[data-barcode-row="' + productBarcodeRows.findIndex(b => b.barcode === er.barcode) + '"]');
+        if (row) { row.classList.add('field-invalid'); row.scrollIntoView({ block: 'nearest' }); }
+      }
       throw er;
     }
     await refreshProducts();
-    const data = await j('GET', buildProductsQueryPath(body.product_code, 1, 1));
-    return (data.products || []).find(x => x.product_code === body.product_code) || body;
+    return saved;
+  }
+
+  function productBarcodeSummary(p) {
+    const list = p.barcodes || [];
+    return list.length ? list[0].barcode + (list.length > 1 ? ' +' + (list.length - 1) : '') : '—';
   }
 
   async function refreshProducts() {
     initProductListPanel();
     const tbody = $('#productsTbody');
-    tbody.innerHTML = '<tr><td colspan="4" class="hint">' + FiscalAdminI18n.t('common.loading') + '</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="5" class="hint">' + FiscalAdminI18n.t('common.loading') + '</td></tr>';
     if (productListPaginationCtrl) productListPaginationCtrl.setDisabled(true);
     const q = ($('#productsSearch') && $('#productsSearch').value) || '';
     const data = await j('GET', buildProductsQueryPath(q, productListPage, productListPageSize));
@@ -4710,12 +4784,12 @@
     }
     if (!list.length) {
       const term = String(q || '').trim();
-      tbody.innerHTML = '<tr><td colspan="4" class="hint">' +
+      tbody.innerHTML = '<tr><td colspan="5" class="hint">' +
         (term ? FiscalAdminI18n.t('products.empty_match') : FiscalAdminI18n.t('products.empty')) + '</td></tr>';
       return;
     }
     tbody.innerHTML = list.map(p =>
-      '<tr class="clickable" data-product-code="' + escHtml(p.product_code) + '"><td>' + escHtml(p.product_code) + '</td><td>' + escHtml(p.display_name) + '</td><td>' + escHtml(p.unit_price_gross) +
+      '<tr class="clickable" data-product-code="' + escHtml(p.product_code) + '"><td>' + escHtml(p.product_code) + '</td><td>' + escHtml(p.display_name) + '</td><td>' + escHtml(productBarcodeSummary(p)) + '</td><td>' + escHtml(p.unit_price_gross) +
         '</td><td>' + escHtml(fmtVatPercent(p.vat_rate)) + '</td></tr>'
     ).join('');
   }
@@ -5994,7 +6068,8 @@
     $('#btnSaveProduct').textContent = FiscalAdminI18n.t('picker.save_add');
     clearProductFields();
     const q = $('#pickerSearch').value.trim();
-    if (q) $('#pName').value = q;
+    if (/^\d{8,14}$/.test(q)) { $('#pBarcode').value = q; addTypedBarcode(); }
+    else if (q) $('#pName').value = q;
     try { $('#pCode').focus(); } catch (_) { /* ignore */ }
   };
 
@@ -6009,6 +6084,25 @@
   });
 
   $('#btnClosePicker').onclick = () => closeProductWorkbench();
+
+  $('#pBarcode').addEventListener('keydown', e => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    addTypedBarcode();
+  });
+  $('#btnAddBarcode').onclick = () => { addTypedBarcode(); $('#pBarcode').focus(); };
+  $('#pBarcodeList').addEventListener('change', e => {
+    if (!e.target.matches('[data-barcode-internal]')) return;
+    const at = Number(e.target.closest('li').dataset.barcodeRow);
+    changeProductBarcodeRows(productBarcodeRows.map((b, i) => (i === at ? { barcode: b.barcode, internal: e.target.checked } : b)));
+  });
+  $('#pBarcodeList').addEventListener('click', e => {
+    const btn = e.target.closest('[data-barcode-top], [data-barcode-remove]');
+    if (!btn) return;
+    const at = Number(btn.closest('li').dataset.barcodeRow);
+    const rest = productBarcodeRows.filter((_, i) => i !== at);
+    changeProductBarcodeRows(btn.matches('[data-barcode-top]') ? [productBarcodeRows[at]].concat(rest) : rest);
+  });
 
   $('#btnCloseInvoiceDetail').onclick = () => closeInvoiceDetail();
   $('#invoiceDetailBody').addEventListener('click', e => {

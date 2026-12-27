@@ -68,6 +68,9 @@ func handleUpsertProduct(w http.ResponseWriter, r *http.Request, deps HandlerDep
 		UnitPriceGross string `json:"unit_price_gross"`
 		VATRate        string `json:"vat_rate"`
 		TaxCode        string `json:"tax_code"`
+
+		Create   bool                  `json:"create"`
+		Barcodes *[]store.BarcodeInput `json:"barcodes"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeErr(w, http.StatusBadRequest, "bad_json", err.Error())
@@ -76,10 +79,27 @@ func handleUpsertProduct(w http.ResponseWriter, r *http.Request, deps HandlerDep
 	row, err := deps.Fiscal.UpsertLocalProduct(store.LocalProductInput{
 		ProductCode: body.ProductCode, DisplayName: body.DisplayName, SaftName: body.SaftName,
 		UnitPriceGross: body.UnitPriceGross, VATRate: body.VATRate, TaxCode: body.TaxCode,
+		Create: body.Create, Barcodes: body.Barcodes,
 	})
 	if err != nil {
 		if strings.Contains(err.Error(), "REMOTE_SYNC") {
 			writeErr(w, http.StatusConflict, "product_conflict", err.Error())
+			return
+		}
+		if errors.Is(err, store.ErrProductExists) {
+			writeErr(w, http.StatusConflict, "product_exists", err.Error())
+			return
+		}
+		var be *domain.BarcodeError
+		if errors.As(err, &be) {
+			status := http.StatusBadRequest
+			if be.Reason == domain.BarcodeReasonInUse {
+				status = http.StatusConflict
+			}
+			writeJSON(w, status, map[string]any{
+				"error": be.Reason, "message": be.Error(), "barcode": be.Barcode,
+				"product_code": be.ProductCode, "product_name": be.ProductName,
+			})
 			return
 		}
 		if writeSAFTTextErr(w, err) {

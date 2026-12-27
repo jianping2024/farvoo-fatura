@@ -700,8 +700,8 @@ func TestAdminHTMLProductWorkbenchUnique(t *testing.T) {
 	if !strings.Contains(adminHTML, `class="clickable" data-product-code="`) {
 		t.Fatal("product list rows must be clickable via data-product-code")
 	}
-	if strings.Count(adminHTML, `colspan="4" class="hint">' + FiscalAdminI18n.t('common.loading')`) != 1 {
-		t.Fatal("product list loading colspan must be 4")
+	if strings.Count(adminHTML, `colspan="5" class="hint">' + FiscalAdminI18n.t('common.loading')`) != 1 {
+		t.Fatal("product list loading colspan must be 5")
 	}
 	if n := strings.Count(adminHTML, `class="ghost sheet-close"`); n != 11 {
 		t.Fatalf("every Admin modal needs one sheet-close, got %d", n)
