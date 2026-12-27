@@ -3286,11 +3286,8 @@
   function cloudSyncFailText(er) {
     const code = er && er.error ? String(er.error) : '';
     const msg = er && er.message ? String(er.message) : '';
-    const keyed = ['ops_activate_pending', 'taxpayer_missing', 'cloud_not_paired', 'fiscal_profile_missing', 'network', 'signer_not_ready'];
+    const keyed = ['ops_activate_pending', 'taxpayer_missing', 'cloud_not_paired', 'cloud_pairing_rejected', 'fiscal_profile_missing', 'network', 'signer_not_ready'];
     if (keyed.indexOf(code) >= 0) return FiscalAdminI18n.t('cloud.fail.' + code);
-    if (code === 'unauthorized' || /pairing|not configured|JWT/i.test(msg)) {
-      return FiscalAdminI18n.t('cloud.fail.unauthorized');
-    }
     return FiscalAdminI18n.fmt('cloud.fail.generic', { msg: msg || code || '—' });
   }
 
