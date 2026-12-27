@@ -331,15 +331,17 @@
     .sidebar .foot .app-version { margin-top: 0.5rem; color: rgba(200,224,212,.45); }
     .settings-app-version { margin-left: auto; font-size: 0.82rem; color: var(--muted); font-variant-numeric: tabular-nums; }
     .settings-app-version strong { color: var(--ink); font-weight: 600; }
-    /* ONLY shell chrome for cash-drawer: fixed dock bottom-left of content (not nav, not topbars). */
+    /* Right column: content scrolls above, the cash-drawer dock keeps its own row below. */
+    .main-col { display: flex; flex-direction: column; min-width: 0; min-height: 0; height: 100%; }
+    /* ONLY shell chrome for cash-drawer: bottom row of the content column, so it never covers a list. */
     .main-chrome {
-      position: fixed;
-      left: calc(224px + 1.75rem);
-      bottom: 1.25rem;
-      z-index: 30;
-      margin: 0;
-      display: block;
+      flex: 0 0 3.5rem;
+      display: flex; align-items: center;
+      padding: 0 1.75rem;
+      background: var(--paper);
+      border-top: 1px solid var(--line);
     }
+    .main-chrome[hidden] { display: none; }
     /* Size/affordance only — uses primary button level (no secondary ghost). */
     .main-chrome .btn-drawer {
       font-size: 0.9rem;
@@ -347,19 +349,15 @@
       min-height: 44px;
       padding: 0.7rem 1.2rem;
       border-radius: 10px;
-      box-shadow: 0 2px 0 rgba(6,42,32,.35), 0 6px 18px rgba(11,61,46,.32);
-    }
-    .main-chrome .btn-drawer:hover {
-      box-shadow: 0 2px 0 rgba(6,42,32,.35), 0 8px 22px rgba(11,61,46,.4);
     }
 
     /* ── Main area ── */
     /* ONLY content scrollport (full right column so scrollbar stays at window edge). */
     .main-scroll {
-      min-width: 0; min-height: 0; height: 100%;
+      flex: 1 1 auto; min-width: 0; min-height: 0;
       overflow-y: auto;
     }
-    .main { padding: 1.5rem 1.75rem 5rem; max-width: 980px; min-width: 0; }
+    .main { padding: 1.5rem 1.75rem; max-width: 980px; min-width: 0; }
     .topbar {
       display: flex; justify-content: space-between; align-items: center;
       gap: 1rem; margin-bottom: 1.25rem; flex-wrap: wrap;
@@ -749,8 +747,9 @@
         height: auto; min-height: 100%; overflow: visible;
       }
       .sidebar { height: auto; overflow: visible; }
-      .main-scroll { height: auto; overflow: visible; }
-      .main-chrome { left: 1.75rem; }
+      .main-col { height: auto; }
+      .main-scroll { overflow: visible; }
+      .main-chrome { position: sticky; bottom: 0; z-index: 30; }
       .split, .mode-pick { grid-template-columns: 1fr; }
       #view-order { height: auto; }
       #view-order .panel { max-height: none; }
@@ -820,11 +819,9 @@
       </div>
     </aside>
 
+    <div class="main-col">
     <div class="main-scroll" id="mainScroll">
     <main class="main">
-      <div class="main-chrome" id="mainChrome" hidden>
-        <button type="button" class="btn-drawer" id="btnOpenCashDrawer" data-i18n="drawer.open">开钱箱</button>
-      </div>
       <section class="view" id="view-order">
         <div class="topbar">
           <h1 data-i18n="orders.new">开票</h1>
@@ -1050,7 +1047,7 @@
           <button type="button" id="btnNewCustomer" data-i18n="customers.new">新建客户</button>
         </div>
         <div class="panel hidden" id="customerForm">
-          <h2 data-i18n="customers.new">新建客户</h2>
+          <h2 id="customerFormTitle" data-i18n="customers.new">新建客户</h2>
           <div class="split">
             <div class="field"><label>NIF</label><input id="cNif" placeholder="123456789" /></div>
             <div class="field"><label data-i18n="common.name">名称</label><input id="cName" placeholder="Cliente Demo" /></div>
@@ -1459,6 +1456,10 @@
         </div>
       </section>
     </main>
+    </div>
+    <div class="main-chrome" id="mainChrome" hidden>
+      <button type="button" class="btn-drawer" id="btnOpenCashDrawer" data-i18n="drawer.open">开钱箱</button>
+    </div>
     </div>
   </div>
 
@@ -3200,7 +3201,12 @@
 
   function fillCustomerNameFromCatalog(nif, nameEl) {
     const c = catalogCustomers.find(x => x.customer_tax_id === nifDigits(nif));
-    if (c && nameEl) nameEl.value = c.company_name;
+    if (c && nameEl && !customerNameMissing(c)) nameEl.value = c.company_name;
+  }
+
+  /** ONLY test for a saved customer without a name: the server stores the NIF instead (domain.BuyerName). */
+  function customerNameMissing(c) {
+    return c.company_name === c.customer_tax_id;
   }
 
   /** ONLY NIF field binder: blur → Mod-11 toast; change → catalog name fill. */
@@ -4831,9 +4837,34 @@
       return;
     }
     tbody.innerHTML = list.map(c =>
-      '<tr><td>' + escHtml(c.customer_tax_id) + '</td><td>' + escHtml(c.company_name) +
-        '</td><td class="col-actions hint">—</td></tr>'
+      '<tr><td>' + escHtml(c.customer_tax_id) + '</td><td>' +
+        (customerNameMissing(c)
+          ? '<span class="badge wait">' + escHtml(FiscalAdminI18n.t('customers.name_missing')) + '</span>'
+          : escHtml(c.company_name)) +
+        '</td><td class="col-actions">' + (isIdentifiedNif(c.customer_tax_id)
+          ? '<button type="button" class="secondary btn-sm" data-edit-customer="' + escHtml(c.customer_tax_id) + '">' +
+            escHtml(FiscalAdminI18n.t('common.edit')) + '</button>'
+          : '—') + '</td></tr>'
     ).join('');
+    tbody.querySelectorAll('[data-edit-customer]').forEach(b => {
+      b.onclick = () => openCustomerForm(list.find(c => c.customer_tax_id === b.dataset.editCustomer));
+    });
+  }
+
+  let editingCustomer = null;
+
+  /** ONLY opener of the customer form: a saved customer to edit, or null for a new one. */
+  function openCustomerForm(c) {
+    editingCustomer = c;
+    const title = $('#customerFormTitle');
+    title.dataset.i18n = c ? 'customers.edit' : 'customers.new';
+    title.textContent = FiscalAdminI18n.t(title.dataset.i18n);
+    $('#cNif').value = c ? c.customer_tax_id : '';
+    $('#cNif').readOnly = !!c;
+    $('#cName').value = c && !customerNameMissing(c) ? c.company_name : '';
+    clearSAFTTextField(CUSTOMER_SAFT_FIELDS);
+    $('#customerForm').classList.remove('hidden');
+    $(c ? '#cName' : '#cNif').focus();
   }
 
   /** ONLY reprint API path (list + detail + order buttons). */
@@ -5352,7 +5383,7 @@
     const sid = requireStation();
     const nif = $('#invNif').value.trim();
     if (!assertCustomerNifOrToast(nif)) return;
-    const name = $('#invName').value.trim() || 'Consumidor Final';
+    const name = $('#invName').value.trim(); // empty: the server names the buyer (domain.BuyerName)
     const pay = $('#invPay').value.trim() || 'CASH';
     const docType = ($('#docType').value || DEFAULT_SALE_DOC);
     const isPf = docType === 'PF';
@@ -6364,7 +6395,7 @@
       closeProductWorkbench();
   });
 
-  $('#btnNewCustomer').onclick = () => $('#customerForm').classList.remove('hidden');
+  $('#btnNewCustomer').onclick = () => openCustomerForm(null);
   $('#btnCancelCustomer').onclick = () => $('#customerForm').classList.add('hidden');
 
   $('#btnSaveCustomer').onclick = () => withBusy($('#btnSaveCustomer'), FiscalAdminI18n.t('common.saving'), async () => {
@@ -6376,7 +6407,10 @@
       }
       clearSAFTTextField(CUSTOMER_SAFT_FIELDS);
       try {
+        // The save replaces the whole record, so an edit sends back the fields this form does not show.
+        const { address_detail, city, postal_code, country, email } = editingCustomer || {};
         await j('POST', '/local/v1/customers', {
+          address_detail, city, postal_code, country, email,
           customer_tax_id: tax,
           company_name: $('#cName').value.trim()
         });

@@ -335,9 +335,7 @@ func normalizeCustomer(c domain.CustomerInput) domain.CustomerInput {
 	if c.TaxID == "" {
 		c.TaxID = "999999990"
 	}
-	if c.CompanyName == "" {
-		c.CompanyName = "Consumidor Final"
-	}
+	c.CompanyName = domain.BuyerName(c.TaxID, c.CompanyName)
 	if c.Country == "" {
 		c.Country = "PT"
 	}

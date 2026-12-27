@@ -61,10 +61,7 @@ func (d *DB) UpsertLocalCustomer(in LocalCustomerInput) (*CustomerRow, error) {
 		return nil, err
 	}
 	in.CompanyName, in.AddressDetail, in.City, in.PostalCode = text.CompanyName, text.AddressDetail, text.City, text.PostalCode
-	name := strings.TrimSpace(in.CompanyName)
-	if name == "" {
-		name = tax
-	}
+	name := domain.BuyerName(tax, in.CompanyName)
 	addr := strings.TrimSpace(in.AddressDetail)
 	if addr == "" {
 		addr = "Desconhecido"
@@ -181,10 +178,7 @@ func (d *DB) ensureCustomerIDTx(tx *sql.Tx, c domain.CustomerInput) (string, err
 	}
 	id = uuid.NewString()
 	now := time.Now().UTC().Format(time.RFC3339)
-	name := strings.TrimSpace(c.CompanyName)
-	if name == "" {
-		name = tax
-	}
+	name := domain.BuyerName(tax, c.CompanyName)
 	_, err = tx.Exec(`INSERT INTO customers (
 		id, customer_tax_id, company_name, address_detail, city, postal_code, country,
 		account_id, self_billing_indicator, completeness_status, created_at, updated_at

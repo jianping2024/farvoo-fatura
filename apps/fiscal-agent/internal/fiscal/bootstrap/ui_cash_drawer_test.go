@@ -50,17 +50,13 @@ func TestAdminCashDrawerUniqueWriters(t *testing.T) {
 
 func TestAdminCashDrawerDockBottomLeftPrimary(t *testing.T) {
 	html := adminHTML
-	if strings.Count(html, `position: fixed`) < 1 {
-		t.Fatal("drawer dock must use position fixed")
+	// Its own row after the scrolling content: a floating dock covered the invoice list.
+	scroll, end, dock := strings.Index(html, `id="mainScroll"`), strings.Index(html, `</main>`), strings.Index(html, `id="mainChrome"`)
+	if scroll < 0 || !(scroll < end && end < dock) {
+		t.Fatal("drawer dock must come after #mainScroll content, not inside it")
 	}
-	if strings.Count(html, `left: calc(224px + 1.75rem)`) != 1 {
-		t.Fatal("ONLY one desktop left: calc(224px + 1.75rem) for drawer dock")
-	}
-	if strings.Count(html, `.main-chrome { left: 1.75rem; }`) != 1 {
-		t.Fatal("ONLY one narrow-screen .main-chrome left override")
-	}
-	if !strings.Contains(html, `bottom: 1.25rem`) {
-		t.Fatal("drawer dock must sit near viewport bottom")
+	if !strings.Contains(html, `flex: 0 0 3.5rem;`) {
+		t.Fatal("drawer dock must take its own row")
 	}
 	// Must be primary button level — not secondary ghost.
 	if strings.Contains(html, `class="secondary btn-drawer"`) || strings.Contains(html, `class="btn-drawer secondary"`) {

@@ -165,9 +165,10 @@ func applyManualRecipient(snap *domain.SaleSnapshot, in catalog.ManualIssueInput
 	if p := strings.TrimSpace(in.CustomerPostalCode); p != "" {
 		snap.Customer.PostalCode = p
 	}
+	// The typed name, not the sales default: validateGRCustomer must see a missing name.
+	snap.Customer.CompanyName = strings.TrimSpace(in.CustomerName)
 	if !vatPayer {
 		snap.Customer.TaxID = ""
-		snap.Customer.CompanyName = strings.TrimSpace(in.CustomerName)
 	}
 }
 

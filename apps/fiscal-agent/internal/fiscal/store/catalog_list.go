@@ -134,7 +134,7 @@ func (d *DB) ListCustomersPaged(q CatalogListQuery) (*CustomerListResult, error)
 	offset := (page - 1) * pageSize
 
 	selectQuery := `
-		SELECT id, customer_tax_id, company_name, address_detail, city, postal_code, country, completeness_status ` +
+		SELECT id, customer_tax_id, company_name, address_detail, city, postal_code, country, COALESCE(email,''), completeness_status ` +
 		where + ` ORDER BY company_name LIMIT ? OFFSET ?`
 	selectArgs := append(append([]any{}, args...), pageSize, offset)
 
@@ -147,7 +147,7 @@ func (d *DB) ListCustomersPaged(q CatalogListQuery) (*CustomerListResult, error)
 	items := []CustomerRow{}
 	for rows.Next() {
 		var r CustomerRow
-		if err := rows.Scan(&r.ID, &r.CustomerTaxID, &r.CompanyName, &r.AddressDetail, &r.City, &r.PostalCode, &r.Country, &r.Completeness); err != nil {
+		if err := rows.Scan(&r.ID, &r.CustomerTaxID, &r.CompanyName, &r.AddressDetail, &r.City, &r.PostalCode, &r.Country, &r.Email, &r.Completeness); err != nil {
 			return nil, err
 		}
 		items = append(items, r)

@@ -245,6 +245,20 @@ func TestManualTransport_NonVATRecipientName(t *testing.T) {
 				t.Fatalf("%s name %q: want %s, got %v", docType, bad, service.ErrCodeRecipientNameRequired, err)
 			}
 		}
+		// A VAT payer's NIF does not stand in for the name either.
+		vatPayer := true
+		in := manualTransportInput("bad-vat-"+docType, docType, "Consumidor Final")
+		in.RecipientIsVATPayer, in.CustomerNIF = &vatPayer, "517535009"
+		var err error
+		if docType == "GR" {
+			_, err = svc.IssueManualDeliveryNote(context.Background(), in, "op-demo-cashier", "", domain.LoopbackFiscalTerminalID, "127.0.0.1")
+		} else {
+			_, err = svc.IssueManualTransportNote(context.Background(), in, "op-demo-cashier", "", domain.LoopbackFiscalTerminalID, "127.0.0.1")
+		}
+		var ce *service.CodedError
+		if !errors.As(err, &ce) || ce.Code != service.ErrCodeRecipientNameRequired {
+			t.Fatalf("%s VAT payer without a name: got %v", docType, err)
+		}
 		if len(ct.docs) != 0 {
 			t.Fatalf("%s: AT must not be called (%d calls)", docType, len(ct.docs))
 		}
