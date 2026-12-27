@@ -214,7 +214,7 @@ func dumpDocument(t *testing.T, out *strings.Builder, db *store.DB, label, docID
 	fmt.Fprintf(out, "%s\n%q\n", js, fiscalprint.RenderESCPOS(&p))
 }
 
-var saftVolatile = regexp.MustCompile(`<(Hash|InvoiceDate|InvoiceStatusDate|SystemEntryDate|Period|DateCreated|StartDate|EndDate|ProductVersion|FiscalYear)>[^<]*<`)
+var saftVolatile = regexp.MustCompile(`<(Hash|InvoiceDate|InvoiceStatusDate|SystemEntryDate|TaxPointDate|Period|DateCreated|StartDate|EndDate|ProductVersion|FiscalYear)>[^<]*<`)
 
 func buildSAFT(t *testing.T, db *store.DB) string {
 	t.Helper()

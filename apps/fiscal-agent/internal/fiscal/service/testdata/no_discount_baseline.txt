@@ -240,7 +240,8 @@ FR FR2026DEMO01/2 gross=32.67 net=28.72 tax=3.95
 <Quantity>3</Quantity>
 <UnitOfMeasure>UN</UnitOfMeasure>
 <UnitPrice>8.840708</UnitPrice>
-<TaxPointDate>2026-12-25</TaxPointDate>
+<TaxPointDate>
+</TaxPointDate>
 <Description>Menu</Description>
 <CreditAmount>26.52</CreditAmount>
 <Tax>
@@ -257,7 +258,8 @@ FR FR2026DEMO01/2 gross=32.67 net=28.72 tax=3.95
 <Quantity>2</Quantity>
 <UnitOfMeasure>UN</UnitOfMeasure>
 <UnitPrice>1.097561</UnitPrice>
-<TaxPointDate>2026-12-25</TaxPointDate>
+<TaxPointDate>
+</TaxPointDate>
 <Description>Água</Description>
 <CreditAmount>2.20</CreditAmount>
 <Tax>
@@ -307,7 +309,8 @@ FR FR2026DEMO01/2 gross=32.67 net=28.72 tax=3.95
 <Quantity>3</Quantity>
 <UnitOfMeasure>UN</UnitOfMeasure>
 <UnitPrice>8.840708</UnitPrice>
-<TaxPointDate>2026-12-25</TaxPointDate>
+<TaxPointDate>
+</TaxPointDate>
 <Description>Menu</Description>
 <CreditAmount>26.52</CreditAmount>
 <Tax>
@@ -324,7 +327,8 @@ FR FR2026DEMO01/2 gross=32.67 net=28.72 tax=3.95
 <Quantity>2</Quantity>
 <UnitOfMeasure>UN</UnitOfMeasure>
 <UnitPrice>1.097561</UnitPrice>
-<TaxPointDate>2026-12-25</TaxPointDate>
+<TaxPointDate>
+</TaxPointDate>
 <Description>Água</Description>
 <CreditAmount>2.20</CreditAmount>
 <Tax>
@@ -374,7 +378,8 @@ FR FR2026DEMO01/2 gross=32.67 net=28.72 tax=3.95
 <Quantity>1.00</Quantity>
 <UnitOfMeasure>UN</UnitOfMeasure>
 <UnitPrice>10.162602</UnitPrice>
-<TaxPointDate>2026-12-25</TaxPointDate>
+<TaxPointDate>
+</TaxPointDate>
 <Description>Prato do dia</Description>
 <CreditAmount>10.16</CreditAmount>
 <Tax>
@@ -424,7 +429,8 @@ FR FR2026DEMO01/2 gross=32.67 net=28.72 tax=3.95
 <Quantity>4.00</Quantity>
 <UnitOfMeasure>UN</UnitOfMeasure>
 <UnitPrice>16.260163</UnitPrice>
-<TaxPointDate>2026-12-25</TaxPointDate>
+<TaxPointDate>
+</TaxPointDate>
 <Description>Vinho</Description>
 <CreditAmount>65.04</CreditAmount>
 <Tax>
@@ -441,7 +447,8 @@ FR FR2026DEMO01/2 gross=32.67 net=28.72 tax=3.95
 <Quantity>10.00</Quantity>
 <UnitOfMeasure>UN</UnitOfMeasure>
 <UnitPrice>1.769912</UnitPrice>
-<TaxPointDate>2026-12-25</TaxPointDate>
+<TaxPointDate>
+</TaxPointDate>
 <Description>Sopa</Description>
 <CreditAmount>17.70</CreditAmount>
 <Tax>
@@ -491,7 +498,8 @@ FR FR2026DEMO01/2 gross=32.67 net=28.72 tax=3.95
 <Quantity>1.00</Quantity>
 <UnitOfMeasure>UN</UnitOfMeasure>
 <UnitPrice>10.162602</UnitPrice>
-<TaxPointDate>2026-12-25</TaxPointDate>
+<TaxPointDate>
+</TaxPointDate>
 <Description>Prato do dia</Description>
 <CreditAmount>10.16</CreditAmount>
 <Tax>
@@ -541,7 +549,8 @@ FR FR2026DEMO01/2 gross=32.67 net=28.72 tax=3.95
 <Quantity>4.00</Quantity>
 <UnitOfMeasure>UN</UnitOfMeasure>
 <UnitPrice>16.260163</UnitPrice>
-<TaxPointDate>2026-12-25</TaxPointDate>
+<TaxPointDate>
+</TaxPointDate>
 <Description>Vinho</Description>
 <CreditAmount>65.04</CreditAmount>
 <Tax>
@@ -558,7 +567,8 @@ FR FR2026DEMO01/2 gross=32.67 net=28.72 tax=3.95
 <Quantity>10.00</Quantity>
 <UnitOfMeasure>UN</UnitOfMeasure>
 <UnitPrice>1.769912</UnitPrice>
-<TaxPointDate>2026-12-25</TaxPointDate>
+<TaxPointDate>
+</TaxPointDate>
 <Description>Sopa</Description>
 <CreditAmount>17.70</CreditAmount>
 <Tax>
@@ -608,7 +618,8 @@ FR FR2026DEMO01/2 gross=32.67 net=28.72 tax=3.95
 <Quantity>3.00</Quantity>
 <UnitOfMeasure>UN</UnitOfMeasure>
 <UnitPrice>0.752212</UnitPrice>
-<TaxPointDate>2026-12-25</TaxPointDate>
+<TaxPointDate>
+</TaxPointDate>
 <Description>Café</Description>
 <CreditAmount>2.26</CreditAmount>
 <Tax>
@@ -625,7 +636,8 @@ FR FR2026DEMO01/2 gross=32.67 net=28.72 tax=3.95
 <Quantity>7.00</Quantity>
 <UnitOfMeasure>UN</UnitOfMeasure>
 <UnitPrice>1.788618</UnitPrice>
-<TaxPointDate>2026-12-25</TaxPointDate>
+<TaxPointDate>
+</TaxPointDate>
 <Description>Coca-Cola</Description>
 <CreditAmount>12.52</CreditAmount>
 <Tax>
@@ -642,7 +654,8 @@ FR FR2026DEMO01/2 gross=32.67 net=28.72 tax=3.95
 <Quantity>2.00</Quantity>
 <UnitOfMeasure>UN</UnitOfMeasure>
 <UnitPrice>1.084906</UnitPrice>
-<TaxPointDate>2026-12-25</TaxPointDate>
+<TaxPointDate>
+</TaxPointDate>
 <Description>Pão</Description>
 <CreditAmount>2.17</CreditAmount>
 <Tax>
@@ -659,7 +672,8 @@ FR FR2026DEMO01/2 gross=32.67 net=28.72 tax=3.95
 <Quantity>1.00</Quantity>
 <UnitOfMeasure>UN</UnitOfMeasure>
 <UnitPrice>14.070796</UnitPrice>
-<TaxPointDate>2026-12-25</TaxPointDate>
+<TaxPointDate>
+</TaxPointDate>
 <Description>Bacalhau à Brás com um nome bastante comprido</Description>
 <CreditAmount>14.07</CreditAmount>
 <Tax>
@@ -709,7 +723,8 @@ FR FR2026DEMO01/2 gross=32.67 net=28.72 tax=3.95
 <Quantity>8.00</Quantity>
 <UnitOfMeasure>UN</UnitOfMeasure>
 <UnitPrice>17.654867</UnitPrice>
-<TaxPointDate>2026-12-25</TaxPointDate>
+<TaxPointDate>
+</TaxPointDate>
 <Description>Buffet livre</Description>
 <CreditAmount>141.24</CreditAmount>
 <Tax>
@@ -759,7 +774,8 @@ FR FR2026DEMO01/2 gross=32.67 net=28.72 tax=3.95
 <Quantity>3.00</Quantity>
 <UnitOfMeasure>UN</UnitOfMeasure>
 <UnitPrice>0.752212</UnitPrice>
-<TaxPointDate>2026-12-25</TaxPointDate>
+<TaxPointDate>
+</TaxPointDate>
 <Description>Café</Description>
 <CreditAmount>2.26</CreditAmount>
 <Tax>
@@ -776,7 +792,8 @@ FR FR2026DEMO01/2 gross=32.67 net=28.72 tax=3.95
 <Quantity>7.00</Quantity>
 <UnitOfMeasure>UN</UnitOfMeasure>
 <UnitPrice>1.788618</UnitPrice>
-<TaxPointDate>2026-12-25</TaxPointDate>
+<TaxPointDate>
+</TaxPointDate>
 <Description>Coca-Cola</Description>
 <CreditAmount>12.52</CreditAmount>
 <Tax>
@@ -793,7 +810,8 @@ FR FR2026DEMO01/2 gross=32.67 net=28.72 tax=3.95
 <Quantity>2.00</Quantity>
 <UnitOfMeasure>UN</UnitOfMeasure>
 <UnitPrice>1.084906</UnitPrice>
-<TaxPointDate>2026-12-25</TaxPointDate>
+<TaxPointDate>
+</TaxPointDate>
 <Description>Pão</Description>
 <CreditAmount>2.17</CreditAmount>
 <Tax>
@@ -810,7 +828,8 @@ FR FR2026DEMO01/2 gross=32.67 net=28.72 tax=3.95
 <Quantity>1.00</Quantity>
 <UnitOfMeasure>UN</UnitOfMeasure>
 <UnitPrice>14.070796</UnitPrice>
-<TaxPointDate>2026-12-25</TaxPointDate>
+<TaxPointDate>
+</TaxPointDate>
 <Description>Bacalhau à Brás com um nome bastante comprido</Description>
 <CreditAmount>14.07</CreditAmount>
 <Tax>
@@ -860,7 +879,8 @@ FR FR2026DEMO01/2 gross=32.67 net=28.72 tax=3.95
 <Quantity>8.00</Quantity>
 <UnitOfMeasure>UN</UnitOfMeasure>
 <UnitPrice>17.654867</UnitPrice>
-<TaxPointDate>2026-12-25</TaxPointDate>
+<TaxPointDate>
+</TaxPointDate>
 <Description>Buffet livre</Description>
 <CreditAmount>141.24</CreditAmount>
 <Tax>
