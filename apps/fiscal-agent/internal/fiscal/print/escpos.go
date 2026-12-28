@@ -286,6 +286,9 @@ func RenderESCPOSWithTemplate(p *Payload, tpl *TemplateConfig) []byte {
 			if p.Customer.TaxID != "" {
 				w(L.NIFClientePrefix + p.Customer.TaxID)
 			}
+			if p.Customer.Address != "" {
+				w(L.AddressPrefix + p.Customer.Address)
+			}
 			if strings.EqualFold(p.DocumentType, "GR") || strings.EqualFold(p.DocumentType, "GT") {
 				if a := strings.TrimSpace(p.Transport.ShipFromAddress); a != "" {
 					w("Carga: " + a)

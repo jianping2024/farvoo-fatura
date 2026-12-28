@@ -295,5 +295,7 @@ func handleIssueManualFT(w http.ResponseWriter, r *http.Request, deps HandlerDep
 		"print_status":    res.PrintStatus,
 		"issued_at":       res.IssuedAt.UTC().Format(time.RFC3339),
 		"idempotent_hit":  res.IdempotentHit,
+
+		"buyer_details_missing": res.BuyerDetailsMissing,
 	})
 }

@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -96,11 +97,11 @@ func TestSeriesCloseAndRecoverOverHTTP(t *testing.T) {
 	if got, _ := json.Marshal(st["recovery_series_types"]); string(got) != `["FT"]` {
 		t.Fatalf("recovery types %s", got)
 	}
-	issued := send(200, "POST", "fiscal-documents/manual", `{"request_id":"r1","station_id":"st","document_type":"FT","payment_method":"CASH",
+	issued := send(200, "POST", "fiscal-documents/manual", `{"request_id":"r1","station_id":"st","document_type":"FT","customer_nif":"509442013","payment_method":"CASH",
 		"lines":[{"display_name":"Menu","saft_name":"Menu","unit_price_gross":"9.50","vat_rate_percent":"13","quantity":"1"}],
 		"recovery":{"source":"M","series":"abc","number":"00001","date":"2026-02-20"}}`)
 	det := send(200, "GET", "fiscal-documents/"+issued["document_id"].(string), "")
-	if det["recovered_from"] != "FTM abc/00001" || det["issued_at"] != "2026-02-20" || det["recovered_at"] == nil {
+	if det["recovered_from"] != "FTM abc/00001" || det["issued_at"] != "2026-02-20" || det["recovered_at"] == nil || fmt.Sprint(det["buyer_details_missing"]) != "[name detail city postal_code]" {
 		t.Fatalf("detail %v", det)
 	}
 	// Found under its own number and under the original's.

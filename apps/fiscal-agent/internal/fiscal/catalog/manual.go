@@ -33,7 +33,7 @@ type ManualIssueInput struct {
 	DocumentType        string
 	CustomerNIF         string
 	CustomerName        string
-	CustomerAddress     string // GR/GT: required address detail
+	CustomerAddress     string // GR/GT: required; FT/FR: as far as the customer gives it
 	CustomerCity        string
 	CustomerPostalCode  string
 	PaymentMethod       string
@@ -49,7 +49,7 @@ type ManualIssueInput struct {
 	ShipFrom            domain.Address // GR/GT load point; zero → store address
 	ShipTo              domain.Address // GR/GT unload point; zero → customer address
 	MovementStartAt     string
-	RecipientIsVATPayer *bool  // GR/GT customer; nil → default true
+	RecipientIsVATPayer *bool  // GR/GT customer; nil → default true. FT/FR: true = personal NIF used for business
 	MovementPurpose     string // GT: transfer | customer
 	Recovery            *domain.Recovery // set: entered again from the original
 }
@@ -183,7 +183,9 @@ func BuildManualSaleSnapshot(db *store.DB, in ManualIssueInput) (domain.SaleSnap
 	if t := strings.TrimSpace(in.TableDisplayName); t != "" {
 		sale.DisplayMeta = map[string]string{"table_display_name": t}
 	}
-	if err := domain.ApplyBuyer(&sale, in.CustomerNIF, in.CustomerName); err != nil {
+	if err := domain.ApplyBuyer(&sale, domain.Buyer{NIF: in.CustomerNIF, Name: in.CustomerName,
+		Address: domain.Address{Detail: in.CustomerAddress, City: in.CustomerCity, PostalCode: in.CustomerPostalCode},
+		Business: in.RecipientIsVATPayer != nil && *in.RecipientIsVATPayer && (in.DocumentType == "FT" || in.DocumentType == "FR")}); err != nil {
 		return domain.SaleSnapshot{}, err
 	}
 	return sale, nil

@@ -164,6 +164,9 @@ func (d *DB) issueSaleInTx(tx *sql.Tx, signer Signer, p IssueParams, payloadHash
 	if err != nil {
 		return nil, err
 	}
+	if err := completeCustomerTx(tx, custID, cust); err != nil {
+		return nil, err
+	}
 	qr, err := compliance.BuildQR(compliance.QRInput{
 		IssuerNIF:              h.issuer.nif,
 		CustomerTaxID:          cust.TaxID,
@@ -209,6 +212,7 @@ func (d *DB) issueSaleInTx(tx *sql.Tx, signer Signer, p IssueParams, payloadHash
 		CustomerTaxID:             cust.TaxID,
 		CustomerName:              cust.CompanyName,
 		CustomerCountry:           cust.Country,
+		CustomerAddress:           cust.Address().String(),
 		Lines:                     toPrintLines(lines),
 		Buckets:                   total.Buckets,
 		NetTotal:                  netStr,
@@ -340,13 +344,13 @@ func normalizeCustomer(c domain.CustomerInput) domain.CustomerInput {
 		c.Country = "PT"
 	}
 	if c.AddressDetail == "" {
-		c.AddressDetail = "Desconhecido"
+		c.AddressDetail = domain.Unknown
 	}
 	if c.City == "" {
-		c.City = "Desconhecido"
+		c.City = domain.Unknown
 	}
 	if c.PostalCode == "" {
-		c.PostalCode = "Desconhecido"
+		c.PostalCode = domain.Unknown
 	}
 	return c
 }

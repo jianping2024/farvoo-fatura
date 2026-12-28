@@ -264,6 +264,7 @@ func releaseSaleSources(tx *sql.Tx, saleID, statusAt, operatorID string) error {
 type CorrectSaleParams struct {
 	AnnulParams
 	Buyer               domain.CustomerInput // from domain.ApplyBuyer
+	BuyerIsBusiness     bool
 	StationID           string
 	FiscalTerminalID    string
 	FiscalTerminalLabel string
@@ -283,7 +284,8 @@ func (d *DB) CorrectSale(_ context.Context, signer Signer, p CorrectSaleParams) 
 		Reason     string `json:"reason"`
 		TaxID      string `json:"tax_id"`
 		Name       string `json:"name"`
-	}{p.DocumentID, p.Reason, p.Buyer.TaxID, p.Buyer.CompanyName})
+		Address    string `json:"address,omitempty"`
+	}{p.DocumentID, p.Reason, p.Buyer.TaxID, p.Buyer.CompanyName, p.Buyer.Address().String()})
 	businessKey := p.StoreID + "|correct-sale|" + p.DocumentID + "|" + p.RequestID
 
 	tx, err := d.SQL.Begin()
@@ -337,10 +339,13 @@ func loadSaleToCorrect(tx *sql.Tx, p CorrectSaleParams) (IssueParams, error) {
 	}
 	buyer := p.Buyer
 	if buyer.TaxID == old.TaxID {
-		if buyer.CompanyName == old.CompanyName {
+		was := domain.CustomerInput{AddressDetail: old.AddressDetail, City: old.City, PostalCode: old.PostalCode, Country: old.Country}
+		if buyer.Address().IsZero() {
+			buyer.AddressDetail, buyer.City, buyer.PostalCode, buyer.Country = old.AddressDetail, old.City, old.PostalCode, old.Country
+		}
+		if buyer.CompanyName == old.CompanyName && buyer.Address() == was.Address() {
 			return IssueParams{}, refusal.New(refusal.CorrectionNoChange, "store: buyer is unchanged")
 		}
-		buyer.AddressDetail, buyer.City, buyer.PostalCode, buyer.Country = old.AddressDetail, old.City, old.PostalCode, old.Country
 	}
 
 	fix := &saleCorrection{replaces: replacedDocument{ID: orig.ID, InvoiceNo: orig.InvoiceNo}}
@@ -364,6 +369,7 @@ func loadSaleToCorrect(tx *sql.Tx, p CorrectSaleParams) (IssueParams, error) {
 			return IssueParams{}, fmt.Errorf("store: display_meta of %s: %w", orig.InvoiceNo, err)
 		}
 	}
+	snap.SetBuyerBusiness(p.BuyerIsBusiness)
 	if snap.Payments, err = copyPayments(tx, orig.ID); err != nil {
 		return IssueParams{}, err
 	}

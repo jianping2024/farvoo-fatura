@@ -105,7 +105,7 @@ async function issueFTAccount(amount) {
         product_code: 'DEMO1', display_name: 'Prato Demo', saft_name: 'Prato Demo',
         quantity: '1', unit_price_gross: amount, vat_rate: '0.23', product_type: 'P', unit_of_measure: 'UN',
       }],
-      customer: { tax_id: '509442013', company_name: 'Cliente Conta', country: 'PT' },
+      customer: { tax_id: '509442013', company_name: 'Cliente Conta', address_detail: 'Rua do Cliente 5', city: 'Porto', postal_code: '4000-001', country: 'PT' },
       payments: [{ method: 'ACCOUNT', amount }],
     },
   }));

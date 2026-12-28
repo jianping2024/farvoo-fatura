@@ -192,6 +192,7 @@ func (d *DB) issueReceiptInTx(tx *sql.Tx, signer Signer, p IssueRGParams, payMet
 		CustomerTaxID:             cust.TaxID,
 		CustomerName:              cust.CompanyName,
 		CustomerCountry:           cust.Country,
+		CustomerAddress:           cust.address(),
 		Lines:                     toPrintLines([]preparedLine{line}),
 		Buckets:                   buckets,
 		NetTotal:                  netStr,

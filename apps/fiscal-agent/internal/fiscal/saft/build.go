@@ -93,15 +93,13 @@ func Build(in BuildInput) (*BuildResult, error) {
 		}
 	}
 	for _, mov := range in.Movements {
-		c := saftCustomer(mov.Customer)
-		customers[c.ID] = c
+		addCustomer(customers, saftCustomer(mov.Customer))
 		for _, ln := range mov.Lines {
 			collectLine(mov.DocumentNumber, mov.MovementType, mov.SystemEntryDate, ln)
 		}
 	}
 	for _, inv := range in.Invoices {
-		c := saftCustomer(inv.Customer)
-		customers[c.ID] = c
+		addCustomer(customers, saftCustomer(inv.Customer))
 		for _, ln := range inv.Lines {
 			collectLine(inv.InvoiceNo, inv.DocumentType, inv.SystemEntryDate, ln)
 			if inv.Status == "A" {
@@ -131,12 +129,10 @@ func Build(in BuildInput) (*BuildResult, error) {
 		}
 	}
 	for _, pay := range in.Payments {
-		c := saftCustomer(pay.Customer)
-		customers[c.ID] = c
+		addCustomer(customers, saftCustomer(pay.Customer))
 	}
 	for _, wd := range in.WorkDocs {
-		c := saftCustomer(wd.Customer)
-		customers[c.ID] = c
+		addCustomer(customers, saftCustomer(wd.Customer))
 		for _, ln := range wd.Lines {
 			collectLine(wd.DocumentNumber, wd.WorkType, wd.SystemEntryDate, ln)
 		}
@@ -700,7 +696,7 @@ func xmlEscape(s string) string {
 }
 
 // unknown is the SAF-T value for a required field the source does not know.
-const unknown = "Desconhecido"
+const unknown = domain.Unknown
 
 // customerEntry is a document customer snapshot with its SAF-T identity resolved.
 type customerEntry struct {
@@ -729,6 +725,20 @@ func saftCustomer(c store.SAFTCustomer) customerEntry {
 	key := strings.ToLower(strings.Join([]string{name, c.AddressDetail, c.PostalCode, c.City, c.Country}, "|"))
 	sum := sha256.Sum256([]byte(key))
 	return customerEntry{ID: "C" + hex.EncodeToString(sum[:])[:12], SAFTCustomer: c}
+}
+
+// addCustomer lists a customer once: as on the last document, except that a document without the name or
+// address (a simplified invoice needs neither) does not hide what another one says.
+func addCustomer(customers map[string]customerEntry, c customerEntry) {
+	if seen, ok := customers[c.ID]; ok {
+		if c.CompanyName == c.CustomerTaxID {
+			c.CompanyName = seen.CompanyName
+		}
+		if c.AddressDetail == unknown || c.AddressDetail == "" {
+			c.AddressDetail, c.City, c.PostalCode, c.Country = seen.AddressDetail, seen.City, seen.PostalCode, seen.Country
+		}
+	}
+	customers[c.ID] = c
 }
 
 func vatRatePercent(vatRate string) string {
