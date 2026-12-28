@@ -3,10 +3,14 @@ package store
 import (
 	"database/sql"
 	"fmt"
+	"strings"
 
 	"farvoo-fiscal-agent/internal/fiscal/compliance"
 	"farvoo-fiscal-agent/internal/fiscal/domain"
 	fiscalprint "farvoo-fiscal-agent/internal/fiscal/print"
+	"farvoo-fiscal-agent/internal/fiscal/refusal"
+	"farvoo-fiscal-agent/internal/fiscal/vatexemption"
+	"farvoo-fiscal-agent/internal/fiscal/vatpercent"
 
 	"github.com/google/uuid"
 )
@@ -59,15 +63,58 @@ func buildLines(in []domain.SaleLine) ([]preparedLine, compliance.DocumentMoney,
 		if code == "" {
 			code = fmt.Sprintf("LINE%d", i+1)
 		}
+		exemptionCode, exemptionReason, err := lineTax(sl)
+		if err != nil {
+			return nil, compliance.DocumentMoney{}, refusal.AtLine(i+1, err)
+		}
 		ln := preparedLine{
 			LineNumber: i + 1, ProductCode: code, ProductDescription: sl.EffectiveSaftName(), DisplayName: sl.DisplayName,
 			Quantity: sl.Quantity, UnitOfMeasure: orDefault(sl.UnitOfMeasure, "UN"), UnitPriceGross: sl.UnitPriceGross,
 			VATRate: sl.VATRate, TaxCode: compliance.TaxCodeForRate(sl.VATRate), ProductType: orDefault(sl.ProductType, "P"),
+			TaxExemptionCode: exemptionCode, TaxExemptionReason: exemptionReason,
 		}
 		ln.setMoney(money[i])
 		lines = append(lines, ln)
 	}
 	return lines, total, nil
+}
+
+// lineTax is the ONLY tax gate of a new sale line: a mainland rate, and at 0% an official exemption
+// code, whose wording is frozen with the line. Above 0% no exemption is kept.
+func lineTax(sl domain.SaleLine) (code, reason string, err error) {
+	percent, err := vatpercent.FromDecimal(sl.VATRate)
+	if err != nil {
+		return "", "", refusal.New(refusal.VATRateInvalid, "store: %v", err)
+	}
+	if percent, err = vatpercent.Normalize(percent); err != nil {
+		return "", "", err
+	}
+	return exemptionFor(percent, sl.TaxExemptionCode)
+}
+
+// exemptionFor is the ONLY rule for products and lines: 0% needs a code of the official table.
+func exemptionFor(vatPercent, code string) (string, string, error) {
+	if vatPercent != "0.00" {
+		return "", "", nil
+	}
+	reason, ok := vatexemption.Mention(code)
+	if !ok {
+		return "", "", refusal.New(refusal.VATExemptionRequired, "store: 0%% IVA needs an exemption code, got %q", code)
+	}
+	return strings.TrimSpace(code), reason, nil
+}
+
+// assertReverseChargeBuyer refuses an invoice whose IVA the buyer owes when the buyer has no NIF.
+func assertReverseChargeBuyer(buyer domain.CustomerInput, lines []preparedLine) error {
+	if domain.HasBuyerNIF(buyer) {
+		return nil
+	}
+	for _, l := range lines {
+		if vatexemption.BuyerOwesTax(l.TaxExemptionCode) {
+			return refusal.AtLine(l.LineNumber, refusal.New(refusal.ExemptionNeedsBuyerNIF, "store: %s (%s) needs the buyer's NIF", l.TaxExemptionCode, l.TaxExemptionReason))
+		}
+	}
+	return nil
 }
 
 func orDefault(s, def string) string {
@@ -85,6 +132,7 @@ func toPrintLines(lines []preparedLine) []fiscalprint.LineAmounts {
 			Quantity: ln.Quantity, UnitPriceGross: ln.UnitPriceGross,
 			LineBeforeDiscount: ln.LineBeforeDiscount, DiscountAmount: ln.DiscountAmount,
 			LineGross: ln.LineGross, LineNet: ln.LineNet, LineTax: ln.LineTax, VATRate: ln.VATRate,
+			TaxExemptionCode: ln.TaxExemptionCode, TaxExemptionReason: ln.TaxExemptionReason,
 		})
 	}
 	return out

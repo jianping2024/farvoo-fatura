@@ -45,6 +45,8 @@ type IssueParams struct {
 	ProformaID          string    // optional; sale → one PF soft link
 	DeliveryNoteIDs     []string  // optional; FT → 1..N GR soft links
 	NowUTC              time.Time // injectable for tests
+
+	correction *saleCorrection // set only by CorrectSale
 }
 
 // IssueRecord is the committed fiscal document + ORIGINAL print job.
@@ -98,9 +100,22 @@ func (d *DB) IssueFT(ctx context.Context, signer Signer, p IssueParams) (*IssueR
 		return rec, nil
 	}
 
+	rec, err := d.issueSaleInTx(tx, signer, p, payloadHash, businessKey)
+	if err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return rec, nil
+}
+
+// issueSaleInTx numbers, signs and stores one sale document inside the caller's transaction
+// (IssueFT; CorrectSale, which also annuls the document it replaces).
+func (d *DB) issueSaleInTx(tx *sql.Tx, signer Signer, p IssueParams, payloadHash, businessKey string) (*IssueRecord, error) {
 	var tz, nif, legalName, businessName, addr, city, postal, taxRegion string
 	cert := software.CertificateNumber
-	err = tx.QueryRow(`SELECT timezone, tax_registration_number, legal_name, COALESCE(business_name,''),
+	err := tx.QueryRow(`SELECT timezone, tax_registration_number, legal_name, COALESCE(business_name,''),
 		address_detail, city, postal_code, tax_country_region
 		FROM taxpayer_settings WHERE store_id = ?`, p.StoreID).
 		Scan(&tz, &nif, &legalName, &businessName, &addr, &city, &postal, &taxRegion)
@@ -136,8 +151,15 @@ func (d *DB) IssueFT(ctx context.Context, signer Signer, p IssueParams) (*IssueR
 	invoiceNo := compliance.FormatInvoiceNo(string(p.DocType), seriesCode, seq)
 	atcud := compliance.FormatATCUD(validationCode, seq)
 
-	lines, total, err := buildLines(p.Snapshot.Lines)
-	if err != nil {
+	var lines []preparedLine
+	var total compliance.DocumentMoney
+	replaces := replacedDocument{}
+	if p.correction != nil {
+		lines, total, replaces = p.correction.lines, p.correction.total, p.correction.replaces
+	} else if lines, total, err = buildLines(p.Snapshot.Lines); err != nil {
+		return nil, err
+	}
+	if err := assertReverseChargeBuyer(p.Snapshot.Customer, lines); err != nil {
 		return nil, err
 	}
 	grossStr := compliance.Money2(total.Gross)
@@ -227,6 +249,8 @@ func (d *DB) IssueFT(ctx context.Context, signer Signer, p IssueParams) (*IssueR
 		Hash:                      hashB64,
 		HashControl:               hashControl,
 		InvoiceLocale:             p.InvoiceLocale,
+		ReplacedInvoiceNo:         replaces.InvoiceNo,
+		SupplyDate:                replaces.Date,
 	})
 	if err != nil {
 		return nil, err
@@ -249,9 +273,9 @@ func (d *DB) IssueFT(ctx context.Context, signer Signer, p IssueParams) (*IssueR
 		gross_total, net_total, tax_payable, customer_id, source_id,
 		software_certificate_number, source_system, source_sale_id, scope_type, scope_id,
 		fiscal_purpose, external_bill_id, display_meta_json, credited_gross_total, created_at,
-		fiscal_terminal_id, fiscal_terminal_label
+		fiscal_terminal_id, fiscal_terminal_label, replaces_invoice_id, supply_date
 	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'SIGNED', 'PENDING',
-		?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '0.00', ?, ?, ?)`,
+		?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '0.00', ?, ?, ?, ?, ?)`,
 		docID, p.StoreID, string(p.DocType), seriesID, seriesCode, seq, invoiceNo,
 		atcud, hashB64, hashControl, keyVersion, lastHash, qr,
 		invoiceDate, systemEntry,
@@ -259,12 +283,18 @@ func (d *DB) IssueFT(ctx context.Context, signer Signer, p IssueParams) (*IssueR
 		cert, nullStr(p.Snapshot.SourceSystem), nullStr(p.Snapshot.SourceSaleID),
 		nullStr(p.Snapshot.ScopeType), nullStr(p.Snapshot.ScopeID),
 		nullStr(p.Snapshot.FiscalPurpose), nullStr(p.Snapshot.ExternalBillID),
-		displayMetaJSON(p.Snapshot.DisplayMeta), nowRFC, termID, termLabel)
+		displayMetaJSON(p.Snapshot.DisplayMeta), nowRFC, termID, termLabel, nullStr(replaces.ID), nullStr(replaces.Date))
 	if err != nil {
 		return nil, fmt.Errorf("store: insert invoice: %w", err)
 	}
 
-	if err := insertSaleLines(tx, docID, taxRegion, lines); err != nil {
+	if p.correction != nil {
+		for _, ln := range lines { // copied with the EAN the replaced document had
+			if _, err := insertInvoiceLine(tx, docID, taxRegion, ln); err != nil {
+				return nil, err
+			}
+		}
+	} else if err := insertSaleLines(tx, docID, taxRegion, lines); err != nil {
 		return nil, err
 	}
 
@@ -286,7 +316,7 @@ func (d *DB) IssueFT(ctx context.Context, signer Signer, p IssueParams) (*IssueR
 		return nil, err
 	}
 	if p.DocType == domain.DocumentFT {
-		if err = linkDeliveryNotesInTx(tx, p.StoreID, docID, p.DeliveryNoteIDs, systemEntry, p.OperatorID); err != nil {
+		if err = linkDeliveryNotesInTx(tx, p.StoreID, docID, p.DeliveryNoteIDs, p.correction == nil, systemEntry); err != nil {
 			return nil, err
 		}
 	} else if len(p.DeliveryNoteIDs) > 0 {
@@ -312,10 +342,6 @@ func (d *DB) IssueFT(ctx context.Context, signer Signer, p IssueParams) (*IssueR
 		idemID, p.StoreID, p.RequestID, payloadHash, businessKey, docID, nowRFC)
 	if err != nil {
 		return nil, fmt.Errorf("store: idempotency: %w", err)
-	}
-
-	if err := tx.Commit(); err != nil {
-		return nil, err
 	}
 
 	return &IssueRecord{

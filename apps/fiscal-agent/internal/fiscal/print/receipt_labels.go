@@ -12,6 +12,8 @@ type ReceiptLabels struct {
 	NIFClientePrefix  string
 	OriginalDocPrefix string
 	ReasonPrefix      string
+	ReplacesPrefix    string // annulled document this one replaces
+	SupplyDatePrefix  string
 	MesaPrefix        string
 	ViaOriginal       string
 	ViaReprint        string
@@ -50,6 +52,8 @@ func receiptLabels(invoiceLocale string) ReceiptLabels {
 			NIFClientePrefix:  "Customer NIF: ",
 			OriginalDocPrefix: "Original doc: ",
 			ReasonPrefix:      "Reason: ",
+			ReplacesPrefix:    "Replaces annulled: ",
+			SupplyDatePrefix:  "Date of supply: ",
 			MesaPrefix:        "TABLE: ",
 			ViaOriginal:       "1st Copy - Original",
 			ViaReprint:        "2nd Copy - Reprint",
@@ -83,6 +87,8 @@ func receiptLabels(invoiceLocale string) ReceiptLabels {
 			NIFClientePrefix:  "NIF Cliente: ",
 			OriginalDocPrefix: "Documento original: ",
 			ReasonPrefix:      "Motivo: ",
+			ReplacesPrefix:    "Substitui (anulado): ",
+			SupplyDatePrefix:  "Data dos bens/serviços: ",
 			MesaPrefix:        "MESA: ",
 			ViaOriginal:       "1ª Via - Original",
 			ViaReprint:        "2ª Via - Reprint",

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Validate a SAF-T(PT) export covering every section (FT, NC, PF, GR, GT, RG, 0% exempt line)
+# Validate a SAF-T(PT) export covering every section (FT, NC, PF, GR, GT, RG, 0% exempt line) and a
+# database export with annulled and corrected documents
 # against the official AT schema apps/fiscal-agent/internal/fiscal/saft/testdata/SAFTPT1.04_01.xsd.
 #
 # The schema is XSD 1.1 (xs:assert), which xmllint cannot evaluate, so validation uses the
@@ -29,10 +30,13 @@ tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 fixture="$tmp/saft-fixture.xml"
 (cd "$AGENT" && SAFT_XSD_FIXTURE_OUT="$fixture" go test ./internal/fiscal/saft/ -run '^TestBuildLineAmountsNetAndSided$' -count=1 >/dev/null)
+corrected="$tmp/saft-annulled-corrected.xml"
+(cd "$AGENT" && SAFT_XSD_FIXTURE_OUT="$corrected" go test ./internal/fiscal/service/ -run '^TestSAFTWithAnnulledAndCorrected$' -count=1 >/dev/null)
+[[ -s "$corrected" ]] || { echo "fiscal-saft-xsd-check: annulled/corrected export not written" >&2; exit 1; }
 [[ -s "$fixture" ]] || { echo "fiscal-saft-xsd-check: fixture not written" >&2; exit 1; }
 
 # shellcheck disable=SC2086
-"$VENV/bin/python" -I - "$XSD" "$fixture" ${SAFT_XSD_CHECK_FILES:-} <<'PY'
+"$VENV/bin/python" -I - "$XSD" "$fixture" "$corrected" ${SAFT_XSD_CHECK_FILES:-} <<'PY'
 import sys
 import xmlschema
 

@@ -83,8 +83,15 @@ export function loginOperator(base, operatorId, pin = DEFAULT_PIN) {
     ['login', operatorId, pin],
     { FISCAL_UAT_BASE: base },
   );
-  const cookie = extractCookieFromOutput(out);
+  let cookie = extractCookieFromOutput(out);
   if (!cookie) throw new Error('login did not return cookie');
+  if (!JSON.parse(out.split('\n')[0]).pin_must_change) return cookie;
+  // The Agent wants a PIN of the operator's own: change it and back, so callers keep using `pin`.
+  const own = pin === '908172' ? '908173' : '908172';
+  for (const [from, to] of [[pin, own], [own, pin]]) {
+    const body = JSON.stringify({ old_pin: from, new_pin: to });
+    cookie = extractCookieFromOutput(runUat(['req', 'POST', '/local/v1/setup/change-pin', '--body', body, '--print-cookie', '1'], envWithCookie(base, cookie)));
+  }
   return cookie;
 }
 

@@ -53,8 +53,8 @@ func (s *FiscalService) ResolveAutoIssueContext() (AutoIssueContext, error) {
 // ProcessBillSyncJob is the ONLY service entry for a cloud job (billsync.Puller.ProcessJob): reprint an
 // existing document, or turn one checkout ticket into one signed invoice.
 // A ticket that was already issued returns its original document before anything else is checked, so
-// a resend with another NIF or after a credit note never signs twice. A refused ticket leaves
-// nothing behind; every retry starts from the payload it brings.
+// a resend with another NIF or after a credit note never signs twice. A refused ticket leaves no
+// document behind; every retry starts from the payload it brings.
 func (s *FiscalService) ProcessBillSyncJob(ctx context.Context, job billsync.CloudJob) (*domain.IssueResult, error) {
 	if s == nil || s.db == nil {
 		return nil, fmt.Errorf("fiscal: service not configured")
@@ -78,6 +78,9 @@ func (s *FiscalService) ProcessBillSyncJob(ctx context.Context, job billsync.Clo
 	if err != nil {
 		return nil, err
 	}
+	if err := s.applyTicketExemptions(&sale); err != nil {
+		return nil, err
+	}
 	aic, err := s.ResolveAutoIssueContext()
 	if err != nil {
 		return nil, mapBillSyncErr(err)
@@ -99,7 +102,45 @@ func (s *FiscalService) ProcessBillSyncJob(ctx context.Context, job billsync.Clo
 	return res, nil
 }
 
+// applyTicketExemptions gives every 0% dish the exemption reason the owner chose on the Products page:
+// the restaurant sends the rate but no reason. Dishes without one are saved, so the owner finds them
+// there, and the ticket is refused naming all of them; a retry after that goes through.
+func (s *FiscalService) applyTicketExemptions(sale *billsync.TicketSale) error {
+	reasons := map[string]string{}
+	var missing []string
+	for _, p := range sale.Products {
+		if p.VATRate != "0.00" {
+			continue
+		}
+		if _, _, err := s.db.UpsertFiscalProductByCode(p); err != nil {
+			return mapBillSyncErr(err)
+		}
+		row, err := s.db.GetFiscalProductByCode(p.ProductCode)
+		if err != nil {
+			return mapBillSyncErr(err)
+		}
+		if reasons[p.ProductCode] = row.TaxExemptionCode; row.TaxExemptionCode == "" {
+			missing = append(missing, fmt.Sprintf("%s (%s)", p.DisplayName, p.ProductCode))
+		}
+	}
+	if len(missing) > 0 {
+		return billsync.NewIngestError(billsync.CodeInvalidVATRate,
+			"0% IVA needs an exemption reason, set it in the invoicing program under Products: "+strings.Join(missing, "; "))
+	}
+	for i := range sale.Snapshot.Lines {
+		ln := &sale.Snapshot.Lines[i]
+		ln.TaxExemptionCode = reasons[ln.ProductCode]
+	}
+	return nil
+}
+
+// reprintForBillSync prints the ticket's valid document: the cloud may still hold the number of one
+// that was corrected here since.
 func (s *FiscalService) reprintForBillSync(ctx context.Context, documentID string) (*domain.IssueResult, error) {
+	documentID, err := s.db.CurrentDocumentID(documentID)
+	if err != nil {
+		return nil, mapBillSyncErr(err)
+	}
 	aic, err := s.ResolveAutoIssueContext()
 	if err != nil {
 		return nil, mapBillSyncErr(err)

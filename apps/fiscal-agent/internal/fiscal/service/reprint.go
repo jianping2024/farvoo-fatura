@@ -82,6 +82,8 @@ func (s *FiscalService) GetInvoiceDetail(documentID string) (*store.InvoiceDetai
 		}
 	}
 	switch {
+	case domain.IsSaleDocumentType(d.DocumentType) && d.DocumentStatus == domain.WorkStatusAnnulled:
+		// Nothing left to credit, debit or receive.
 	case store.IsCreditableOriginalDocumentType(d.DocumentType):
 		rem, err := s.db.CreditRemainingForInvoice(documentID)
 		if err != nil {
@@ -186,6 +188,11 @@ func (s *FiscalService) GetInvoiceDetail(documentID string) (*store.InvoiceDetai
 			return d, err
 		}
 		d.Lines = lines
+	}
+	if domain.IsSaleDocumentType(d.DocumentType) || d.DocumentType == domain.DocumentRG {
+		if err := s.db.LoadSaleCorrectionState(d); err != nil {
+			return d, err
+		}
 	}
 	if domain.IsSaleDocumentType(d.DocumentType) {
 		ref, err := s.db.ProformaRefForSale(documentID)

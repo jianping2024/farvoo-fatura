@@ -27,6 +27,8 @@ type LoginResult struct {
 	DisplayName  string
 	Role         string
 	SessionEpoch int
+
+	PINMustChange bool
 }
 
 // OpsFiscalEntitled is the ONLY Ops-open gate for first-admin bootstrap (scheme A):
@@ -86,15 +88,12 @@ func (s *FiscalService) LoginOperator(ctx context.Context, storeID, operatorID, 
 	if err := s.db.VerifyOperatorPIN(storeID, operatorID, pin, clientIP); err != nil {
 		return nil, err
 	}
-	var name, role string
-	var epoch int
-	err := s.db.SQL.QueryRow(`SELECT display_name, role, session_epoch FROM operators WHERE store_id=? AND id=? AND active=1`,
-		storeID, operatorID).Scan(&name, &role, &epoch)
+	st, err := s.db.GetOperatorSessionState(storeID, operatorID)
 	if err != nil {
 		return nil, err
 	}
 	_ = s.db.InsertAuditLog(operatorID, "LOGIN", "operator", operatorID, "{}")
-	return &LoginResult{OperatorID: operatorID, DisplayName: name, Role: role, SessionEpoch: epoch}, nil
+	return &LoginResult{OperatorID: operatorID, DisplayName: st.DisplayName, Role: st.Role, SessionEpoch: st.SessionEpoch, PINMustChange: st.PINMustChange}, nil
 }
 
 // ChangeOperatorPIN is self-service PIN change.

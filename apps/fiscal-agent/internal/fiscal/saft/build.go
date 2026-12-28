@@ -104,12 +104,18 @@ func Build(in BuildInput) (*BuildResult, error) {
 		customers[c.ID] = c
 		for _, ln := range inv.Lines {
 			collectLine(inv.InvoiceNo, inv.DocumentType, inv.SystemEntryDate, ln)
+			if inv.Status == "A" {
+				continue // Portaria 302/2016 4.1.2–4.1.3: annulled documents are listed, not summed
+			}
 			n, _ := compliance.ParseDecimal(ln.LineNet)
 			if lineIsDebit(inv.DocumentType) {
 				totalDebit = totalDebit.Add(n)
 			} else {
 				totalCredit = totalCredit.Add(n)
 			}
+		}
+		if inv.Status == "A" {
+			continue
 		}
 		g, _ := compliance.ParseDecimal(inv.GrossTotal)
 		n, _ := compliance.ParseDecimal(inv.NetTotal)
@@ -340,12 +346,13 @@ func writeInvoice(b *strings.Builder, inv store.SAFTInvoice) {
 	b.WriteString(`<Invoice>`)
 	writeElem(b, "InvoiceNo", inv.InvoiceNo)
 	writeElem(b, "ATCUD", inv.ATCUD)
-	// Sales documents have no cancel path; NC/ND crediting an original changes only its
-	// business status, the SAF-T InvoiceStatus stays N.
 	b.WriteString(`<DocumentStatus>`)
-	writeElem(b, "InvoiceStatus", "N")
-	writeElem(b, "InvoiceStatusDate", inv.SystemEntryDate)
-	writeElem(b, "SourceID", inv.SourceID)
+	writeElem(b, "InvoiceStatus", inv.Status)
+	writeElem(b, "InvoiceStatusDate", inv.StatusDate)
+	if inv.StatusReason != "" {
+		writeText(b, "Reason", inv.StatusReason, domain.SAFTMaxReason)
+	}
+	writeElem(b, "SourceID", inv.StatusSourceID)
 	writeElem(b, "SourceBilling", "P")
 	b.WriteString(`</DocumentStatus>`)
 	writeElem(b, "Hash", inv.Hash)
@@ -378,17 +385,17 @@ func writeLine(b *strings.Builder, inv store.SAFTInvoice, ln store.SAFTLine) {
 	b.WriteString(`<Line>`)
 	fmt.Fprintf(b, `<LineNumber>%d</LineNumber>`, ln.LineNumber)
 	if ln.LineNumber == 1 {
-		if on := strings.TrimSpace(inv.OrderOriginatingON); on != "" {
+		for _, ref := range inv.OrderReferences {
 			b.WriteString(`<OrderReferences>`)
-			writeText(b, "OriginatingON", on, domain.SAFTMaxReference)
-			if od := strings.TrimSpace(inv.OrderDate); od != "" {
-				writeElem(b, "OrderDate", od)
+			writeText(b, "OriginatingON", ref.OriginatingON, domain.SAFTMaxReference)
+			if ref.OrderDate != "" {
+				writeElem(b, "OrderDate", ref.OrderDate)
 			}
 			b.WriteString(`</OrderReferences>`)
 		}
 	}
 	writeLineProduct(b, ln)
-	writeElem(b, "TaxPointDate", inv.InvoiceDate)
+	writeElem(b, "TaxPointDate", inv.SupplyDate)
 	if ln.ReferenceOriginalInvoice != "" {
 		b.WriteString(`<References>`)
 		writeText(b, "Reference", ln.ReferenceOriginalInvoice, domain.SAFTMaxReference)
@@ -591,6 +598,9 @@ func writePayments(b *strings.Builder, payments []store.SAFTPayment) {
 	}
 	totalCredit := decimal.Zero
 	for _, p := range payments {
+		if p.Status == "A" {
+			continue
+		}
 		g, _ := compliance.ParseDecimal(p.GrossTotal)
 		totalCredit = totalCredit.Add(g)
 	}
@@ -611,15 +621,18 @@ func writePayment(b *strings.Builder, p store.SAFTPayment) {
 	writeElem(b, "TransactionDate", p.TransactionDate)
 	writeElem(b, "PaymentType", "RG")
 	b.WriteString(`<DocumentStatus>`)
-	writeElem(b, "PaymentStatus", "N")
-	writeElem(b, "PaymentStatusDate", p.SystemEntryDate)
-	writeElem(b, "SourceID", p.SourceID)
+	writeElem(b, "PaymentStatus", p.Status)
+	writeElem(b, "PaymentStatusDate", p.StatusDate)
+	if p.StatusReason != "" {
+		writeText(b, "Reason", p.StatusReason, domain.SAFTMaxReason)
+	}
+	writeElem(b, "SourceID", p.StatusSourceID)
 	writeElem(b, "SourcePayment", "P")
 	b.WriteString(`</DocumentStatus>`)
 	b.WriteString(`<PaymentMethod>`)
 	writeElem(b, "PaymentMechanism", PaymentMechanism(p.PaymentMethod))
 	writeElem(b, "PaymentAmount", p.GrossTotal)
-	writeElem(b, "PaymentDate", p.TransactionDate)
+	writeElem(b, "PaymentDate", p.PaymentDate)
 	b.WriteString(`</PaymentMethod>`)
 	writeElem(b, "SourceID", p.SourceID)
 	writeElem(b, "SystemEntryDate", p.SystemEntryDate)

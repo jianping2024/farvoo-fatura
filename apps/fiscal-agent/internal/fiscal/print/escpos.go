@@ -224,7 +224,6 @@ func RenderESCPOSWithTemplate(p *Payload, tpl *TemplateConfig) []byte {
 			setBold(false)
 			if strings.EqualFold(p.DocumentType, "PF") {
 				w("PRO-FORMA")
-				w("Este documento não serve de fatura")
 			}
 			if strings.EqualFold(p.DocumentType, "GR") {
 				w("GUIA DE REMESSA")
@@ -241,6 +240,9 @@ func RenderESCPOSWithTemplate(p *Payload, tpl *TemplateConfig) []byte {
 					w("Destinatario nao sujeito a IVA")
 				}
 			}
+			if !isInvoiceDocument(p.DocumentType) {
+				w(notAnInvoice)
+			}
 			if dt := formatIssuedAt(p.IssuedAt); dt != "" {
 				w(dt)
 			}
@@ -250,6 +252,12 @@ func RenderESCPOSWithTemplate(p *Payload, tpl *TemplateConfig) []byte {
 			}
 			if reason := strings.TrimSpace(p.Compliance.CreditReason); reason != "" {
 				w(L.ReasonPrefix + reason)
+			}
+			if no := strings.TrimSpace(p.Compliance.ReplacedInvoiceNo); no != "" {
+				w(L.ReplacesPrefix + no)
+			}
+			if day := strings.TrimSpace(p.Compliance.SupplyDate); day != "" {
+				w(L.SupplyDatePrefix + day)
 			}
 		case "mesa":
 			if mesa := formatMesaLine(L, p.TableDisplayName); mesa != "" {
@@ -294,10 +302,13 @@ func RenderESCPOSWithTemplate(p *Payload, tpl *TemplateConfig) []byte {
 				}
 				if ln.DiscountAmount == "" {
 					w(formatItemLine(ln.Quantity, ln.UnitPriceGross, ln.VATRate, name, ln.LineGross, receiptWidth))
-					continue
+				} else {
+					w(formatItemLine(ln.Quantity, ln.UnitPriceGross, ln.VATRate, name, ln.LineBeforeDiscount, receiptWidth))
+					w(moneyRow(L.Discount, "-"+ln.DiscountAmount, receiptWidth))
 				}
-				w(formatItemLine(ln.Quantity, ln.UnitPriceGross, ln.VATRate, name, ln.LineBeforeDiscount, receiptWidth))
-				w(moneyRow(L.Discount, "-"+ln.DiscountAmount, receiptWidth))
+				for _, row := range formatExemption(ln.TaxExemptionCode, ln.TaxExemptionReason) {
+					w(row)
+				}
 			}
 		case "totals_subtotal_tax":
 			align(0)
@@ -362,6 +373,38 @@ func RenderESCPOSWithTemplate(p *Payload, tpl *TemplateConfig) []byte {
 	// feed-then-cut: writeQR LF (30) + cutDots = receiptBottomFeedTotal (56 by default).
 	b.Write([]byte{0x1D, 0x56, 0x42, cutDots})
 	return b.Bytes()
+}
+
+// notAnInvoice is mandatory on every document that is not an invoice (Despacho 8632/2014).
+const notAnInvoice = "Este documento não serve de fatura"
+
+// isInvoiceDocument reports invoices and the notes that correct them; PF, GR, GT and RG are not.
+func isInvoiceDocument(docType string) bool {
+	dt := domain.DocumentType(strings.ToUpper(strings.TrimSpace(docType)))
+	return domain.IsSaleDocumentType(dt) || dt == domain.DocumentNC || dt == domain.DocumentND
+}
+
+// formatExemption is why a 0% line carries no VAT: "M07 Isento artigo 9.º do CIVA".
+func formatExemption(code, reason string) []string {
+	text := strings.TrimSpace(strings.TrimSpace(code) + " " + strings.TrimSpace(reason))
+	if text == "" {
+		return nil
+	}
+	return wrapWords("  "+text, receiptWidth)
+}
+
+// wrapWords breaks s at spaces so that no row is wider than width.
+func wrapWords(s string, width int) []string {
+	var out []string
+	row := ""
+	for _, word := range strings.SplitAfter(s, " ") {
+		if row != "" && utf8.RuneCountInString(row+strings.TrimRight(word, " ")) > width {
+			out = append(out, strings.TrimRight(row, " "))
+			row = ""
+		}
+		row += word
+	}
+	return append(out, strings.TrimRight(row, " "))
 }
 
 // documentNoPrefix is the ONLY ticket number-line prefix by document_type + locale.
@@ -434,11 +477,9 @@ func formatMesaLine(L ReceiptLabels, tableDisplayName string) string {
 }
 
 // formatCertificationFace is the ONLY ticket face string for cert + control chars (no separate Hash: line).
-// Sample style: "XLM/-Processado por programa certificado 369/AT"
+// Sample style: "XLM/-Processado por programa certificado n.º 369/AT"
 func formatCertificationFace(controlChars, certLine string) string {
 	cert := strings.TrimSpace(certLine)
-	cert = strings.ReplaceAll(cert, "n.º", "n.")
-	cert = strings.ReplaceAll(cert, "n.°", "n.")
 	chars := strings.TrimSpace(controlChars)
 	if chars == "" {
 		return cert
@@ -550,7 +591,7 @@ func formatIssuedAt(raw string) string {
 	}
 	for _, layout := range layouts {
 		if t, err := time.Parse(layout, s); err == nil {
-			return t.Format("02/01/2006 15:04")
+			return t.Format("2006-01-02 15:04") // AAAA-MM-DD: Despacho 8632/2014
 		}
 	}
 	return s
@@ -667,6 +708,7 @@ func truncateRunes(s string, n int) string {
 	return b.String()
 }
 
+// writeQR prints a model 2 code with error correction M, the level the specification requires.
 func writeQR(b *bytes.Buffer, content string, moduleSize byte) {
 	if moduleSize < 1 {
 		moduleSize = 6
@@ -677,7 +719,7 @@ func writeQR(b *bytes.Buffer, content string, moduleSize byte) {
 	pH := byte(storeLen / 256)
 	b.Write([]byte{0x1D, 0x28, 0x6B, 0x04, 0x00, 0x31, 0x41, 0x32, 0x00})
 	b.Write([]byte{0x1D, 0x28, 0x6B, 0x03, 0x00, 0x31, 0x43, moduleSize})
-	b.Write([]byte{0x1D, 0x28, 0x6B, 0x03, 0x00, 0x31, 0x45, 0x30})
+	b.Write([]byte{0x1D, 0x28, 0x6B, 0x03, 0x00, 0x31, 0x45, 0x31})
 	b.Write([]byte{0x1D, 0x28, 0x6B, pL, pH, 0x31, 0x50, 0x30})
 	b.Write(data)
 	b.Write([]byte{0x1D, 0x28, 0x6B, 0x03, 0x00, 0x31, 0x51, 0x30})

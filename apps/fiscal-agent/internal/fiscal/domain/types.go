@@ -87,6 +87,8 @@ type SaleLine struct {
 	Quantity       string `json:"quantity"`
 	UnitPriceGross string `json:"unit_price_gross"` // list price, before discount
 	VATRate        string `json:"vat_rate"`
+	// Required at 0%: a code of the official table (vatexemption); the wording follows from it.
+	TaxExemptionCode string `json:"tax_exemption_code,omitempty"`
 	ProductType    string `json:"product_type"`
 	UnitOfMeasure  string `json:"unit_of_measure"`
 
@@ -188,6 +190,25 @@ type ProformaRequest struct {
 	FiscalTerminalLabel string
 	Snapshot            SaleSnapshot
 	ValidUntil          string // optional YYYY-MM-DD
+}
+
+// AnnulSaleRequest annuls an FT, FS or FR.
+type AnnulSaleRequest struct {
+	StoreID    string
+	RequestID  string
+	DocumentID string
+	OperatorID string
+	Reason     string
+}
+
+// CorrectSaleRequest annuls an FT, FS or FR and issues it again to the right buyer.
+type CorrectSaleRequest struct {
+	AnnulSaleRequest
+	CustomerNIF         string
+	CustomerName        string
+	StationID           string
+	FiscalTerminalID    string
+	FiscalTerminalLabel string
 }
 
 // AnnulProformaRequest wraps PF annulment (N→A only).

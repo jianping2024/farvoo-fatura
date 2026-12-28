@@ -1,0 +1,82 @@
+package print
+
+import (
+	"strings"
+	"testing"
+
+	"farvoo-fiscal-agent/internal/fiscal/domain"
+)
+
+func faceOf(t *testing.T, docType, locale string, edit func(*BuildInput)) (*Payload, string) {
+	t.Helper()
+	SetThermalEncoding("latin")
+	t.Cleanup(func() { SetThermalEncoding("auto") })
+	in := BuildInput{
+		DocumentType: docType, InvoiceNo: docType + " A/1", PrintPurpose: "ORIGINAL", IssuedAt: "2026-12-28T10:05:06", InvoiceLocale: locale,
+		LegalName: "Demo Lda", TaxRegistrationNumber: "517535009", SoftwareCertificateNumber: "1234",
+		CustomerTaxID: "999999990", CustomerName: "Consumidor Final", CustomerCountry: "PT",
+		Lines:    []LineAmounts{{DisplayName: "Item", Quantity: "1", UnitPriceGross: "10.00", LineBeforeDiscount: "10.00", DiscountAmount: "0.00", LineGross: "10.00", VATRate: "0.23"}},
+		NetTotal: "8.13", TaxPayable: "1.87", GrossTotal: "10.00", Hash: strings.Repeat("abcdefghij", 18), ATCUD: "ABCD1234-1", QRContent: "A:1",
+	}
+	if edit != nil {
+		edit(&in)
+	}
+	p, _, err := BuildPayload(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// decodeTicketText reads Latin-1; 0x96 is the en dash of the printer's Windows-1252 table.
+	return p, strings.ReplaceAll(decodeTicketText(RenderESCPOS(p)), "\u0096", "–")
+}
+
+func TestLegalWordingPerDocument(t *testing.T) {
+	for _, dt := range []string{"FT", "FS", "FR", "NC", "ND", "PF", "GR", "GT", "RG"} {
+		for _, loc := range []string{"pt", "en"} {
+			_, face := faceOf(t, dt, loc, nil)
+			invoice := strings.Contains("FT FS FR NC ND", dt)
+			if n := strings.Count(face, "Este documento não serve de fatura"); (n == 0) != invoice || n > 1 {
+				t.Errorf("%s %s: not-an-invoice line printed %d times", dt, loc, n)
+			}
+			want := "Processado por programa"
+			if dt == "RG" {
+				want = "Emitido por programa"
+			}
+			if flat := strings.ReplaceAll(face, "\n", " "); !strings.Contains(flat, want+" certificado n.º 1234/AT") {
+				t.Errorf("%s %s: certification line missing in\n%s", dt, loc, face)
+			}
+			if !strings.Contains(face, "2026-12-28 10:05") {
+				t.Errorf("%s %s: date is not AAAA-MM-DD", dt, loc)
+			}
+			cash := strings.Contains(face, "Numerário") || strings.Contains(face, "Cash")
+			if sale := strings.Contains("FT FS FR", dt); cash != sale {
+				t.Errorf("%s %s: cash line shown=%v on a document without payments", dt, loc, cash)
+			}
+		}
+	}
+}
+
+func TestExemptionReasonAndReplacedDocumentOnFace(t *testing.T) {
+	p, face := faceOf(t, "FT", "pt", func(in *BuildInput) {
+		in.Lines[0].VATRate, in.Lines[0].TaxExemptionCode = "0.00", "M15"
+		in.Lines[0].TaxExemptionReason = "Regime da margem de lucro – Objetos de coleção e antiguidades"
+		in.ReplacedInvoiceNo, in.SupplyDate = "FT A/9", "2026-12-20"
+		in.Payments = []domain.PaymentInput{{Method: "CASH", Amount: "10.00"}}
+	})
+	flat := strings.Join(strings.Fields(face), " ")
+	for _, want := range []string{"M15 Regime da margem de lucro – Objetos de coleção e antiguidades", "Substitui (anulado): FT A/9", "Data dos bens/serviços: 2026-12-20"} {
+		if !strings.Contains(flat, want) {
+			t.Errorf("missing %q in\n%s", want, face)
+		}
+	}
+	for _, row := range strings.Split(face, "\n") {
+		if strings.Contains(row, "margem") && len([]rune(row)) > receiptWidth {
+			t.Errorf("row wider than the paper: %q", row)
+		}
+	}
+	if ShouldAppendCashDrawerKick(p) {
+		t.Error("a corrected invoice collects nothing, the drawer must stay shut")
+	}
+	if _, face = faceOf(t, "FT", "pt", nil); strings.Contains(face, "Substitui") || strings.Contains(face, "Data dos bens") {
+		t.Error("ordinary invoice mentions a replaced one")
+	}
+}

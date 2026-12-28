@@ -93,6 +93,13 @@ type InvoiceDetail struct {
 	Customer                 *domain.CustomerInput `json:"customer,omitempty"`
 	ItemLines                []InvoiceItemLine     `json:"item_lines,omitempty"` // PF / GR: source of "issue FT from"
 	CanIssueSaleFrom         bool                  `json:"can_issue_sale_from,omitempty"`
+	// Sale documents and receipts (see SaleCorrectionState).
+	CanAnnul           bool   `json:"can_annul,omitempty"`
+	AnnulBlockedByNote bool   `json:"annul_blocked_by_note,omitempty"`
+	ReplacesInvoiceNo  string `json:"replaces_invoice_no,omitempty"`
+	ReplacedByNo       string `json:"replaced_by_invoice_no,omitempty"`
+	SupplyDate         string `json:"supply_date,omitempty"`
+	SAFTExported       bool   `json:"saft_exported,omitempty"`
 }
 
 var allowedInvoicePageSizes = map[int]bool{10: true, 20: true}
@@ -159,17 +166,20 @@ func (d *DB) ListInvoices(q InvoiceListQuery) (*InvoiceListResult, error) {
 
 	var total int
 	var grossSum decimal.Decimal
-	rows, err := d.SQL.Query(`SELECT i.gross_total`+where, args...)
+	rows, err := d.SQL.Query(`SELECT i.gross_total, i.document_status`+where, args...)
 	if err != nil {
 		return nil, err
 	}
 	for rows.Next() {
-		var gStr string
-		if err := rows.Scan(&gStr); err != nil {
+		var gStr, status string
+		if err := rows.Scan(&gStr, &status); err != nil {
 			_ = rows.Close()
 			return nil, err
 		}
 		total++
+		if status == string(domain.WorkStatusAnnulled) {
+			continue // listed, but it is no money
+		}
 		g, err := compliance.ParseDecimal(gStr)
 		if err != nil {
 			_ = rows.Close()

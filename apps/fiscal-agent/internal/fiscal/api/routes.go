@@ -45,6 +45,11 @@ func Mount(mux *http.ServeMux, deps HandlerDeps) error {
 	return nil
 }
 
+var allowedBeforePINChange = map[string]bool{
+	"/local/v1/setup/change-pin": true,
+	"/local/v1/setup/logout":     true,
+}
+
 func (deps HandlerDeps) guardAuto(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		mode := routeAuthFor(r)
@@ -68,6 +73,11 @@ func (deps HandlerDeps) guardAuto(h http.HandlerFunc) http.HandlerFunc {
 		}
 		// Sole LAN terminal gate for every authenticated route (loopback exempt).
 		if !deps.requireActiveLANTerminal(w, r) {
+			return
+		}
+		// A PIN somebody else chose opens nothing until its owner has changed it.
+		if sess.PINMustChange && !allowedBeforePINChange[r.URL.Path] {
+			writeErr(w, http.StatusForbidden, "pin_change_required", "change the pin first")
 			return
 		}
 		deps.Sessions.Renew(w, r, *sess)
@@ -224,6 +234,12 @@ func registerFiscalRoutes(mux *http.ServeMux, deps HandlerDeps) {
 	mux.HandleFunc("POST /local/v1/products", g(func(w http.ResponseWriter, r *http.Request) {
 		handleUpsertProduct(w, r, deps)
 	}))
+	mux.HandleFunc("POST /local/v1/products/tax-exemption", g(func(w http.ResponseWriter, r *http.Request) {
+		handleSetProductTaxExemption(w, r, deps)
+	}))
+	mux.HandleFunc("GET /local/v1/vat-exemptions", g(func(w http.ResponseWriter, r *http.Request) {
+		handleListVATExemptions(w, r, deps)
+	}))
 	mux.HandleFunc("GET /local/v1/customers", g(func(w http.ResponseWriter, r *http.Request) {
 		handleListCustomers(w, r, deps)
 	}))
@@ -260,8 +276,11 @@ func registerFiscalRoutes(mux *http.ServeMux, deps HandlerDeps) {
 	mux.HandleFunc("POST /local/v1/fiscal-documents/{documentId}/receipts", g(func(w http.ResponseWriter, r *http.Request) {
 		handleReceipt(w, r, deps)
 	}))
+	mux.HandleFunc("POST /local/v1/fiscal-documents/{documentId}/correct", g(func(w http.ResponseWriter, r *http.Request) {
+		handleCorrectSale(w, r, deps)
+	}))
 	mux.HandleFunc("POST /local/v1/fiscal-documents/{documentId}/annul", g(func(w http.ResponseWriter, r *http.Request) {
-		handleAnnulProforma(w, r, deps)
+		handleAnnulDocument(w, r, deps)
 	}))
 	mux.HandleFunc("POST /local/v1/saft/exports", g(func(w http.ResponseWriter, r *http.Request) {
 		handleExportSAFT(w, r, deps)
@@ -350,6 +369,7 @@ func handleSetupStatus(w http.ResponseWriter, r *http.Request, deps HandlerDeps)
 	// Full status ONLY via sessionIfValidCookie (active+epoch); revoked → Public, never 401.
 	sess := deps.sessionIfValidCookie(r)
 	if sess != nil && deps.Fiscal.DB() != nil {
+		st.PINMustChange = sess.PINMustChange
 		if can, err := deps.Fiscal.DB().OperatorCanIssueNC(deps.StoreID, sess.OperatorID); err == nil {
 			st.OperatorCanIssueNC = can
 			st.ReadyToCredit = st.NCSeriesOK && st.ActivatedOK && st.OperatorOK && can
@@ -855,6 +875,7 @@ func writeCoded(w http.ResponseWriter, err error) {
 			service.ErrCodeCreditNotAllowed, service.ErrCodeCreditAmountExceeded, service.ErrCodeIdempotencyConflict,
 			service.ErrCodeReceiptNotAllowed, service.ErrCodeReceiptAmountExceeded,
 			service.ErrCodeNoInvoices, service.ErrCodeReprintNotAllowed, service.ErrCodeClockRollback,
+			service.ErrCodeAnnulHasNotes, service.ErrCodeDocumentAnnulled,
 			service.ErrCodePriceChanged:
 			status = http.StatusConflict
 		case service.ErrCodeSAFTIntegrityError:

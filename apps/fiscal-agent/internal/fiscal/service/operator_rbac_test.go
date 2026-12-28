@@ -66,7 +66,7 @@ func TestSetOperatorPINWithActor(t *testing.T) {
 	if err := db.UpsertOperator("op-cash", storeID, "cashier", "Cash", "local-op-cash"); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.SetOperatorPIN(storeID, "op-cash", "123456"); err != nil {
+	if err := db.SetOperatorPIN(storeID, "op-cash", "123456", false); err != nil {
 		t.Fatal(err)
 	}
 	svc := New(db, nil, nil, dir, storeID)

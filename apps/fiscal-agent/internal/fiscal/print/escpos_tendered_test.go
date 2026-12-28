@@ -43,7 +43,7 @@ func TestRenderESCPOS_IncludesTenderedLines(t *testing.T) {
 		Compliance: ComplianceBlock{
 			ATCUD:             "ABC-1",
 			HashControlChars:  "ABCD",
-			CertificationLine: "Processado por programa certificado n. 0/AT",
+			CertificationLine: "Processado por programa certificado n.º 0/AT",
 		},
 	}
 	plain := decodeTicketText(RenderESCPOS(p))

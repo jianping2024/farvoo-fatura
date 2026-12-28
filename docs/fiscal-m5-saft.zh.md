@@ -159,9 +159,10 @@ Admin §7 exportSAFT() / Local API
 | SourceDocuments.SalesInvoices.Invoice | 每张 FT/NC 一条 |
 | Invoice.DocumentNumber | `invoice_no` |
 | Invoice.ATCUD | `atcud` |
-| Invoice.DocumentStatus | 复合节点：`InvoiceStatus=N`、`InvoiceStatusDate=system_entry_date`、`SourceID`、`SourceBilling=P`（销售单无作废路径；NC/ND 冲销只改原票业务状态） |
+| Invoice.DocumentStatus | 正常 `InvoiceStatus=N`、时间 = `system_entry_date`；作废 `A`、时间 = `status_changed_at`、`Reason`、`SourceID` = 作废人（[`fiscal-annul-and-correct.zh.md`](fiscal-annul-and-correct.zh.md)）；`SourceBilling=P`。NC/ND 冲销只改原票业务状态，仍为 `N`。作废票列出但不计入合计 |
+| Line.TaxPointDate / OrderReferences | `supply_date`（空 = 开票日）；来源 PF，以及更正票所替换的原票 |
 | Line.CreditAmount / DebitAmount | `line_net`；FT 等贷方 / NC 借方 |
-| Line.Tax 后 | 0% 行：`TaxExemptionReason` / `TaxExemptionCode` |
+| Line.Tax 后 | 0% 行：`TaxExemptionReason` / `TaxExemptionCode`；代码表见 `vatexemption`。「IVA - autoliquidação」的代码必须有买方 NIF（CIVA 36.º n.º 5 a)、n.º 13），唯一检查 `store.assertReverseChargeBuyer` |
 | SourceDocuments 顺序 | SalesInvoices → MovementOfGoods → WorkingDocuments → Payments（XSD 顺序） |
 | Payment | `TransactionDate`、`PaymentType` 在 `DocumentStatus` 前；`DocumentStatus.SourcePayment=P`；行金额 = 收款额（RG 无 Tax） |
 | Line.References | NC：`invoice_line_references` → 原票号 + 原因 |

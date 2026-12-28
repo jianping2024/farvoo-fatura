@@ -58,7 +58,7 @@
 | C3.1 | 原票类型 | FT、FS 可冲销 | 自动 | d62 NC on FS（FT 见 m3） |
 | C3.2 | 原票状态 | `CREDITED_PARTIAL` / `CREDITED_FULL` | 自动 | d62 全额；部分见 `fiscal-m3-regression.mjs` |
 | C3.3 | 剩余金额 | 详情 `remaining_gross_total` 正确 | 自动 | d62 全额后 remaining≈0 |
-| C3.4 | 权限 | `can_issue_nc` enforce | 自动 | d62 `credit_not_allowed` |
+| C3.4 | 权限 | `can_issue_nc` enforce | 自动 | d62 `note_permission_required` |
 
 ## 4. ND（借记）
 
@@ -100,6 +100,11 @@
 | C8.3 | RG | `fiscal-rg-regression.mjs` 退出码 0 | 自动 | 同上 |
 | C8.4 | PF | `fiscal-pf-regression.mjs` 退出码 0 | 自动 | 同上 |
 | C8.5 | 全票种 SAF-T 过 XSD | `scripts/fiscal-saft-xsd-check.sh` 打印 `SAF-T XSD OK` | 自动 | 同上 |
+| C8.6 | 销售票作废、更正并重开 | 新旧票、收据、来源单据、签名链正确 | 自动 | `service/annul_sale_test.go` |
+| C8.7 | 二维码按官方例子 | `I1`–`O` 字段一致 | 自动 | `compliance/qr_test.go` |
+| C8.8 | 0% 必须有官方免税原因 | 没有原因不能开票 | 自动 | `service/vat_exemption_test.go` |
+| C8.8a | 买方自行申报 IVA 的免税原因（`M30`–`M35`、`M40`–`M43`）必须有买方 NIF | FT / FS / FR、更正、餐厅票据都拒绝 | 自动 | `TestReverseChargeNeedsBuyerNIF` |
+| C8.9 | 别人设的 PIN 必须先改 | 改之前只能改 PIN 或退出 | 自动 | `api/pin_must_change_test.go` |
 
 ---
 

@@ -59,6 +59,9 @@ func ShouldAppendCashDrawerKick(p *Payload) bool {
 	if p.SourceSystem == domain.SourceFarvoo {
 		return false
 	}
+	if p.Compliance.ReplacedInvoiceNo != "" { // a corrected invoice collects no money
+		return false
+	}
 	dt := strings.ToUpper(strings.TrimSpace(p.DocumentType))
 	if dt != "FT" && dt != "FS" {
 		return false

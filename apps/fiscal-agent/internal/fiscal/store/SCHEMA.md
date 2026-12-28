@@ -37,7 +37,7 @@ idempotency → series 占号 → invoice(+lines/snapshot/payments) → ORIGINAL
 
 **NC 冲销唯一路径：** `service.IssueCreditNote` → `store.IssueNC`（API `POST /local/v1/fiscal-documents/{id}/credit-notes`）。原票仅 UPDATE `credited_gross_total`/`document_status`；禁止经 `IssueFT` 开 NC。
 
-**餐厅票据唯一路径：** `billsync.Puller` → `service.ProcessBillSyncJob` → `IssueDocument`（本机不存草稿；按 `ticket_id` 去重，`idx_invoices_ticket_sale` 兜底）；含 `reprint_document_id` 时仅调 `ReprintDocument`。规则见 [`fiscal-order-side-invoice-via-sync.zh.md`](../../../../../docs/fiscal-order-side-invoice-via-sync.zh.md)。
+**餐厅票据唯一路径：** `billsync.Puller` → `service.ProcessBillSyncJob` → `IssueDocument`（本机不存草稿；按 `ticket_id` 去重，`idx_invoices_ticket_sale` 兜底，只算未作废的票）；含 `reprint_document_id` 时仅调 `ReprintDocument`。规则见 [`fiscal-order-side-invoice-via-sync.zh.md`](../../../../../docs/fiscal-order-side-invoice-via-sync.zh.md)。
 
 **行金额唯一算法：** `compliance.PriceLine`（原价 − 优惠 = 实付，税按实付）；NC/ND 按比例仅 `store/corrective_lines.go`。
 
@@ -56,6 +56,10 @@ idempotency → series 占号 → invoice(+lines/snapshot/payments) → ORIGINAL
 **LOCAL 客户唯一写路径：** `UpsertLocalCustomer`（API `POST /local/v1/customers`）；开票绑 `customer_id` 仅 `ensureCustomerIDTx`。
 
 **手动 FT 唯一路径：** `catalog.BuildManualSaleSnapshot` → `service.IssueManualFT` → `IssueDocument` → `IssueFT`（API `POST /local/v1/fiscal-documents/manual`）。
+
+**销售票作废唯一路径：** `service.AnnulSale` → `store.AnnulSale`；**更正并重开：** `service.CorrectSale` → `store.CorrectSale`（同一事务：`annulSaleInTx` + `issueSaleInTx` + `issueReceiptInTx`）。规则见 [`fiscal-annul-and-correct.zh.md`](../../../../../docs/fiscal-annul-and-correct.zh.md)。
+
+**行税率与免税原因唯一关口：** `store.lineTax` / `exemptionFor`，官方代码表仅在 `vatexemption`；餐厅商品的免税原因仅由 `SetProductTaxExemption` 写。
 
 **重打唯一路径：** `print.ClonePayloadForReprint` → `store.CreateReprintPrintJob`（API `POST /local/v1/fiscal-documents/{id}/reprints`）。禁止重签；禁止经 `IssueFT` 插入 REPRINT 行。
 

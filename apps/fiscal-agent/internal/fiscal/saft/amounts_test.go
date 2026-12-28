@@ -354,6 +354,7 @@ func buildFixture(t *testing.T) *saft.BuildResult {
 		SystemEntryDate: multi.SystemEntryDate, SourceID: multi.SourceID, GrossTotal: multi.GrossTotal,
 		PaymentMethod: "CARD", Customer: multi.Customer,
 		OriginalInvoiceNo: multi.InvoiceNo, OriginalInvoiceDate: multi.InvoiceDate,
+		Status: "N", StatusDate: multi.SystemEntryDate, StatusSourceID: multi.SourceID, PaymentDate: multi.InvoiceDate,
 	}
 
 	built, err := saft.Build(saft.BuildInput{

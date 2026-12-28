@@ -262,7 +262,7 @@ async function main() {
     // VAT payer without NIF
     record('VAT payer needs NIF', await expectErr(
       () => issueGR('10.00', 'gr-nif', { customer_nif: '', recipient_is_vat_payer: true }),
-      'validation_failed',
+      'customer_nif_invalid',
     ));
 
     // Annul N→A

@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 
+	"farvoo-fiscal-agent/internal/fiscal/refusal"
 	"farvoo-fiscal-agent/internal/fiscal/store"
 )
 
@@ -104,6 +105,8 @@ func handleLogin(w http.ResponseWriter, r *http.Request, deps HandlerDeps) {
 		"operator_id":  sess.OperatorID,
 		"display_name": sess.DisplayName,
 		"role":         sess.Role,
+
+		"pin_must_change": sess.PINMustChange,
 	})
 }
 
@@ -144,6 +147,10 @@ func handleChangePIN(w http.ResponseWriter, r *http.Request, deps HandlerDeps) {
 		}
 		if errors.Is(err, store.ErrInvalidPIN) {
 			writeErr(w, http.StatusBadRequest, "invalid_pin", "pin must be 6 digits")
+			return
+		}
+		if refusal.As(err) != nil {
+			writeCoded(w, err)
 			return
 		}
 		writeErr(w, http.StatusInternalServerError, "change_pin_failed", err.Error())

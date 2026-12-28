@@ -19,7 +19,9 @@ type ManualLineInput struct {
 	SaftName       string `json:"saft_name"`
 	UnitPriceGross string `json:"unit_price_gross"`
 	VATRatePercent string `json:"vat_rate_percent"`
-	Quantity       string `json:"quantity"`
+	// Temp line at 0%; a catalog line takes the product's code.
+	TaxExemptionCode string `json:"tax_exemption_code"`
+	Quantity         string `json:"quantity"`
 	// Only for lines taken over from an issued PF / GR; empty = quantity × price, no discount.
 	LineBeforeDiscount string `json:"line_before_discount"`
 	DiscountAmount     string `json:"discount_amount"`
@@ -86,7 +88,7 @@ func BuildManualSaleSnapshot(db *store.DB, in ManualIssueInput) (domain.SaleSnap
 		if qty == "" {
 			qty = "1"
 		}
-		var display, saft, price, vatPercent string
+		var display, saft, price, vatPercent, exemption string
 		if code != "" {
 			row, err := db.GetFiscalProductByCode(code)
 			if errors.Is(err, store.ErrNotFound) {
@@ -99,6 +101,7 @@ func BuildManualSaleSnapshot(db *store.DB, in ManualIssueInput) (domain.SaleSnap
 			saft = row.SaftName
 			price = row.UnitPriceGross
 			vatPercent = row.VATRate
+			exemption = row.TaxExemptionCode
 			prices = append(prices, CurrentPrice{ProductCode: row.ProductCode, UnitPriceGross: price, VATRatePercent: vatPercent})
 			if display == "" {
 				display = code
@@ -108,6 +111,7 @@ func BuildManualSaleSnapshot(db *store.DB, in ManualIssueInput) (domain.SaleSnap
 			saft = strings.TrimSpace(ln.SaftName)
 			price = strings.TrimSpace(ln.UnitPriceGross)
 			vatPercent = strings.TrimSpace(ln.VATRatePercent)
+			exemption = ln.TaxExemptionCode
 			if display == "" || saft == "" || price == "" || vatPercent == "" {
 				return domain.SaleSnapshot{}, refusal.AtLine(i+1, refusal.New(refusal.TempLineIncomplete, "catalog: temp line needs display_name, saft_name, unit_price_gross, vat_rate_percent"))
 			}
@@ -128,8 +132,11 @@ func BuildManualSaleSnapshot(db *store.DB, in ManualIssueInput) (domain.SaleSnap
 			Quantity:       qty,
 			UnitPriceGross: price,
 			VATRate:        dec,
-			ProductType:    "P",
-			UnitOfMeasure:  "UN",
+
+			TaxExemptionCode: exemption,
+
+			ProductType:   "P",
+			UnitOfMeasure: "UN",
 
 			LineBeforeDiscount: strings.TrimSpace(ln.LineBeforeDiscount),
 			DiscountAmount:     strings.TrimSpace(ln.DiscountAmount),

@@ -463,7 +463,7 @@ func (d *DB) SalesForProforma(proformaID string) ([]ProformaRef, error) {
 		FROM invoice_proforma_references r
 		JOIN invoices s ON s.id = r.sale_invoice_id
 		JOIN invoices p ON p.id = r.proforma_invoice_id
-		WHERE r.proforma_invoice_id = ?
+		WHERE r.proforma_invoice_id = ? AND s.document_status <> 'A'
 		ORDER BY s.created_at`, proformaID)
 	if err != nil {
 		return nil, err

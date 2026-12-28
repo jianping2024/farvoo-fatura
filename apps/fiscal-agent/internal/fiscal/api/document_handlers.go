@@ -203,6 +203,16 @@ func handleGetFiscalDocument(w http.ResponseWriter, r *http.Request, deps Handle
 			out["lines"] = detail.Lines
 		}
 	}
+	if domain.IsSaleDocumentType(detail.DocumentType) || detail.DocumentType == domain.DocumentRG {
+		out["can_annul"] = detail.CanAnnul
+		out["annul_blocked_by_note"] = detail.AnnulBlockedByNote
+		out["status_reason"] = detail.StatusReason
+		out["status_changed_at"] = detail.StatusChangedAt
+		out["replaces_invoice_no"] = detail.ReplacesInvoiceNo
+		out["replaced_by_invoice_no"] = detail.ReplacedByNo
+		out["supply_date"] = detail.SupplyDate
+		out["saft_exported"] = detail.SAFTExported
+	}
 	if detail.Customer != nil {
 		out["customer"] = detail.Customer
 	}
@@ -438,7 +448,57 @@ func handleReceipt(w http.ResponseWriter, r *http.Request, deps HandlerDeps) {
 	})
 }
 
-func handleAnnulProforma(w http.ResponseWriter, r *http.Request, deps HandlerDeps) {
+// handleCorrectSale annuls an invoice with a wrong buyer and issues it again to the right one.
+func handleCorrectSale(w http.ResponseWriter, r *http.Request, deps HandlerDeps) {
+	if deps.Fiscal == nil {
+		writeErr(w, http.StatusServiceUnavailable, "fiscal_unavailable", "fiscal service not configured")
+		return
+	}
+	var body struct {
+		RequestID    string `json:"request_id"`
+		StationID    string `json:"station_id"`
+		Reason       string `json:"reason"`
+		CustomerNIF  string `json:"customer_nif"`
+		CustomerName string `json:"customer_name"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeErr(w, http.StatusBadRequest, "bad_json", err.Error())
+		return
+	}
+	id, ok := RequireOperatorID(w, r)
+	if !ok {
+		return
+	}
+	termID, termLabel, err := resolveIssueFiscalTerminal(r, deps)
+	if err != nil {
+		writeIssueTerminalErr(w, err)
+		return
+	}
+	res, err := deps.Fiscal.CorrectSale(r.Context(), domain.CorrectSaleRequest{
+		AnnulSaleRequest: domain.AnnulSaleRequest{
+			StoreID: deps.StoreID, RequestID: body.RequestID, DocumentID: r.PathValue("documentId"), OperatorID: id, Reason: body.Reason,
+		},
+		CustomerNIF: body.CustomerNIF, CustomerName: body.CustomerName, StationID: body.StationID,
+		FiscalTerminalID: termID, FiscalTerminalLabel: termLabel,
+	})
+	if err != nil {
+		writeCoded(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"document_id":     res.DocumentID,
+		"invoice_no":      res.InvoiceNo,
+		"atcud":           res.ATCUD,
+		"document_type":   res.DocumentType,
+		"document_status": res.DocumentStatus,
+		"print_job_id":    res.PrintJobID,
+		"print_status":    res.PrintStatus,
+		"issued_at":       res.IssuedAt.UTC().Format(time.RFC3339),
+		"idempotent_hit":  res.IdempotentHit,
+	})
+}
+
+func handleAnnulDocument(w http.ResponseWriter, r *http.Request, deps HandlerDeps) {
 	if deps.Fiscal == nil {
 		writeErr(w, http.StatusServiceUnavailable, "fiscal_unavailable", "fiscal service not configured")
 		return
@@ -458,7 +518,7 @@ func handleAnnulProforma(w http.ResponseWriter, r *http.Request, deps HandlerDep
 		return
 	}
 	body.OperatorID = id
-	// Dispatch by document_type: PF → AnnulProforma; GR → AnnulDeliveryNote; GT → AnnulTransportNote.
+	// Dispatch by document_type: FT/FS/FR → AnnulSale; PF → AnnulProforma; GR → AnnulDeliveryNote; GT → AnnulTransportNote.
 	detail, err := deps.Fiscal.GetInvoiceDetail(documentID)
 	if err != nil {
 		writeCoded(w, err)
@@ -466,6 +526,11 @@ func handleAnnulProforma(w http.ResponseWriter, r *http.Request, deps HandlerDep
 	}
 	var res *domain.IssueResult
 	switch detail.DocumentType {
+	case domain.DocumentFT, domain.DocumentFS, domain.DocumentFR:
+		res, err = deps.Fiscal.AnnulSale(r.Context(), domain.AnnulSaleRequest{
+			StoreID: deps.StoreID, RequestID: body.RequestID, DocumentID: documentID,
+			OperatorID: body.OperatorID, Reason: body.Reason,
+		})
 	case domain.DocumentGR:
 		res, err = deps.Fiscal.AnnulDeliveryNote(r.Context(), domain.AnnulDeliveryNoteRequest{
 			StoreID: deps.StoreID, RequestID: body.RequestID, DocumentID: documentID,

@@ -12,6 +12,8 @@ import (
 	"strings"
 	"time"
 
+	"farvoo-fiscal-agent/internal/fiscal/refusal"
+
 	"github.com/google/uuid"
 	"golang.org/x/crypto/argon2"
 )
@@ -55,6 +57,8 @@ type OperatorSessionState struct {
 	Role         string
 	Active       bool
 	SessionEpoch int
+	// PINMustChange: the PIN was chosen by somebody else; its owner must change it first.
+	PINMustChange bool
 }
 
 type pinParams struct {
@@ -118,15 +122,16 @@ func verifyPINHash(pin, encoded string) bool {
 	return subtle.ConstantTimeCompare(got, want) == 1
 }
 
-// SetOperatorPIN is the ONLY PIN write path (always bumps session_epoch).
-func (d *DB) SetOperatorPIN(storeID, operatorID, pin string) error {
+// SetOperatorPIN is the ONLY PIN write path (always bumps session_epoch). mustChange is false only
+// when the operator chose the PIN themself (Portaria 363/2010 art. 3.º: access control per user).
+func (d *DB) SetOperatorPIN(storeID, operatorID, pin string, mustChange bool) error {
 	h, err := hashPIN(pin)
 	if err != nil {
 		return err
 	}
 	now := time.Now().UTC().Format(time.RFC3339)
-	res, err := d.SQL.Exec(`UPDATE operators SET pin_hash=?, updated_at=? WHERE store_id=? AND id=? AND active=1`,
-		h, now, storeID, operatorID)
+	res, err := d.SQL.Exec(`UPDATE operators SET pin_hash=?, pin_must_change=?, updated_at=? WHERE store_id=? AND id=? AND active=1`,
+		h, mustChange, now, storeID, operatorID)
 	if err != nil {
 		return err
 	}
@@ -151,7 +156,10 @@ func (d *DB) ChangeOperatorPIN(storeID, operatorID, oldPIN, newPIN string) error
 	if !hash.Valid || !verifyPINHash(oldPIN, hash.String) {
 		return ErrPINMismatch
 	}
-	return d.SetOperatorPIN(storeID, operatorID, newPIN)
+	if newPIN == oldPIN {
+		return refusal.New(refusal.PINUnchanged, "store: new pin equals the old one")
+	}
+	return d.SetOperatorPIN(storeID, operatorID, newPIN, false)
 }
 
 // VerifyOperatorPIN checks PIN and records lockout — ONLY login verify path.
@@ -261,8 +269,8 @@ func (d *DB) BootstrapOwner(storeID, displayName, pin string) (string, error) {
 	}
 	now := time.Now().UTC().Format(time.RFC3339)
 	_, err = tx.Exec(`INSERT INTO operators (
-		id, mesa_user_id, store_id, role, display_name, active, pin_hash, can_issue_nc, synced_at, created_at, updated_at
-	) VALUES (?, ?, ?, 'admin', ?, 1, ?, 1, NULL, ?, ?)`,
+		id, mesa_user_id, store_id, role, display_name, active, pin_hash, pin_must_change, can_issue_nc, synced_at, created_at, updated_at
+	) VALUES (?, ?, ?, 'admin', ?, 1, ?, 0, 1, NULL, ?, ?)`,
 		id, mesaID, storeID, displayName, h, now, now)
 	if err != nil {
 		return "", err
@@ -277,8 +285,9 @@ func (d *DB) BootstrapOwner(storeID, displayName, pin string) (string, error) {
 func (d *DB) GetOperatorSessionState(storeID, operatorID string) (*OperatorSessionState, error) {
 	var role, name string
 	var active, epoch int
-	err := d.SQL.QueryRow(`SELECT display_name, role, active, session_epoch FROM operators
-		WHERE store_id=? AND id=?`, storeID, operatorID).Scan(&name, &role, &active, &epoch)
+	var mustChange bool
+	err := d.SQL.QueryRow(`SELECT display_name, role, active, session_epoch, pin_must_change FROM operators
+		WHERE store_id=? AND id=?`, storeID, operatorID).Scan(&name, &role, &active, &epoch, &mustChange)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -286,10 +295,11 @@ func (d *DB) GetOperatorSessionState(storeID, operatorID string) (*OperatorSessi
 		return nil, err
 	}
 	return &OperatorSessionState{
-		DisplayName:  name,
-		Role:         role,
-		Active:       active == 1,
-		SessionEpoch: epoch,
+		DisplayName:   name,
+		Role:          role,
+		Active:        active == 1,
+		SessionEpoch:  epoch,
+		PINMustChange: mustChange,
 	}, nil
 }
 

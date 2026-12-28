@@ -15,7 +15,7 @@ type TaxBucket struct {
 	TaxAmount string
 }
 
-// QRInput holds values for the AT QR string (v0.17 MVP mapping).
+// QRInput holds values for the AT QR string (specification v1.1, document/qr).
 type QRInput struct {
 	IssuerNIF              string
 	CustomerTaxID          string
@@ -49,7 +49,11 @@ func BuildQR(in QRInput) (string, error) {
 		"G:" + in.InvoiceNo,
 		"H:" + in.ATCUD,
 	}
-	parts = append(parts, mainlandIFields(in.Buckets)...)
+	vat, err := vatFields(in.DocumentType, in.Buckets)
+	if err != nil {
+		return "", err
+	}
+	parts = append(parts, vat...)
 	parts = append(parts,
 		"N:"+in.TaxPayable,
 		"O:"+in.GrossTotal,
@@ -59,50 +63,61 @@ func BuildQR(in QRInput) (string, error) {
 	return strings.Join(parts, "*"), nil
 }
 
-func mainlandIFields(buckets []TaxBucket) []string {
-	type slot struct {
-		baseKey, taxKey string
-		base, tax       decimal.Decimal
+// vatFields writes the tax fields (specification v1.1, table of point 4). I1 is the tax region and is
+// mandatory: "PT", or "0" for a document that states no VAT rate, whose amount then goes in L. The
+// exempt base is I2 and has no tax field. Only the mainland is supported; a rate that is none of its
+// four is an error, because dropping it would sign a QR that does not add up.
+func vatFields(docType string, buckets []TaxBucket) ([]string, error) {
+	if docType == "RG" {
+		var total decimal.Decimal
+		for _, b := range buckets {
+			base, err := ParseDecimal(b.TaxBase)
+			if err != nil {
+				return nil, err
+			}
+			total = total.Add(base)
+		}
+		return []string{"I1:0", "L:" + Money2(total)}, nil
 	}
-	agg := map[string]*slot{
-		"0.00": {baseKey: "I1", taxKey: "I2"},
-		"0.06": {baseKey: "I3", taxKey: "I4"},
-		"0.13": {baseKey: "I5", taxKey: "I6"},
-		"0.23": {baseKey: "I7", taxKey: "I8"},
+	slots := []struct{ rate, baseKey, taxKey string }{
+		{"0.00", "I2", ""}, {"0.06", "I3", "I4"}, {"0.13", "I5", "I6"}, {"0.23", "I7", "I8"},
 	}
+	type sum struct{ base, tax decimal.Decimal }
+	sums := map[string]sum{}
 	for _, b := range buckets {
-		rate := normalizeRate(b.Rate)
-		s, ok := agg[rate]
+		rate, err := ParseDecimal(b.Rate)
+		if err != nil {
+			return nil, err
+		}
+		base, err := ParseDecimal(b.TaxBase)
+		if err != nil {
+			return nil, err
+		}
+		tax, err := ParseDecimal(b.TaxAmount)
+		if err != nil {
+			return nil, err
+		}
+		key := ""
+		for _, sl := range slots {
+			if rate.Equal(decimal.RequireFromString(sl.rate)) {
+				key = sl.rate
+			}
+		}
+		if key == "" {
+			return nil, fmt.Errorf("compliance: QR has no field for VAT rate %q", b.Rate)
+		}
+		sums[key] = sum{sums[key].base.Add(base), sums[key].tax.Add(tax)}
+	}
+	out := []string{"I1:PT"}
+	for _, sl := range slots {
+		v, ok := sums[sl.rate]
 		if !ok {
 			continue
 		}
-		base, _ := ParseDecimal(b.TaxBase)
-		tax, _ := ParseDecimal(b.TaxAmount)
-		if s.base.IsZero() && s.tax.IsZero() {
-			s.base = base
-			s.tax = tax
-		} else {
-			s.base = s.base.Add(base)
-			s.tax = s.tax.Add(tax)
+		out = append(out, sl.baseKey+":"+Money2(v.base))
+		if sl.taxKey != "" {
+			out = append(out, sl.taxKey+":"+Money2(v.tax))
 		}
 	}
-	order := []string{"0.00", "0.06", "0.13", "0.23"}
-	var out []string
-	for _, r := range order {
-		s := agg[r]
-		if s.base.IsZero() && s.tax.IsZero() {
-			continue
-		}
-		out = append(out, fmt.Sprintf("%s:%s", s.baseKey, Money2(s.base)))
-		out = append(out, fmt.Sprintf("%s:%s", s.taxKey, Money2(s.tax)))
-	}
-	return out
-}
-
-func normalizeRate(r string) string {
-	d, err := ParseDecimal(r)
-	if err != nil {
-		return r
-	}
-	return d.StringFixed(2)
+	return out, nil
 }

@@ -37,6 +37,7 @@ func (deps HandlerDeps) refreshSessionFromDB(sess *Session) (*Session, error) {
 	out.Role = st.Role
 	out.DisplayName = st.DisplayName
 	out.Epoch = st.SessionEpoch
+	out.PINMustChange = st.PINMustChange
 	return &out, nil
 }
 

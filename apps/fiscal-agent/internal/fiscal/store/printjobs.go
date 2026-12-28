@@ -23,11 +23,13 @@ func (d *DB) GetByRequestID(storeID, requestID string) (*IssueRecord, error) {
 	return d.GetIssueRecordByID(invID)
 }
 
-// GetTicketSale loads the sale document signed for a restaurant ticket, whatever its status since.
+// GetTicketSale loads the sale document signed for a restaurant ticket, whatever its status since:
+// the valid one, or, when the ticket was annulled and not re-issued, the last annulled one.
 func (d *DB) GetTicketSale(storeID, sourceSystem, ticketID string) (*IssueRecord, error) {
 	var invID string
 	err := d.SQL.QueryRow(`SELECT id FROM invoices
-		WHERE store_id = ? AND source_system = ? AND scope_id = ? AND scope_type = 'ticket' AND fiscal_purpose = 'sale'`,
+		WHERE store_id = ? AND source_system = ? AND scope_id = ? AND scope_type = 'ticket' AND fiscal_purpose = 'sale'
+		ORDER BY document_status = 'A', sequence_number DESC LIMIT 1`,
 		storeID, sourceSystem, ticketID).Scan(&invID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
@@ -41,6 +43,22 @@ func (d *DB) GetTicketSale(storeID, sourceSystem, ticketID string) (*IssueRecord
 	}
 	rec.IdempotentHit = true
 	return rec, nil
+}
+
+// CurrentDocumentID follows corrections from an annulled document to the one that replaced it last;
+// a document that was not replaced is its own current one.
+func (d *DB) CurrentDocumentID(documentID string) (string, error) {
+	for {
+		var next string
+		err := d.SQL.QueryRow(`SELECT id FROM invoices WHERE replaces_invoice_id = ?`, documentID).Scan(&next)
+		if errors.Is(err, sql.ErrNoRows) {
+			return documentID, nil
+		}
+		if err != nil {
+			return "", err
+		}
+		documentID = next
+	}
 }
 
 // GetIssueRecordByID loads a committed issue by invoice id.

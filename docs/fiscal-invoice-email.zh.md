@@ -79,7 +79,7 @@ flowchart LR
    - **`ATCUD`**、**QR Code（由冻结的 `qr_content` 原样生成）**、签名校验字符（`hash_control` / `hash` 4 位摘要）与软件认证号声明（`software_certificate_number`）。
    - `NC` / `ND` 必须展示原发票编号（`original_invoice_no`）及原因。
    - `PF` 必须醒目标注非税务有效发票（`Este documento não serve de fatura`）。
-   - 若单据状态为作废（`A` / `Anulado`），PDF 必须叠加醒目 `ANULADO` 水印或状态标签。
+   - 若单据状态为作废（`A` / `Anulado`），PDF 必须叠加醒目 `ANULADO` 水印或状态标签。FT / FS / FR / RG 作废后不能再发邮件（`document_annulled`）。
    - 若为补发邮件（`copy_index > 1` 或 `is_reissue = true`），PDF 标注 `2.ª via`。
 4. **发件人与回复地址（Deliverability）**
    - `From`：使用已配置 SPF / DKIM / DMARC 的平台可靠域名（避免进入顾客垃圾箱）。

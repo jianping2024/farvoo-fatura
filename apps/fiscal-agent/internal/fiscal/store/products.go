@@ -33,20 +33,23 @@ type FiscalProductRow struct {
 	UnitPriceGross string `json:"unit_price_gross"`
 	VATRate        string `json:"vat_rate"`
 	TaxCode        string `json:"tax_code"`
-	Source         string `json:"source"`
-	Active         int    `json:"active"`
+	// Official exemption code; only meaningful, and then required to invoice, at 0%.
+	TaxExemptionCode string `json:"tax_exemption_code"`
+	Source           string `json:"source"`
+	Active           int    `json:"active"`
 
 	Barcodes []ProductBarcode `json:"barcodes"`
 }
 
 // LocalProductInput is input for UpsertLocalFiscalProduct (ONLY LOCAL product write).
 type LocalProductInput struct {
-	ProductCode    string
-	DisplayName    string
-	SaftName       string
-	UnitPriceGross string
-	VATRate        string // percent "23.00"
-	TaxCode        string
+	ProductCode      string
+	DisplayName      string
+	SaftName         string
+	UnitPriceGross   string
+	VATRate          string // percent "23.00"
+	TaxCode          string
+	TaxExemptionCode string // required at 0%
 
 	Create   bool            // a new product: refuse a code that already exists
 	Barcodes *[]BarcodeInput // full list, saved with the product; nil leaves them as they are
@@ -162,6 +165,9 @@ func (d *DB) UpsertLocalFiscalProduct(in LocalProductInput) (*FiscalProductRow, 
 		return nil, err
 	}
 	in.VATRate = normVAT
+	if in.TaxExemptionCode, _, err = exemptionFor(in.VATRate, in.TaxExemptionCode); err != nil {
+		return nil, err
+	}
 	if in.TaxCode == "" {
 		in.TaxCode = TaxCodeFromVATPercent(in.VATRate)
 	}
@@ -186,10 +192,10 @@ func (d *DB) UpsertLocalFiscalProduct(in LocalProductInput) (*FiscalProductRow, 
 			INSERT INTO fiscal_products(
 				id, product_code, category_id, display_name, name_pt, name_en, saft_name,
 				product_type, unit_of_measure, unit_price_gross, vat_rate, tax_code,
-				source, remote_item_id, active, created_at, updated_at
-			) VALUES (?, ?, NULL, ?, ?, NULL, ?, 'P', 'UN', ?, ?, ?, 'LOCAL', NULL, 1, ?, ?)`,
+				tax_exemption_code, source, remote_item_id, active, created_at, updated_at
+			) VALUES (?, ?, NULL, ?, ?, NULL, ?, 'P', 'UN', ?, ?, ?, ?, 'LOCAL', NULL, 1, ?, ?)`,
 			id, in.ProductCode, nullStr(in.DisplayName), nullStr(in.SaftName), in.SaftName,
-			in.UnitPriceGross, in.VATRate, in.TaxCode, now, now)
+			in.UnitPriceGross, in.VATRate, in.TaxCode, nullStr(in.TaxExemptionCode), now, now)
 		if err != nil {
 			return nil, err
 		}
@@ -198,10 +204,10 @@ func (d *DB) UpsertLocalFiscalProduct(in LocalProductInput) (*FiscalProductRow, 
 	} else {
 		_, err = tx.Exec(`
 			UPDATE fiscal_products SET display_name = ?, name_pt = ?, saft_name = ?,
-				unit_price_gross = ?, vat_rate = ?, tax_code = ?, source = 'LOCAL', updated_at = ?
+				unit_price_gross = ?, vat_rate = ?, tax_code = ?, tax_exemption_code = ?, source = 'LOCAL', updated_at = ?
 			WHERE product_code = ? AND source = 'LOCAL'`,
 			nullStr(in.DisplayName), nullStr(in.SaftName), in.SaftName,
-			in.UnitPriceGross, in.VATRate, in.TaxCode, now, in.ProductCode)
+			in.UnitPriceGross, in.VATRate, in.TaxCode, nullStr(in.TaxExemptionCode), now, in.ProductCode)
 		if err != nil {
 			return nil, err
 		}
@@ -217,13 +223,31 @@ func (d *DB) UpsertLocalFiscalProduct(in LocalProductInput) (*FiscalProductRow, 
 	return d.GetFiscalProductByCode(in.ProductCode)
 }
 
+// SetProductTaxExemption is the ONLY exemption write for a dish from the restaurant (REMOTE_SYNC), the
+// one thing about it that is decided here: the restaurant sends the 0% rate but no legal reason.
+func (d *DB) SetProductTaxExemption(productCode, exemptionCode string) (*FiscalProductRow, error) {
+	row, err := d.GetFiscalProductByCode(productCode)
+	if err != nil {
+		return nil, err
+	}
+	code, _, err := exemptionFor(row.VATRate, exemptionCode)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := d.SQL.Exec(`UPDATE fiscal_products SET tax_exemption_code = ?, updated_at = ? WHERE id = ?`,
+		nullStr(code), time.Now().UTC().Format(time.RFC3339), row.ID); err != nil {
+		return nil, err
+	}
+	return d.GetFiscalProductByCode(productCode)
+}
+
 // ListFiscalProducts lists active catalog rows.
 func (d *DB) ListFiscalProducts(limit int) ([]FiscalProductRow, error) {
 	if limit <= 0 || limit > 500 {
 		limit = 200
 	}
 	rows, err := d.SQL.Query(`
-		SELECT id, product_code, IFNULL(display_name,''), saft_name, unit_price_gross, vat_rate, tax_code, source, active
+		SELECT id, product_code, IFNULL(display_name,''), saft_name, unit_price_gross, vat_rate, tax_code, IFNULL(tax_exemption_code,''), source, active
 		FROM fiscal_products WHERE active = 1 ORDER BY product_code LIMIT ?`, limit)
 	if err != nil {
 		return nil, err
@@ -232,7 +256,7 @@ func (d *DB) ListFiscalProducts(limit int) ([]FiscalProductRow, error) {
 	var out []FiscalProductRow
 	for rows.Next() {
 		var r FiscalProductRow
-		if err := rows.Scan(&r.ID, &r.ProductCode, &r.DisplayName, &r.SaftName, &r.UnitPriceGross, &r.VATRate, &r.TaxCode, &r.Source, &r.Active); err != nil {
+		if err := rows.Scan(&r.ID, &r.ProductCode, &r.DisplayName, &r.SaftName, &r.UnitPriceGross, &r.VATRate, &r.TaxCode, &r.TaxExemptionCode, &r.Source, &r.Active); err != nil {
 			return nil, err
 		}
 		out = append(out, r)
@@ -249,9 +273,9 @@ func (d *DB) GetFiscalProductByCode(code string) (*FiscalProductRow, error) {
 	code = strings.TrimSpace(code)
 	var r FiscalProductRow
 	err := d.SQL.QueryRow(`
-		SELECT id, product_code, IFNULL(display_name,''), saft_name, unit_price_gross, vat_rate, tax_code, source, active
+		SELECT id, product_code, IFNULL(display_name,''), saft_name, unit_price_gross, vat_rate, tax_code, IFNULL(tax_exemption_code,''), source, active
 		FROM fiscal_products WHERE product_code = ?`, code).
-		Scan(&r.ID, &r.ProductCode, &r.DisplayName, &r.SaftName, &r.UnitPriceGross, &r.VATRate, &r.TaxCode, &r.Source, &r.Active)
+		Scan(&r.ID, &r.ProductCode, &r.DisplayName, &r.SaftName, &r.UnitPriceGross, &r.VATRate, &r.TaxCode, &r.TaxExemptionCode, &r.Source, &r.Active)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}

@@ -43,6 +43,8 @@ type IssueRGParams struct {
 	Reason              string
 	InvoiceLocale       string
 	NowUTC              time.Time
+
+	replaces replacedDocument // set only by CorrectSale
 }
 
 // IssueRG is the ONLY SQLite write path for RG receipts.
@@ -81,6 +83,19 @@ func (d *DB) IssueRG(ctx context.Context, signer Signer, p IssueRGParams) (*Issu
 		return rec, nil
 	}
 
+	rec, err := d.issueReceiptInTx(tx, signer, p, payMethod, reason, payloadHash, businessKey)
+	if err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return rec, nil
+}
+
+// issueReceiptInTx numbers, signs and stores one receipt inside the caller's transaction
+// (IssueRG; CorrectSale, which re-issues the receipts of the replaced invoice).
+func (d *DB) issueReceiptInTx(tx *sql.Tx, signer Signer, p IssueRGParams, payMethod, reason, payloadHash, businessKey string) (*IssueRecord, error) {
 	orig, err := loadOriginalInvoice(tx, p.StoreID, p.OriginalInvoiceID)
 	if err != nil {
 		return nil, err
@@ -224,6 +239,7 @@ func (d *DB) IssueRG(ctx context.Context, signer Signer, p IssueRGParams) (*Issu
 		OriginalInvoiceNo:         orig.InvoiceNo,
 		CreditReason:              reason,
 		InvoiceLocale:             p.InvoiceLocale,
+		ReplacedInvoiceNo:         p.replaces.InvoiceNo,
 	})
 	if err != nil {
 		return nil, err
@@ -250,16 +266,16 @@ func (d *DB) IssueRG(ctx context.Context, signer Signer, p IssueRGParams) (*Issu
 		gross_total, net_total, tax_payable, customer_id, source_id,
 		software_certificate_number, source_system, source_sale_id, scope_type, scope_id,
 		fiscal_purpose, external_bill_id, display_meta_json, credited_gross_total, received_gross_total, created_at,
-		fiscal_terminal_id, fiscal_terminal_label
+		fiscal_terminal_id, fiscal_terminal_label, replaces_invoice_id, supply_date
 	) VALUES (?, ?, 'RG', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'SIGNED', 'PENDING',
-		?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, NULL, ?, '0.00', '0.00', ?, ?, ?)`,
+		?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, NULL, ?, '0.00', '0.00', ?, ?, ?, ?, ?)`,
 		docID, p.StoreID, seriesID, seriesCode, seq, invoiceNo,
 		atcud, hashB64, hashControl, keyVersion, lastHash, qr,
 		invoiceDate, systemEntry,
 		grossStr, netStr, taxStr, p.OperatorID,
 		cert, nullStr(sourceSystem), nullStr(orig.SourceSaleID),
 		nullStr(orig.ScopeType), nullStr(orig.ScopeID),
-		"receipt", nullStr(orig.DisplayMetaJSON), nowRFC, termID, termLabel)
+		"receipt", nullStr(orig.DisplayMetaJSON), nowRFC, termID, termLabel, nullStr(p.replaces.ID), nullStr(p.replaces.Date))
 	if err != nil {
 		return nil, fmt.Errorf("store: insert RG invoice: %w", err)
 	}
@@ -317,10 +333,6 @@ func (d *DB) IssueRG(ctx context.Context, signer Signer, p IssueRGParams) (*Issu
 		idemID, p.StoreID, p.RequestID, payloadHash, businessKey, docID, nowRFC)
 	if err != nil {
 		return nil, fmt.Errorf("store: idempotency: %w", err)
-	}
-
-	if err := tx.Commit(); err != nil {
-		return nil, err
 	}
 
 	return &IssueRecord{

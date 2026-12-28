@@ -289,6 +289,16 @@ func (d *DB) GetInvoiceEmailSnapshot(invoiceID string) (*InvoiceEmailSnapshot, e
 		s.OriginalInvoiceNo = origNo
 		s.CreditReason = reason
 	}
+	// A corrected invoice names the annulled one and the day of the supply (Ofício-Circulado 25131/2026).
+	var supplyDate string
+	err = d.SQL.QueryRow(`SELECT old.invoice_no, i.supply_date FROM invoices i JOIN invoices old ON old.id = i.replaces_invoice_id
+		WHERE i.id = ? AND i.document_type <> 'RG'`, invoiceID).Scan(&origNo, &supplyDate)
+	if err == nil {
+		s.OriginalInvoiceNo = origNo
+		s.CreditReason = "Substitui documento anulado. Data dos bens/serviços: " + supplyDate
+	} else if !errors.Is(err, sql.ErrNoRows) {
+		return nil, err
+	}
 
 	return &s, nil
 }

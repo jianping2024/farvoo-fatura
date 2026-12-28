@@ -3,7 +3,6 @@ package api
 import (
 	"encoding/json"
 	"errors"
-	"farvoo-fiscal-agent/internal/fiscal/refusal"
 	"net/http"
 	"strconv"
 	"strings"
@@ -11,7 +10,9 @@ import (
 
 	"farvoo-fiscal-agent/internal/fiscal/catalog"
 	"farvoo-fiscal-agent/internal/fiscal/domain"
+	"farvoo-fiscal-agent/internal/fiscal/refusal"
 	"farvoo-fiscal-agent/internal/fiscal/store"
+	"farvoo-fiscal-agent/internal/fiscal/vatexemption"
 )
 
 func parseCatalogListQuery(r *http.Request) store.CatalogListQuery {
@@ -88,6 +89,8 @@ func handleUpsertProduct(w http.ResponseWriter, r *http.Request, deps HandlerDep
 		VATRate        string `json:"vat_rate"`
 		TaxCode        string `json:"tax_code"`
 
+		TaxExemptionCode string `json:"tax_exemption_code"`
+
 		Create   bool                  `json:"create"`
 		Barcodes *[]store.BarcodeInput `json:"barcodes"`
 	}
@@ -97,7 +100,7 @@ func handleUpsertProduct(w http.ResponseWriter, r *http.Request, deps HandlerDep
 	}
 	row, err := deps.Fiscal.UpsertLocalProduct(store.LocalProductInput{
 		ProductCode: body.ProductCode, DisplayName: body.DisplayName, SaftName: body.SaftName,
-		UnitPriceGross: body.UnitPriceGross, VATRate: body.VATRate, TaxCode: body.TaxCode,
+		UnitPriceGross: body.UnitPriceGross, VATRate: body.VATRate, TaxCode: body.TaxCode, TaxExemptionCode: body.TaxExemptionCode,
 		Create: body.Create, Barcodes: body.Barcodes,
 	})
 	if err != nil {
@@ -121,6 +124,38 @@ func handleUpsertProduct(w http.ResponseWriter, r *http.Request, deps HandlerDep
 		return
 	}
 	writeJSON(w, http.StatusOK, row)
+}
+
+// handleSetProductTaxExemption sets why a dish sent by the restaurant at 0% carries no IVA; everything
+// else about such a product is edited in the restaurant system.
+func handleSetProductTaxExemption(w http.ResponseWriter, r *http.Request, deps HandlerDeps) {
+	if deps.Fiscal == nil {
+		writeErr(w, http.StatusServiceUnavailable, "fiscal_unavailable", "fiscal service not configured")
+		return
+	}
+	var body struct {
+		ProductCode      string `json:"product_code"`
+		TaxExemptionCode string `json:"tax_exemption_code"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeErr(w, http.StatusBadRequest, "bad_json", err.Error())
+		return
+	}
+	row, err := deps.Fiscal.DB().SetProductTaxExemption(body.ProductCode, body.TaxExemptionCode)
+	if errors.Is(err, store.ErrNotFound) {
+		writeErr(w, http.StatusBadRequest, refusal.ProductUnavailable, "product not found")
+		return
+	}
+	if err != nil {
+		writeCoded(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, row)
+}
+
+// handleListVATExemptions serves the official table for the 0% pickers.
+func handleListVATExemptions(w http.ResponseWriter, _ *http.Request, _ HandlerDeps) {
+	writeJSON(w, http.StatusOK, map[string]any{"exemptions": vatexemption.All()})
 }
 
 func handleListCustomers(w http.ResponseWriter, r *http.Request, deps HandlerDeps) {

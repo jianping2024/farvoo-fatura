@@ -261,8 +261,8 @@ func TestAdminHTMLCustomerNifAndSaleHelpers(t *testing.T) {
 	if strings.Contains(adminHTML, "$('#pVat').value = '13.00'") || strings.Contains(adminHTML, `$('#pVat').value = "13.00"`) {
 		t.Fatal("do not hardcode #pVat default; use DEFAULT_PRODUCT_VAT / productVatOrDefault")
 	}
-	if !strings.Contains(adminHTML, "const PRODUCT_VAT_RATES = ['23.00', '13.00', '6.00']") {
-		t.Fatal("PRODUCT_VAT_RATES must be mainland 23/13/6 only")
+	if !strings.Contains(adminHTML, "const PRODUCT_VAT_RATES = ['23.00', '13.00', '6.00', '0.00']") {
+		t.Fatal("PRODUCT_VAT_RATES must be the mainland rates and 0% only")
 	}
 	if !strings.Contains(adminHTML, "const DEFAULT_PRODUCT_VAT = '13.00'") {
 		t.Fatal("DEFAULT_PRODUCT_VAT must be 13.00")
@@ -632,11 +632,11 @@ func TestAdminHTMLHomeCtaPeerAndFocus(t *testing.T) {
 	if n := strings.Count(adminHTML, "$('#app-shell').classList.add('on')"); n != 1 {
 		t.Fatalf("#app-shell.on must be added only in revealAppShell, got %d", n)
 	}
-	enterIdx := strings.Index(adminHTML, "async function enterApp()")
+	enterIdx := strings.Index(adminHTML, "async function enterApp(loginPin)")
 	if enterIdx < 0 {
 		t.Fatal("missing enterApp")
 	}
-	enterBody := adminHTML[enterIdx : enterIdx+1600]
+	enterBody := adminHTML[enterIdx : enterIdx+1800]
 	if !strings.Contains(enterBody, "await showView(landingView())") {
 		t.Fatal("enterApp must await showView(landingView()) before reveal")
 	}
@@ -694,10 +694,10 @@ func TestAdminHTMLProductWorkbenchUnique(t *testing.T) {
 	if strings.Count(adminHTML, `colspan="5" class="hint">' + FiscalAdminI18n.t('common.loading')`) != 1 {
 		t.Fatal("product list loading colspan must be 5")
 	}
-	if n := strings.Count(adminHTML, `class="ghost sheet-close"`); n != 11 {
+	if n := strings.Count(adminHTML, `class="ghost sheet-close"`); n != 12 {
 		t.Fatalf("every Admin modal needs one sheet-close, got %d", n)
 	}
-	if n := strings.Count(adminHTML, `data-sheet-close data-i18n="common.close"`); n != 11 {
+	if n := strings.Count(adminHTML, `data-sheet-close data-i18n="common.close"`); n != 12 {
 		t.Fatalf("data-sheet-close must appear once per modal, got %d", n)
 	}
 	if strings.Count(adminHTML, "ONLY modal dismiss chrome") != 1 {

@@ -193,6 +193,7 @@ M3.1 单 checkbox 改 **`op-demo-cashier`** 为 **临时 demo**；M3.2 落地后
 
 | 操作 | 执行者 | 验旧 PIN | 说明 |
 |------|--------|----------|------|
+| **首次 / 被重置后必须改 PIN** | 本人 | 是 | `operators.pin_must_change = 1` 时，除改 PIN 和退出外的接口都返回 403 `pin_change_required`；本人改成**不同的** PIN 后清零。别人设的 PIN（新建、重置）置 1；首位管理员自己设的、以及给自己重置的为 0。迁移 026 把现有员工全部置 1，升级后各改一次 |
 | **重置 PIN** | 已登录 **`admin`** 或 **`owner`**（仅其可管行，§3.3.2） | 否 | 设新 6 位 PIN；`PIN_RESET`；**须** `BumpOperatorSessionEpoch` |
 | **修改我的 PIN** | 当前会话本人 | **是** | 旧 PIN + 新 PIN × 2；`PIN_CHANGE`；**须** `BumpOperatorSessionEpoch` |
 | **`cashier` 自改** | — | P0 **仅**「修改我的 PIN」 | 忘 PIN → 找 **`admin` / `owner`** 重置 |

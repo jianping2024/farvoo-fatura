@@ -1485,6 +1485,7 @@
           <button type="button" class="secondary hidden" id="btnInvoiceDetailReceipt" data-i18n="action.receipt">登记收款</button>
           <button type="button" class="secondary hidden" id="btnInvoiceDetailIssueFromPf" data-i18n="action.issue_invoice">开发票</button>
           <button type="button" class="secondary hidden" id="btnInvoiceDetailIssueFromGr" data-i18n="action.issue_invoice">开发票</button>
+          <button type="button" class="secondary hidden" id="btnInvoiceDetailCorrect" data-i18n="action.correct">更正并重开</button>
           <button type="button" class="secondary hidden" id="btnInvoiceDetailAnnulPf" data-i18n="action.annul_pf">作废</button>
           <button type="button" class="secondary hidden" id="btnInvoiceDetailEmail" data-i18n="email.action">发送邮件</button>
           <button type="button" class="secondary" id="btnInvoiceDetailReprint" data-i18n="action.reprint">重打</button>
@@ -1539,6 +1540,28 @@
         <div class="actions">
           <button type="button" id="btnAdjustSubmit" data-i18n="adjust.confirm_issue">确认签发</button>
           <button type="button" class="secondary" id="btnAdjustConfirmBack" data-i18n="adjust.back">返回</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="correctModal" class="modal-backdrop hidden">
+    <div class="modal" style="max-width:480px">
+      <div class="sheet-head">
+        <h2 data-i18n="action.correct">更正并重开</h2>
+        <button type="button" class="ghost sheet-close" data-sheet-close data-i18n="common.close" data-i18n-attr="aria-label" aria-label="关闭">&times;</button>
+      </div>
+      <div class="sheet-body">
+        <p class="hint" data-i18n="correct.hint">原票会作废，并马上开一张新票：商品、金额和付款不变，只改购方。作废后不能恢复。</p>
+        <p class="hint hidden" id="correctSaftHint" data-i18n="annul.saft_exported">这张票所在月份的 SAF-T 已经导出过。作废后请重新导出该月 SAF-T，如已提交税务局，请按税务局的流程更正。</p>
+        <div class="field"><label for="correctNif" data-i18n="buyer.nif">购方 NIF</label><input id="correctNif" inputmode="numeric" autocomplete="off" data-i18n="buyer.nif_ph" data-i18n-attr="placeholder" /></div>
+        <div class="field"><label for="correctName" data-i18n="buyer.name">购方名称</label><input id="correctName" autocomplete="off" /></div>
+        <div class="field"><label for="correctReason" data-i18n="correct.reason">更正原因</label><input id="correctReason" maxlength="50" autocomplete="off" placeholder="NIF do cliente errado" /></div>
+      </div>
+      <div class="sheet-foot">
+        <div class="actions">
+          <button type="button" id="btnCorrectSubmit" data-i18n="correct.submit">作废原票并开新票</button>
+          <button type="button" class="secondary" id="btnCorrectCancel" data-i18n="common.cancel">取消</button>
         </div>
       </div>
     </div>
@@ -1607,7 +1630,8 @@
         <button type="button" class="ghost sheet-close" data-sheet-close data-i18n="common.close" data-i18n-attr="aria-label" aria-label="关闭">&times;</button>
       </div>
       <div class="sheet-body">
-        <div class="field"><label data-i18n="settings.ops.pin_old">当前 PIN</label><input id="changePinOld" type="password" inputmode="numeric" maxlength="6" autocomplete="off" /></div>
+        <p class="hint hidden" id="changePinForcedHint" data-i18n="login.change_pin_first">请先设一个只有你自己知道的新 PIN，再继续使用。</p>
+        <div class="field" id="changePinOldWrap"><label data-i18n="settings.ops.pin_old">当前 PIN</label><input id="changePinOld" type="password" inputmode="numeric" maxlength="6" autocomplete="off" /></div>
         <div class="field"><label data-i18n="settings.ops.pin_new">新 PIN</label><input id="changePinNew" type="password" inputmode="numeric" maxlength="6" autocomplete="off" /></div>
         <div class="field"><label data-i18n="settings.ops.pin_confirm">确认新 PIN</label><input id="changePinConfirm" type="password" inputmode="numeric" maxlength="6" autocomplete="off" /></div>
       </div>
@@ -1682,6 +1706,8 @@
           <div class="field"><label data-i18n="product.field.price">售价（含税）</label><input id="pPrice" placeholder="4.50" /></div>
         </div>
         <div class="field"><label>IVA %</label><select id="pVat"></select></div>
+        <div class="field hidden" id="pExemptWrap"><label for="pExempt" data-i18n="product.field.exemption">免税原因</label><select id="pExempt"></select>
+          <p class="hint" data-i18n="product.exemption_hint">税率 0% 必须选免税原因，会印在票上并写进税务文件。不确定选哪个，请问会计。</p></div>
         <div class="field scanner-only">
           <label for="pBarcode" data-i18n="product.field.barcodes">条码</label>
           <div class="barcode-add" id="pBarcodeAdd">
@@ -1830,8 +1856,8 @@
   const PAYMENT_METHODS = ['CASH', 'CARD', 'MBWAY', 'MULTIBANCO', 'MIXED', 'ACCOUNT', 'OTHER'];
   /** Settling methods for RG receipt (no ACCOUNT). */
   const RECEIPT_PAYMENT_METHODS = ['CASH', 'CARD', 'MBWAY', 'MULTIBANCO', 'MIXED', 'OTHER'];
-  /** ONLY mainland PT catalog IVA% rates (percent strings → NOR/INT/RED). */
-  const PRODUCT_VAT_RATES = ['23.00', '13.00', '6.00'];
+  /** ONLY mainland PT catalog IVA% rates (percent strings → NOR/INT/RED/ISE). */
+  const PRODUCT_VAT_RATES = ['23.00', '13.00', '6.00', '0.00'];
   /** ONLY default when creating a product / unknown rate. */
   const DEFAULT_PRODUCT_VAT = '13.00';
   const y = new Date().getFullYear();
@@ -1850,6 +1876,21 @@
       return '<option value="' + r + '">' + r + '%</option>';
     }).join('');
     sel.value = DEFAULT_PRODUCT_VAT;
+  }
+
+  let vatExemptions = null; // official table, loaded once
+
+  /** ONLY writer of the exemption picker: shown at 0%, with the official table from the Agent. */
+  async function syncProductExemption(selected) {
+    const zero = $('#pVat').value === '0.00';
+    $('#pExemptWrap').classList.toggle('hidden', !zero);
+    const sel = $('#pExempt');
+    const want = selected == null ? sel.value : selected;
+    if (!zero) { sel.value = ''; return; }
+    if (!vatExemptions) vatExemptions = (await j('GET', '/local/v1/vat-exemptions')).exemptions;
+    sel.innerHTML = '<option value="">' + escHtml(FiscalAdminI18n.t('product.exemption_pick')) + '</option>' +
+      vatExemptions.map(x => '<option value="' + escHtml(x.code) + '">' + escHtml(x.code + ' · ' + x.mention) + '</option>').join('');
+    sel.value = want;
   }
 
   function isAdjustableOriginal(docType) {
@@ -2215,16 +2256,30 @@
     return st;
   }
 
-  function openChangePinModal() {
-    $('#changePinOld').value = '';
+  let changePinForced = false; // sign-in is on hold until the operator has chosen a PIN of their own
+
+  /** loginPin: the PIN just typed to sign in; given only when the Agent demands a change. */
+  function openChangePinModal(loginPin) {
+    changePinForced = loginPin != null;
+    $('#changePinForcedHint').classList.toggle('hidden', !changePinForced);
+    $('#changePinOldWrap').classList.toggle('hidden', !!loginPin);
+    $('#changePinOld').value = loginPin || '';
     $('#changePinNew').value = '';
     $('#changePinConfirm').value = '';
     $('#changePinModal').classList.remove('hidden');
-    $('#changePinOld').focus();
+    $(loginPin ? '#changePinNew' : '#changePinOld').focus();
   }
 
   function closeChangePinModal() {
     $('#changePinModal').classList.add('hidden');
+    ['#changePinOld', '#changePinNew', '#changePinConfirm'].forEach(id => { $(id).value = ''; });
+  }
+
+  /** Dismissed without a new PIN: a sign-in on hold is given up. */
+  function cancelChangePin() {
+    closeChangePinModal();
+    if (changePinForced) void forceLogout();
+    changePinForced = false;
   }
 
   /** ONLY destructive/generic confirm path (replaces native browser dialog). Optional withReason for PF/GR/GT annul (SAF-T Reason ≤50). */
@@ -2315,6 +2370,10 @@
     await j('POST', '/local/v1/setup/change-pin', { old_pin: oldPin, new_pin: newPin });
     closeChangePinModal();
     toast(FiscalAdminI18n.t('settings.ops.pin_updated'), 'success');
+    if (changePinForced) {
+      changePinForced = false;
+      await enterApp();
+    }
   }
 
   /** opts.background: sent by a timer, so it must not keep an unattended session alive. */
@@ -2345,6 +2404,8 @@
       if (r.status === 403 && (code === 'terminal_required' || code === 'terminal_revoked')) {
         showTerminalPairPrompt(code);
       }
+      // Reset or upgraded while signed in: the way back in is the sign-in page, which asks for a new PIN.
+      if (r.status === 403 && code === 'pin_change_required' && appShellIsOn()) await forceLogout(FiscalUI.formatError(t));
       throw t;
     }
     return t;
@@ -2722,6 +2783,10 @@
     if (String(inv.document_status || '') === 'A' && inv.status_reason) {
       body += invoiceDetailRow(FiscalAdminI18n.t('action.annul_pf_reason'), escHtml(inv.status_reason));
     }
+    if (inv.replaced_by_invoice_no) body += invoiceDetailRow(FiscalAdminI18n.t('invoice.detail.replaced_by'), escHtml(inv.replaced_by_invoice_no));
+    if (inv.replaces_invoice_no) body += invoiceDetailRow(FiscalAdminI18n.t('invoice.detail.replaces'), escHtml(inv.replaces_invoice_no));
+    if (inv.supply_date) body += invoiceDetailRow(FiscalAdminI18n.t('invoice.detail.supply_date'), escHtml(inv.supply_date));
+    if (inv.annul_blocked_by_note) body += invoiceDetailRow(FiscalAdminI18n.t('action.annul_pf'), escHtml(FiscalAdminI18n.t('errors.annul_has_notes')));
     if (inv.document_type === 'NC' || inv.document_type === 'ND' || inv.document_type === 'RG') {
       body += invoiceDetailOriginalRow(inv);
       if (inv.credit_reason && inv.document_type !== 'RG') {
@@ -2785,15 +2850,16 @@
       else delete btn._sourceDetail;
     });
     const annulPfBtn = $('#btnInvoiceDetailAnnulPf');
-    const canAnnulPf = invoiceCanAnnulPf(inv);
-    annulPfBtn.classList.toggle('hidden', !canAnnulPf);
-    if (canAnnulPf) {
-      annulPfBtn._pfDocId = inv.document_id;
-    } else {
-      delete annulPfBtn._pfDocId;
-    }
+    const canAnnulSale = invoiceCanAnnulSale(inv);
+    const canAnnul = canAnnulSale || invoiceCanAnnulPf(inv);
+    annulPfBtn.classList.toggle('hidden', !canAnnul);
+    annulPfBtn._annulDetail = canAnnul ? inv : null;
+    const correctBtn = $('#btnInvoiceDetailCorrect');
+    correctBtn.classList.toggle('hidden', !canAnnulSale);
+    correctBtn._correctDetail = canAnnulSale ? inv : null;
     const emailBtn = $('#btnInvoiceDetailEmail');
-    const canEmail = ['FS', 'FT', 'FR', 'NC', 'ND', 'RG', 'PF'].includes(String(inv.document_type || ''));
+    const canEmail = !isAnnulledSaleOrReceipt(inv) && ['FS', 'FT', 'FR', 'NC', 'ND', 'RG', 'PF'].includes(String(inv.document_type || ''));
+    btn.classList.toggle('hidden', isAnnulledSaleOrReceipt(inv));
     if (emailBtn) {
       emailBtn.classList.toggle('hidden', !canEmail);
       if (canEmail) emailBtn._emailDetail = inv;
@@ -2925,6 +2991,12 @@
     const t = String(inv.document_type || '');
     return (t === 'PF' || t === 'GR' || t === 'GT') &&
       String(inv.document_status || '') === 'N';
+  }
+
+  /** ONLY annul / correct gate for FT/FS/FR: state from the Agent, permission from the operator. Not
+   *  ready_to_issue: an old mistake can be annulled whatever the setup looks like today. */
+  function invoiceCanAnnulSale(inv) {
+    return !!inv.can_annul && !!(setupStatusCache && setupStatusCache.operator_can_issue_nc);
   }
 
   async function openInvoiceDetail(documentId) {
@@ -4072,9 +4144,14 @@
       ' aria-label="' + FiscalAdminI18n.t('common.actions') + '">⋯</button>';
   }
 
+  /** ONLY test for an annulled FT/FS/FR/RG: the Agent neither reprints nor emails it. */
+  function isAnnulledSaleOrReceipt(inv) {
+    return inv.document_status === 'A' && (isAdjustableOriginal(inv.document_type) || inv.document_type === 'RG');
+  }
+
   /** ONLY invoice list row actions (⋯ → reprint). */
-  function invoiceRowActionsHtml(documentId) {
-    return listRowMenuTriggerHtml('data-row-kind="invoice" data-doc-id="' + documentId + '"');
+  function invoiceRowActionsHtml(inv) {
+    return isAnnulledSaleOrReceipt(inv) ? '' : listRowMenuTriggerHtml('data-row-kind="invoice" data-doc-id="' + inv.document_id + '"');
   }
 
   /** ONLY writer for hub revenue metrics (#statGrossNet / cash / non-cash + label/count). */
@@ -4633,6 +4710,7 @@
     $('#pSaft').value = '';
     $('#pPrice').value = '';
     $('#pVat').value = DEFAULT_PRODUCT_VAT;
+    void syncProductExemption('');
     setProductBarcodeRows([]);
   }
 
@@ -4642,6 +4720,7 @@
     $('#pSaft').value = p.saft_name || '';
     $('#pPrice').value = p.unit_price_gross || '';
     $('#pVat').value = productVatOrDefault(p.vat_rate);
+    syncProductExemption(p.tax_exemption_code || '').catch(reportError);
     setProductBarcodeRows((p.barcodes || []).map(b => ({ barcode: b.barcode, internal: b.kind === 'INTERNAL', is_primary: b.is_primary })));
   }
 
@@ -4689,12 +4768,14 @@
       saft_name: $('#pSaft').value.trim(),
       unit_price_gross: $('#pPrice').value.trim(),
       vat_rate: $('#pVat').value.trim(),
+      tax_exemption_code: $('#pExempt').value,
       create: productWorkbenchMode !== 'edit',
       barcodes: productBarcodeRows.map(b => ({ barcode: b.barcode, internal: b.internal }))
     };
   }
 
-  /** ONLY lock/unlock for product workbench fields (REMOTE_SYNC is view-only). */
+  /** ONLY lock/unlock for product workbench fields (REMOTE_SYNC is view-only, except the 0% reason,
+   *  which the restaurant system does not have). */
   function setProductFieldsLocked(locked) {
     ['pCode', 'pName', 'pSaft', 'pPrice', 'pVat', 'pBarcode'].forEach(id => {
       const el = $('#' + id);
@@ -4712,14 +4793,16 @@
     if (mode !== 'order') await refreshProducts().catch(() => {});
     const saveBtn = $('#btnSaveProduct');
     const readOnly = mode === 'edit' && product && product.source === 'REMOTE_SYNC';
+    const exemptionOnly = readOnly && product.vat_rate === '0.00';
+    exemptionOnlyProduct = exemptionOnly ? product.product_code : '';
     clearSAFTTextField(PRODUCT_SAFT_FIELDS);
     setProductFieldsLocked(readOnly);
-    saveBtn.classList.toggle('hidden', readOnly);
+    saveBtn.classList.toggle('hidden', readOnly && !exemptionOnly);
     if (mode === 'edit' && product) {
       $('#productPickerTitle').textContent = FiscalAdminI18n.t(readOnly ? 'picker.title.readonly' : 'picker.title.edit');
-      if (!readOnly) saveBtn.textContent = FiscalAdminI18n.t('common.save');
+      saveBtn.textContent = FiscalAdminI18n.t('common.save');
       fillProductFields(product);
-      $('#productFormHint').textContent = FiscalAdminI18n.t(readOnly ? 'picker.hint.readonly' : 'picker.hint.edit');
+      $('#productFormHint').textContent = FiscalAdminI18n.t(exemptionOnly ? 'picker.hint.exemption' : readOnly ? 'picker.hint.readonly' : 'picker.hint.edit');
     } else {
       $('#productPickerTitle').textContent = FiscalAdminI18n.t('products.new');
       saveBtn.textContent = FiscalAdminI18n.t(miss ? 'picker.save_add' : 'common.save');
@@ -4756,8 +4839,15 @@
     focusOrderScan();
   }
 
+  let exemptionOnlyProduct = ''; // code of the restaurant dish whose 0% reason is being set
+
   /** ONLY POST /local/v1/products writer from Admin UI. */
   async function saveProductFromFields() {
+    if (exemptionOnlyProduct) {
+      const row = await j('POST', '/local/v1/products/tax-exemption', { product_code: exemptionOnlyProduct, tax_exemption_code: $('#pExempt').value });
+      await refreshProducts();
+      return row;
+    }
     addTypedBarcode();
     const body = readProductFields();
     if (!body.product_code || !body.display_name || !body.unit_price_gross) {
@@ -4811,7 +4901,9 @@
     }
     tbody.innerHTML = list.map(p =>
       '<tr class="clickable" data-product-code="' + escHtml(p.product_code) + '"><td>' + escHtml(p.product_code) + '</td><td>' + escHtml(p.display_name) + '</td><td class="scanner-only">' + escHtml(productBarcodeSummary(p)) + '</td><td>' + escHtml(p.unit_price_gross) +
-        '</td><td>' + escHtml(fmtVatPercent(p.vat_rate)) + '</td></tr>'
+        '</td><td>' + escHtml(fmtVatPercent(p.vat_rate)) + (p.vat_rate !== '0.00' ? '' : p.tax_exemption_code
+          ? ' · ' + escHtml(p.tax_exemption_code)
+          : ' <span class="badge wait">' + escHtml(FiscalAdminI18n.t('product.exemption_missing')) + '</span>') + '</td></tr>'
     ).join('');
   }
 
@@ -5322,7 +5414,7 @@
           '<td class="col-source">' + formatInvoiceOrderCell(inv) + '</td>' +
           '<td class="col-pay">' + formatInvoicePaymentLabel(inv) + '</td>' +
           '<td class="col-money">' + fmtMoney(inv.gross_total) + '</td>' +
-          '<td class="col-actions">' + invoiceRowActionsHtml(inv.document_id) + '</td></tr>'
+          '<td class="col-actions">' + invoiceRowActionsHtml(inv) + '</td></tr>'
       ).join('');
     }
     return list;
@@ -5500,6 +5592,7 @@
         saft_name: ln.saft_name || ln.name,
         unit_price_gross: String(ln.price),
         vat_rate_percent: String(ln.vat || '23.00'),
+        tax_exemption_code: ln.exemption || '',
         quantity: String(ln.qty)
       };
       if (ln.before != null && ln.qty === ln.sourceQty) out.line_before_discount = ln.before.toFixed(2);
@@ -5698,7 +5791,7 @@
     return mode === 'retail' || (kept && kept.order.lines.length) ? 'order' : 'invoices';
   }
 
-  async function enterApp() {
+  async function enterApp(loginPin) {
     const op = loggedInOperator || {};
     const displayName = op.display_name || FiscalAdminI18n.t('common.operator');
     $('#operatorName').textContent = displayName;
@@ -5717,6 +5810,10 @@
       if (e && (e.error === 'terminal_required' || e.error === 'terminal_revoked')) {
         showTerminalPairPrompt(e.error);
         reportError(e);
+        return;
+      }
+      if (e && e.error === 'pin_change_required') {
+        openChangePinModal(loginPin || '');
         return;
       }
     }
@@ -6051,9 +6148,10 @@
     if (!/^\d{6}$/.test(pin)) { toast(FiscalAdminI18n.t('login.toast.pin_need'), 'error'); return; }
     try {
       loggedInOperator = await j('POST', '/local/v1/setup/login', { operator_id: operatorId, pin });
+      const typed = pin;
       pin = '';
       $$('#pinDots i').forEach(d => d.classList.remove('on'));
-      await enterApp();
+      await enterApp(typed);
     } catch (e) {
       reportError(e);
       pin = '';
@@ -6071,12 +6169,13 @@
     $$('#pinDots i').forEach((d, i) => d.classList.toggle('on', i < pin.length));
     if (pin.length === 6 && /^\d$/.test(k)) setTimeout(() => void tryLogin(), 200);
   }
+  $('#pVat').onchange = () => { syncProductExemption('').catch(reportError); };
   $('#pinPad').addEventListener('click', e => {
     const btn = e.target.closest('button[data-k]');
     if (btn) pressPinKey(btn.dataset.k);
   });
   document.addEventListener('keydown', e => {
-    if (appShellIsOn() || $('#loginExisting').classList.contains('hidden')) return;
+    if (appShellIsOn() || topOpenModalBackdrop() || $('#loginExisting').classList.contains('hidden')) return;
     if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || e.target.tagName === 'INPUT') return;
     const k = e.key === 'Enter' ? 'OK' : e.key;
     if (!/^(\d|OK|Backspace)$/.test(k)) return;
@@ -6101,7 +6200,7 @@
   }
 
   $('#btnChangePin').onclick = () => openChangePinModal();
-  $('#btnChangePinCancel').onclick = () => closeChangePinModal();
+  $('#btnChangePinCancel').onclick = () => cancelChangePin();
   $('#btnChangePinSubmit').onclick = () => withBusy($('#btnChangePinSubmit'), FiscalAdminI18n.t('common.saving'), async () => {
     await submitChangePin();
   });
@@ -6238,6 +6337,7 @@
       saft_name: ln.saft_name,
       price: Number(ln.unit_price_gross),
       vat: ln.vat_rate_percent,
+      exemption: ln.tax_exemption_code || '',
       qty: Number(ln.quantity),
       sourceQty: Number(ln.quantity),
       before: Number(ln.line_before_discount),
@@ -6265,17 +6365,20 @@
     }] });
   };
   $('#btnInvoiceDetailAnnulPf').onclick = () => {
-    const docId = $('#btnInvoiceDetailAnnulPf')._pfDocId;
-    if (!docId) return;
+    const inv = $('#btnInvoiceDetailAnnulPf')._annulDetail;
+    if (!inv) return;
+    const docId = inv.document_id;
+    const requestId = 'annul-' + docId + '-' + Date.now(); // one per opened dialog: a second click is a retry
+    const sale = isAdjustableOriginal(inv.document_type);
     openConfirmAction({
-      title: FiscalAdminI18n.t('action.annul_pf'),
-      body: '',
+      title: FiscalAdminI18n.t('action.annul_pf') + ' ' + inv.invoice_no,
+      body: sale ? FiscalAdminI18n.t('annul.sale_hint') + (inv.saft_exported ? ' ' + FiscalAdminI18n.t('annul.saft_exported') : '') : '',
       withReason: true,
-      reasonPlaceholder: 'Cancelado',
+      reasonPlaceholder: sale ? 'Venda não realizada' : 'Cancelado',
       onConfirm: async (reason) => {
         await withBusy($('#btnInvoiceDetailAnnulPf'), FiscalAdminI18n.t('common.submitting'), async () => {
           await j('POST', '/local/v1/fiscal-documents/' + encodeURIComponent(docId) + '/annul', {
-            request_id: 'annul-pf-' + Date.now(),
+            request_id: requestId,
             reason: reason
           });
           toast(FiscalAdminI18n.t('action.annul_pf_ok'), 'success');
@@ -6285,6 +6388,47 @@
       }
     });
   };
+
+  let correctTarget = null; // { inv, requestId }
+  function openCorrectModal(inv) {
+    correctTarget = { inv, requestId: 'correct-' + inv.document_id + '-' + Date.now() };
+    $('#correctNif').value = isIdentifiedNif(inv.customer_tax_id) ? inv.customer_tax_id : '';
+    $('#correctName').value = inv.customer_name === 'Consumidor Final' ? '' : inv.customer_name || '';
+    $('#correctReason').value = '';
+    $('#correctSaftHint').classList.toggle('hidden', !inv.saft_exported);
+    $('#correctModal').classList.remove('hidden');
+    $('#correctNif').focus();
+    $('#correctNif').select();
+  }
+  function closeCorrectModal() {
+    correctTarget = null;
+    $('#correctModal').classList.add('hidden');
+  }
+  async function submitCorrectSale() {
+    if (!correctTarget) return;
+    const { inv, requestId } = correctTarget;
+    const nif = $('#correctNif').value.trim();
+    if (!assertCustomerNifOrToast(nif)) return;
+    const reason = $('#correctReason').value.trim();
+    if (!reason) {
+      toast(FiscalAdminI18n.t('correct.reason_need'), 'error');
+      $('#correctReason').focus();
+      return;
+    }
+    const res = await j('POST', '/local/v1/fiscal-documents/' + encodeURIComponent(inv.document_id) + '/correct', {
+      request_id: requestId, station_id: requireStation(), reason, customer_nif: nif, customer_name: $('#correctName').value.trim()
+    });
+    closeCorrectModal();
+    toast(FiscalAdminI18n.fmt('correct.ok', { old: inv.invoice_no, no: res.invoice_no }), 'success');
+    await refreshInvoices();
+    await openInvoiceDetail(res.document_id);
+  }
+  $('#btnInvoiceDetailCorrect').onclick = () => {
+    const inv = $('#btnInvoiceDetailCorrect')._correctDetail;
+    if (inv) openCorrectModal(inv);
+  };
+  $('#btnCorrectCancel').onclick = closeCorrectModal;
+  $('#btnCorrectSubmit').onclick = () => withBusy($('#btnCorrectSubmit'), FiscalAdminI18n.t('common.submitting'), submitCorrectSale);
 
   $('#receiptFull').onchange = () => syncReceiptAmountWrap();
   $('#btnReceiptCancel').onclick = () => closeReceiptModal();
@@ -7204,7 +7348,8 @@
       case 'adjustConfirmModal': closeAdjustConfirmModal(); break;
       case 'receiptModal': closeReceiptModal(); break;
       case 'confirmActionModal': closeConfirmActionModal(); break;
-      case 'changePinModal': closeChangePinModal(); break;
+      case 'correctModal': closeCorrectModal(); break;
+      case 'changePinModal': cancelChangePin(); break;
       case 'operatorFormModal': closeOperatorFormModal(); break;
       case 'operatorResetPinModal': closeOperatorResetPinModal(); break;
       case 'productPicker': closeProductWorkbench(); break;

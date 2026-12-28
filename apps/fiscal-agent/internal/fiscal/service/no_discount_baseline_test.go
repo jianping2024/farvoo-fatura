@@ -23,6 +23,8 @@ import (
 
 // The golden file was recorded from main f0e4452, before tickets carried a discount:
 // an undiscounted sale must keep the same amounts, receipt bytes, QR totals and SAF-T.
+// Rewritten once on 2026-12-28 for the receipt wording and QR rules (I1, level M, n.º, ISO date); the
+// amounts and SAF-T did not change.
 const noDiscountGolden = "testdata/no_discount_baseline.txt"
 
 type baselineLine struct{ code, name, qty, price, gross, vat string }

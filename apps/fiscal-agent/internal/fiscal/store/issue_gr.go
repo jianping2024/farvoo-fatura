@@ -464,9 +464,9 @@ func (d *DB) AnnulGR(ctx context.Context, p AnnulGRParams) (*IssueRecord, error)
 	}, nil
 }
 
-// linkDeliveryNotesInTx is the ONLY writer for invoice_delivery_references (inside IssueFT tx, FT only).
-func linkDeliveryNotesInTx(tx *sql.Tx, storeID, saleInvoiceID string, deliveryIDs []string, statusChangedAt, operatorID string) error {
-	_ = operatorID
+// linkDeliveryNotesInTx is the ONLY writer for invoice_delivery_references (inside the sale tx, FT
+// only). checkBuyer is false for a corrected invoice: its buyer differs because it was the mistake.
+func linkDeliveryNotesInTx(tx *sql.Tx, storeID, saleInvoiceID string, deliveryIDs []string, checkBuyer bool, statusChangedAt string) error {
 	seen := map[string]struct{}{}
 	for _, raw := range deliveryIDs {
 		grID := strings.TrimSpace(raw)
@@ -502,7 +502,7 @@ func linkDeliveryNotesInTx(tx *sql.Tx, storeID, saleInvoiceID string, deliveryID
 			grID).Scan(&grTax, &grName); err != nil {
 			return err
 		}
-		if !sameDeliveryBuyer(ftTax, ftName, grTax, grName) {
+		if checkBuyer && !sameDeliveryBuyer(ftTax, ftName, grTax, grName) {
 			return ErrDeliveryNotAllowed
 		}
 		_, err = tx.Exec(`INSERT INTO invoice_delivery_references (id, sale_invoice_id, delivery_invoice_id, created_at)
@@ -579,7 +579,7 @@ func (d *DB) LoadDeliveryExtra(deliveryID string) (*DeliveryExtra, error) {
 	}
 	rows, err := d.SQL.Query(`SELECT s.invoice_no FROM invoice_delivery_references r
 		JOIN invoices s ON s.id = r.sale_invoice_id
-		WHERE r.delivery_invoice_id = ?
+		WHERE r.delivery_invoice_id = ? AND s.document_status <> 'A'
 		ORDER BY r.created_at`, deliveryID)
 	if err != nil {
 		return nil, err

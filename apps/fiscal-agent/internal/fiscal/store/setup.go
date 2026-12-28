@@ -388,6 +388,7 @@ type SetupStatus struct {
 	MaxFiscalTerminals    int    `json:"max_fiscal_terminals"`
 	TerminalsUsed         int    `json:"terminals_used"`
 	CloudPairedOK         bool   `json:"cloud_paired_ok"`
+	PINMustChange         bool   `json:"pin_must_change"` // signed-in operator; see OperatorSessionState
 }
 
 // GetSetupStatus summarizes readiness for storeID.
