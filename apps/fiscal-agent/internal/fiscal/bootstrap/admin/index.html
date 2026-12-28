@@ -827,10 +827,10 @@
         <div class="mode-tag" id="sidebarMode" data-i18n="mode.restaurant">餐馆模式</div>
       </div>
       <button type="button" class="nav-btn" data-nav="order"><span class="nav-icon" aria-hidden="true">＋</span><span data-i18n="orders.new">开票</span></button>
-      <button type="button" class="nav-btn hidden" data-nav="recover" id="navRecover"><span class="nav-icon" aria-hidden="true">↺</span><span data-i18n="recover.nav">补录</span></button>
       <button type="button" class="nav-btn active" data-nav="invoices"><span class="nav-icon" aria-hidden="true">◫</span><span data-i18n="nav.invoices">发票</span></button>
       <button type="button" class="nav-btn" data-nav="products"><span class="nav-icon" aria-hidden="true">▦</span><span data-i18n="nav.products">商品</span></button>
       <button type="button" class="nav-btn" data-nav="customers"><span class="nav-icon" aria-hidden="true">◉</span><span data-i18n="nav.customers">客户</span></button>
+      <button type="button" class="nav-btn hidden" data-nav="recover" id="navRecover"><span class="nav-icon" aria-hidden="true">↺</span><span data-i18n="recover.nav">补录</span></button>
       <button type="button" class="nav-btn settings-access-only" data-nav="settings" id="navSettings"><span class="nav-icon" aria-hidden="true">⚙</span><span data-i18n="nav.settings">设置</span></button>
       <div class="foot">
         <div class="user-row">
@@ -3052,7 +3052,7 @@
       invoiceDetailRow(FiscalAdminI18n.t('buyer.nif'), inv.customer_tax_id) +
       invoiceDetailRow(FiscalAdminI18n.t('buyer.name'), inv.customer_name) +
       invoiceDetailRow(FiscalAdminI18n.t('buyer.address'), escHtml(formatAddress(knownAddress(inv.customer)) || '—') +
-        (inv.buyer_details_missing ? ' <span class="badge wait">' + escHtml(FiscalAdminI18n.t('buyer.details_missing')) + '</span>' : '')) +
+        (inv.buyer_details_missing ? ' <span class="badge wait">' + escHtml(FiscalAdminI18n.fmt('buyer.details_missing', { parts: buyerPartsText(inv.buyer_details_missing) })) + '</span>' : '')) +
       invoiceDetailRow(FiscalAdminI18n.t('col.source'), formatInvoiceOrderCell(inv)) +
       invoiceDetailRow(FiscalAdminI18n.t('pay.label'), formatInvoicePaymentLabel(inv)) +
       invoiceDetailRow(FiscalAdminI18n.t('col.amount'), fmtMoney(inv.gross_total)) +
@@ -3575,6 +3575,11 @@
     ).join('');
   }
 
+  /** Labels of the parts domain.BuyerDetailsMissing names. */
+  function buyerPartsText(parts) {
+    const keys = { name: 'buyer.name', detail: 'gr.street_ph', city: 'gr.customer_city', postal_code: 'buyer.postal_part' };
+    return parts.map(p => FiscalAdminI18n.t(keys[p])).join(FiscalAdminI18n.t('buyer.part_sep'));
+  }
   /** The name on a document; empty when it only stands in for a missing one (domain.BuyerName). */
   function documentBuyerName(nif, name) {
     return !name || name === nif || name === 'Consumidor Final' ? '' : name;
@@ -6094,7 +6099,7 @@
     }
     newBlankOrder(nextRecovery());
     if (nif) reloadCustomerCatalog(); // the sale may have saved the buyer
-    if (res.buyer_details_missing) toast(FiscalAdminI18n.fmt('buyer.missing_reminder', { no: res.invoice_no }), 'info');
+    if (res.buyer_details_missing) toast(FiscalAdminI18n.fmt('buyer.missing_reminder', { no: res.invoice_no, parts: buyerPartsText(res.buyer_details_missing) }), 'info');
     addRecentInvoice({
       documentId: res.document_id,
       invoiceNo: res.invoice_no || docType,

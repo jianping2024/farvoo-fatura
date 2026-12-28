@@ -10,7 +10,7 @@ import (
 // completeBuyer takes a name or address nobody gave from the customer list.
 func (s *FiscalService) completeBuyer(docType domain.DocumentType, snap *domain.SaleSnapshot) error {
 	c := &snap.Customer
-	if !domain.BuyerDetailsMissing(docType, *c, domain.BuyerIsBusiness(snap.DisplayMeta)) {
+	if len(domain.BuyerDetailsMissing(docType, *c, domain.BuyerIsBusiness(snap.DisplayMeta))) == 0 {
 		return nil
 	}
 	known, err := s.db.GetCustomerByTaxID(c.TaxID)

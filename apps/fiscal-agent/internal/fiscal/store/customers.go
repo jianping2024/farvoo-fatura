@@ -191,7 +191,7 @@ func (d *DB) ensureCustomerIDTx(tx *sql.Tx, c domain.CustomerInput) (string, err
 }
 
 // completeCustomerTx keeps the name and address of a sale for the next one. It only fills in what the
-// customer list did not know: changing a customer is done on the customers page.
+// customer list lacks: changing a customer is done on the customers page.
 func completeCustomerTx(tx *sql.Tx, id string, c domain.CustomerInput) error {
 	if id == consumidorFinalID {
 		return nil
@@ -203,11 +203,18 @@ func completeCustomerTx(tx *sql.Tx, id string, c domain.CustomerInput) error {
 			return err
 		}
 	}
-	if a := c.Address(); a.Detail != "" && a.City != "" && a.PostalCode != "" {
-		if _, err := tx.Exec(`UPDATE customers SET address_detail = ?, city = ?, postal_code = ?, country = ?, updated_at = ?
-			WHERE id = ? AND ? IN (address_detail, city, postal_code)`, a.Detail, a.City, a.PostalCode, a.Country, now, id, domain.Unknown); err != nil {
-			return err
-		}
+	if c.AddressMissing() != nil {
+		return nil
 	}
-	return nil
+	saved := domain.CustomerInput{TaxID: c.TaxID}
+	if err := tx.QueryRow(`SELECT address_detail, city, postal_code FROM customers WHERE id = ?`, id).
+		Scan(&saved.AddressDetail, &saved.City, &saved.PostalCode); err != nil {
+		return err
+	}
+	if saved.AddressMissing() == nil {
+		return nil
+	}
+	_, err := tx.Exec(`UPDATE customers SET address_detail = ?, city = ?, postal_code = ?, country = ?, updated_at = ? WHERE id = ?`,
+		c.AddressDetail, c.City, c.PostalCode, c.Country, now, id)
+	return err
 }

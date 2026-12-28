@@ -309,5 +309,5 @@ type IssueResult struct {
 	IssuedAt        time.Time      `json:"IssuedAt"`
 	IdempotentHit   bool           `json:"IdempotentHit"`
 
-	BuyerDetailsMissing bool `json:"BuyerDetailsMissing"` // a reminder, see domain.BuyerDetailsMissing
+	BuyerDetailsMissing []string `json:"BuyerDetailsMissing"` // a reminder, see domain.BuyerDetailsMissing
 }

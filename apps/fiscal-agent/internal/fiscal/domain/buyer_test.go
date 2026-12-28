@@ -39,11 +39,11 @@ func TestApplyBuyer(t *testing.T) {
 
 func TestForeignCompanyAddress(t *testing.T) {
 	c := CustomerInput{TaxID: "980000009", CompanyName: "Cliente SL", AddressDetail: "Calle 1", City: "Madrid", PostalCode: "28001"}
-	if BuyerDetailsMissing(DocumentFT, c, false) {
+	if BuyerDetailsMissing(DocumentFT, c, false) != nil {
 		t.Error("a non-resident has no Portuguese postal code")
 	}
 	c.TaxID = "509442013"
-	if !BuyerDetailsMissing(DocumentFT, c, false) {
+	if BuyerDetailsMissing(DocumentFT, c, false) == nil {
 		t.Error("a Portuguese company needs a Portuguese postal code")
 	}
 }

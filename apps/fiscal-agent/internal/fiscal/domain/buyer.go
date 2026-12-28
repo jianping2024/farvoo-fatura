@@ -85,16 +85,33 @@ func (s *SaleSnapshot) SetBuyerBusiness(on bool) {
 func BuyerIsBusiness(displayMeta map[string]string) bool { return displayMeta[metaBuyerBusiness] != "" }
 
 // BuyerDetailsMissing is the ONLY test for an FT or FR to a taxable person without the full name or address
-// (CIVA art. 36 n.5 a). A company NIF says so itself; with a personal NIF only the buyer can say it, hence
-// business. A simplified invoice needs the NIF alone (art. 40 n.2 d). It is a reminder and never stops a
-// sale: customers often give nothing but the NIF.
-func BuyerDetailsMissing(docType DocumentType, c CustomerInput, business bool) bool {
+// (CIVA art. 36 n.5 a); it names what is missing: name, detail, city, postal_code. A company NIF says so
+// itself; with a personal NIF only the buyer can say it, hence business. A simplified invoice needs the NIF
+// alone (art. 40 n.2 d). It is a reminder and never stops a sale: customers often give nothing but the NIF.
+func BuyerDetailsMissing(docType DocumentType, c CustomerInput, business bool) []string {
 	if docType != DocumentFT && docType != DocumentFR || !HasBuyerNIF(c) || !business && ptnif.IsPerson(c.TaxID) {
-		return false
+		return nil
 	}
+	var missing []string
+	if BuyerName(c.TaxID, c.CompanyName) == c.TaxID {
+		missing = append(missing, "name")
+	}
+	return append(missing, c.AddressMissing()...)
+}
+
+// AddressMissing names the parts a full address lacks: detail, city, postal_code.
+func (c CustomerInput) AddressMissing() []string {
+	var missing []string
 	a := c.Address()
-	if ptnif.IsNonResident(c.TaxID) && a.Detail != "" && a.City != "" && a.PostalCode != "" {
-		a.PostalCode = "0000-000" // a foreign address has no Portuguese postal code
+	if a.Detail == "" {
+		missing = append(missing, "detail")
 	}
-	return BuyerName(c.TaxID, c.CompanyName) == c.TaxID || a.ValidatePT("customer") != nil
+	if a.City == "" {
+		missing = append(missing, "city")
+	}
+	// A foreign address has no Portuguese postal code.
+	if a.PostalCode == "" || !ptnif.IsNonResident(c.TaxID) && !ptPostalCode.MatchString(a.PostalCode) {
+		missing = append(missing, "postal_code")
+	}
+	return missing
 }

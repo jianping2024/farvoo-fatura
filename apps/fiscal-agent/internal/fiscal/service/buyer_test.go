@@ -30,19 +30,22 @@ func buyerOrder(reqID, docType, nif, name, street, city, postal string, business
 // CIVA art. 36 n.5 a) wants the name and address of a taxable person, but customers often give the NIF
 // alone: the invoice is issued all the same and says what is missing.
 func TestMissingBuyerDetailsNeverStopASale(t *testing.T) {
-	_, svc := seedService(t)
 	n := 0
 	for _, docType := range []string{"FT", "FR"} {
+		db, svc := seedService(t)
 		for _, c := range []struct {
 			nif, name, street, city, postal string
-			business, missing               bool
+			business                        bool
+			missing                         string
 		}{
-			{companyNIF, "", "", "", "", false, true},
-			{"500697256", "Certa Lda", "", "", "", false, true},
-			{"500697256", "Certa Lda", "Rua 9", "Braga", "4700", false, true},
-			{"509442013", "Outra Lda", "Rua 9", "Braga", "4700-001", false, false},
-			{personNIF, "Ana", "", "", "", true, true},
-			{personNIF, "Ana", "", "", "", false, false},
+			{companyNIF, "", "", "", "", false, "name detail city postal_code"},
+			{"500697256", "Certa Lda", "", "", "", false, "detail city postal_code"},
+			{"500697256", "Certa Lda", "Rua 9", "", "", false, "city postal_code"},
+			{"500697256", "Certa Lda", "Rua 9", "Braga", "4700", false, "postal_code"},
+			{"509442013", "Outra Lda", "Rua 9", "Braga", "4700-001", false, ""},
+			{"500697256", "Certa Lda", "Rua 9", "Braga", "4700-001", false, ""},
+			{personNIF, "Ana", "", "", "", true, "detail city postal_code"},
+			{personNIF, "Ana", "", "", "", false, ""},
 		} {
 			n++
 			inv, err := issueOrder(svc, buyerOrder(fmt.Sprintf("b-%d", n), docType, c.nif, c.name, c.street, c.city, c.postal, c.business))
@@ -50,10 +53,11 @@ func TestMissingBuyerDetailsNeverStopASale(t *testing.T) {
 				t.Fatalf("%s %+v refused: %v", docType, c, err)
 			}
 			d, err := svc.GetInvoiceDetail(inv.DocumentID)
-			if err != nil || inv.BuyerDetailsMissing != c.missing || d.BuyerDetailsMissing != c.missing || d.BuyerIsBusiness != c.business {
+			if err != nil || strings.Join(inv.BuyerDetailsMissing, " ") != c.missing || strings.Join(d.BuyerDetailsMissing, " ") != c.missing || d.BuyerIsBusiness != c.business {
 				t.Fatalf("%s %+v: issued %v, detail %v %v, %v", docType, c, inv.BuyerDetailsMissing, d.BuyerDetailsMissing, d.BuyerIsBusiness, err)
 			}
 		}
+		mustEqual(t, "wrong postal code replaced", queryText(t, db, savedBuyer, "500697256"), "Certa Lda|Rua 9|Braga|4700-001")
 	}
 }
 
@@ -69,7 +73,7 @@ func TestBuyersWithoutAddressAreNotMarked(t *testing.T) {
 			t.Fatalf("%s %s: %v", c.docType, c.nif, err)
 		}
 		mustEqual(t, c.docType, queryText(t, db, buyerRow, inv.DocumentID), c.row)
-		if d, err := svc.GetInvoiceDetail(inv.DocumentID); err != nil || d.BuyerDetailsMissing {
+		if d, err := svc.GetInvoiceDetail(inv.DocumentID); err != nil || d.BuyerDetailsMissing != nil {
 			t.Fatalf("%s marked as missing details: %v", c.docType, err)
 		}
 	}
@@ -143,13 +147,13 @@ func TestTicketBuyerAddress(t *testing.T) {
 		return d
 	}
 	first := issue("t-1")
-	if !first.BuyerDetailsMissing || first.Customer.AddressDetail != "Desconhecido" {
+	if first.BuyerDetailsMissing == nil || first.Customer.AddressDetail != "Desconhecido" {
 		t.Fatalf("unknown address must be marked: %+v", first.Customer)
 	}
 	if _, err := svc.UpsertLocalCustomer(store.LocalCustomerInput{CustomerTaxID: companyNIF, CompanyName: "Certa Lda", AddressDetail: "Rua 9", City: "Braga", PostalCode: "4700-001"}); err != nil {
 		t.Fatal(err)
 	}
-	if d := issue("t-2"); d.BuyerDetailsMissing || d.Customer.AddressDetail != "Rua 9" {
+	if d := issue("t-2"); d.BuyerDetailsMissing != nil || d.Customer.AddressDetail != "Rua 9" {
 		t.Fatalf("known address must be used: %+v", d.Customer)
 	}
 
@@ -163,7 +167,7 @@ func TestTicketBuyerAddress(t *testing.T) {
 		t.Fatal(err)
 	}
 	mustEqual(t, "reissued", queryText(t, db, buyerRow, fixed.DocumentID), "503504564|Certa Lda|Rua 2|Porto|4000-001")
-	if d, err := svc.GetInvoiceDetail(fixed.DocumentID); err != nil || d.BuyerDetailsMissing {
+	if d, err := svc.GetInvoiceDetail(fixed.DocumentID); err != nil || d.BuyerDetailsMissing != nil {
 		t.Fatalf("still marked: %v", err)
 	}
 
@@ -174,7 +178,7 @@ func TestTicketBuyerAddress(t *testing.T) {
 		t.Fatal(err)
 	}
 	mustEqual(t, "NIF alone", queryText(t, db, buyerRow, last.DocumentID), "123456789|123456789|Desconhecido|Desconhecido|Desconhecido")
-	if d, err := svc.GetInvoiceDetail(last.DocumentID); err != nil || !d.BuyerDetailsMissing || !d.BuyerIsBusiness {
+	if d, err := svc.GetInvoiceDetail(last.DocumentID); err != nil || d.BuyerDetailsMissing == nil || !d.BuyerIsBusiness {
 		t.Fatalf("not marked: %v", err)
 	}
 }
