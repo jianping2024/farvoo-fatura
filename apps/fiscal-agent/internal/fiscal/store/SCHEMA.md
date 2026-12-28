@@ -43,7 +43,7 @@ idempotency → series 占号 → invoice(+lines/snapshot/payments) → ORIGINAL
 
 **备份唯一路径：** `store.BackupFiscalDB`（`VACUUM INTO`）← `service.BackupFiscalDB` / `POST /local/v1/setup/backup`。
 
-**系列完整性唯一路径：** `store.VerifySeriesIntegrity` ← `POST /local/v1/setup/integrity/verify`（失配可 ACTIVE→FAILED）。
+**系列完整性唯一路径：** `store.VerifySeriesIntegrity` ← `POST /local/v1/setup/integrity/verify`（失配可 ACTIVE→FAILED）；启动时由 `store.CheckDatabase` 调用。备份、恢复、`integrity_events` 见 `docs/fiscal-m6-backup-swap.zh.md`。
 
 **换机本机停用唯一路径：** `service.PrepareMachineSwap` →（可选 backup）→ `ClearLocalActivation` ← `POST /local/v1/setup/prepare-swap`。新机激活仍走 `ActivateFromCloud` / `ActivateFiscal`。
 

@@ -24,6 +24,7 @@ var (
 	embeddedFiscal    *bootstrap.Runtime
 	embeddedFiscalURL string // listen URL (may be http://0.0.0.0:17880); shell uses loopbackAdminURL
 	embeddedFiscalEnv at.Env // AT env the running DB is stamped with
+	embeddedFiscalCfg *config // last config given to startEmbeddedFiscal; a restart goes on with it
 )
 
 // fiscalBillSyncPuller returns a Puller bound to the embedded fiscal service, or nil.
@@ -136,6 +137,9 @@ func startEmbeddedFiscal(cfg *config) error {
 	embeddedFiscalMu.Lock()
 	defer embeddedFiscalMu.Unlock()
 
+	if cfg != nil {
+		embeddedFiscalCfg = cfg
+	}
 	cfg = ensurePackagedATTestDefaults(cfg)
 	applyFiscalRuntimeFromConfig(cfg)
 	atEnv, err := at.EnvFromProcess()
@@ -222,6 +226,7 @@ func startEmbeddedFiscal(cfg *config) error {
 		CashDrawerPinSet:      cashPinSet,
 		AutoSessionSecretFile: true, // ONLY Retail embed entry; see docs/fiscal-session-secret.zh.md
 		Version:               Version,
+		Restart:               restartEmbeddedFiscal,
 	}
 	if opts.Seed {
 		cwd, _ := os.Getwd()
@@ -248,6 +253,16 @@ func startEmbeddedFiscal(cfg *config) error {
 	embeddedFiscalEnv = atEnv
 	log.Printf("fiscal: embedded on %s at_env=%s db=%s store=%s", embeddedFiscalURL, atEnv, dbPath, storeID)
 	return nil
+}
+
+func restartEmbeddedFiscal() {
+	embeddedFiscalMu.Lock()
+	cfg := embeddedFiscalCfg
+	embeddedFiscalMu.Unlock()
+	stopEmbeddedFiscal()
+	if err := startEmbeddedFiscal(cfg); err != nil {
+		log.Printf("fiscal: restart: %v", err)
+	}
 }
 
 func stopEmbeddedFiscal() {

@@ -207,7 +207,7 @@ fiscal_products.product_code ◄── invoice_lines.product_code（历史行靠
 | 字段 | 取值 |
 |------|------|
 | `document_type` | `FT` `FS` `FR` `NC` `ND` `RG` `PF` `CM` `GR` `GT` |
-| `series.status` | `PENDING` `ACTIVE` `FAILED` `TERMINATED` |
+| `series.status` | `PENDING` `ACTIVE` `FAILED`（检查没通过）`SUSPENDED`（恢复备份或少票后停止，只能停用）`CLOSED` |
 | `document_status` | 销售票：`SIGNED` `CREDITED_PARTIAL` `CREDITED_FULL` `DEBITED_PARTIAL` `DEBITED_FULL`；**PF / CM / GR**：`N` `A` `F`；**GT**：仅 `N` `A` |
 | `print_status`（单据） | `NOT_PRINTED` `PENDING` `PROCESSING` `PRINTED` `PRINT_FAILED` `REPRINTED` |
 | `job_status`（任务） | `PENDING` `PROCESSING` `PRINTED` `FAILED_BEFORE_WRITE` `UNKNOWN_AFTER_WRITE` `FAILED` |

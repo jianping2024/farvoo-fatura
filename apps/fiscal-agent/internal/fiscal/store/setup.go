@@ -235,6 +235,10 @@ func (d *DB) SaveActivation(p ActivationInput) error {
 	if err != nil {
 		return err
 	}
+	// This PC signs from now on: its backups are no longer meant for another one.
+	if _, err = tx.Exec(`DELETE FROM fiscal_meta WHERE key = ?`, metaKeyHandover); err != nil {
+		return err
+	}
 	return tx.Commit()
 }
 

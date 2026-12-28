@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"embed"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"strings"
@@ -35,6 +36,10 @@ func Open(path string) (*DB, error) {
 	}
 	sqlDB.SetMaxOpenConns(1) // serialize writers; series lock + IMMEDIATE
 	d := &DB{SQL: sqlDB, Path: path}
+	if err := d.backupBeforeUpgrade(); err != nil {
+		// A full disk must not keep the store closed: each migration is a transaction of its own.
+		log.Printf("store: no backup before the upgrade: %v", err)
+	}
 	if err := d.Migrate(); err != nil {
 		_ = sqlDB.Close()
 		return nil, err
@@ -112,6 +117,32 @@ func (d *DB) Migrate() error {
 	}
 	if fkDisabled {
 		if err := d.checkForeignKeys(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// backupBeforeUpgrade makes a backup when a database in use is about to get new migrations.
+func (d *DB) backupBeforeUpgrade() error {
+	var used int
+	if err := d.SQL.QueryRow(`SELECT COUNT(1) FROM sqlite_master WHERE name = 'invoices'`).Scan(&used); err != nil || used == 0 {
+		return err
+	}
+	if err := d.SQL.QueryRow(`SELECT COUNT(1) FROM invoices`).Scan(&used); err != nil || used == 0 {
+		return err
+	}
+	entries, err := migrationFS.ReadDir("migrations")
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		var done int
+		if err := d.SQL.QueryRow(`SELECT COUNT(1) FROM schema_migrations WHERE version = ?`, e.Name()).Scan(&done); err != nil {
+			return err
+		}
+		if done == 0 {
+			_, err := d.BackupFiscalDB(BackupUpgrade)
 			return err
 		}
 	}

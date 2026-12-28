@@ -41,6 +41,7 @@ type Options struct {
 	LanAccessSet              func(allow bool) (api.LanAccessSnapshot, error)
 	CashDrawerPinGet          func() int
 	CashDrawerPinSet          func(pin int) error
+	Restart                   func() // closes this Runtime and starts another one; needed to restore a backup
 	AutoSessionSecretFile     bool // ONLY fiscal_embed sets true (Retail session_hmac.key)
 }
 
@@ -84,6 +85,9 @@ func StartCore(opts Options) (*Runtime, error) {
 		return nil, fmt.Errorf("bootstrap: Seed (demo validation code) requires FISCAL_AT_ENV=mock, got %s", atEnv)
 	}
 
+	if err := service.ApplyPendingRestore(opts.DBPath, opts.DataDir); err != nil {
+		return nil, fmt.Errorf("bootstrap: restore: %w", err)
+	}
 	db, err := store.Open(opts.DBPath)
 	if err != nil {
 		return nil, err
@@ -128,6 +132,12 @@ func StartCore(opts Options) (*Runtime, error) {
 		if sig, err2 := signer.NewUnwrappingSigner(opts.DataDir, wrapped, ver); err2 == nil {
 			svc.SetSigner(sig)
 		}
+	}
+
+	// Before anything can be issued.
+	if err := svc.StartDatabaseGuard(opts.Restart); err != nil {
+		_ = db.Close()
+		return nil, fmt.Errorf("bootstrap: database check: %w", err)
 	}
 
 	uiGet := opts.UILocaleGet
@@ -176,6 +186,7 @@ func StartCore(opts Options) (*Runtime, error) {
 	sessions, err := api.NewSessionManager(opts.DataDir, opts.AutoSessionSecretFile)
 	if err != nil {
 		cancel()
+		svc.StopDatabaseGuard()
 		_ = db.Close()
 		return nil, fmt.Errorf("bootstrap: session manager: %w", err)
 	}
@@ -194,6 +205,7 @@ func StartCore(opts Options) (*Runtime, error) {
 	}
 	if err := MountRoutes(mux, handlerDeps); err != nil {
 		cancel()
+		svc.StopDatabaseGuard()
 		_ = db.Close()
 		return nil, err
 	}
@@ -289,6 +301,9 @@ func (rt *Runtime) Close() error {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
 		_ = rt.Server.Shutdown(ctx)
+	}
+	if rt.Service != nil {
+		rt.Service.StopDatabaseGuard()
 	}
 	if rt.DB != nil {
 		return rt.DB.Close()

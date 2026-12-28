@@ -107,6 +107,7 @@ type FiscalService struct {
 	storeID     string
 	cloud       CloudProvision
 	UILocaleFn  func() string // live ui_locale; nil → zh → invoice pt (scheme A)
+	guard       databaseGuard
 }
 
 // CloudProvision is Farvoo API identity for Ops-wrapped product key pull.
@@ -435,6 +436,7 @@ type SetupStatus struct {
 	OperatorCanIssueNC bool `json:"operator_can_issue_nc"`
 	ReadyToCredit      bool `json:"ready_to_credit"`
 	ReadyToDebit       bool `json:"ready_to_debit"`
+	Database           *DatabaseNotice `json:"database,omitempty"`
 }
 
 // SetupStatus is the ONLY builder of that answer: after a setting is saved Admin replaces its whole status
@@ -455,8 +457,13 @@ func (s *FiscalService) SetupStatus(storeID, operatorID string) (*SetupStatus, e
 	if err != nil && !errors.Is(err, store.ErrNotFound) { // not found: deactivated a moment ago
 		return nil, err
 	}
+	notice, err := s.databaseNotice()
+	if err != nil {
+		return nil, err
+	}
 	return &SetupStatus{
 		SetupStatus:        *base,
+		Database:           notice,
 		CloudPairedOK:      s.cloudPaired(),
 		PINMustChange:      sess.PINMustChange,
 		OperatorCanIssueNC: canNC,

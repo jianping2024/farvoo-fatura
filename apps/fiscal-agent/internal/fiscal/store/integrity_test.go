@@ -100,17 +100,17 @@ func TestBackupFiscalDB_VacuumInto(t *testing.T) {
 	}
 	defer db.Close()
 
-	path, size, err := db.BackupFiscalDB("")
+	f, err := db.BackupFiscalDB(store.BackupManual)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if size <= 0 {
-		t.Fatalf("size=%d", size)
+	if f.Size <= 0 {
+		t.Fatalf("size=%d", f.Size)
 	}
-	if _, err := os.Stat(path); err != nil {
+	if _, err := os.Stat(f.Path); err != nil {
 		t.Fatal(err)
 	}
-	db2, err := store.Open(path)
+	db2, err := store.Open(f.Path)
 	if err != nil {
 		t.Fatal(err)
 	}

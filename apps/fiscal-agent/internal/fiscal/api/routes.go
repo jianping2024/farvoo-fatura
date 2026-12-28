@@ -222,6 +222,18 @@ func registerFiscalRoutes(mux *http.ServeMux, deps HandlerDeps) {
 	mux.HandleFunc("POST /local/v1/setup/backup", g(func(w http.ResponseWriter, r *http.Request) {
 		handleBackupFiscalDB(w, r, deps)
 	}))
+	mux.HandleFunc("GET /local/v1/setup/backups", g(func(w http.ResponseWriter, r *http.Request) {
+		handleListBackups(w, r, deps)
+	}))
+	mux.HandleFunc("PUT /local/v1/setup/backup-folder", g(func(w http.ResponseWriter, r *http.Request) {
+		handleSetBackupFolder(w, r, deps)
+	}))
+	mux.HandleFunc("POST /local/v1/setup/restore", g(func(w http.ResponseWriter, r *http.Request) {
+		handleRestoreBackup(w, r, deps)
+	}))
+	mux.HandleFunc("POST /local/v1/setup/integrity/seen", g(func(w http.ResponseWriter, r *http.Request) {
+		handleIntegritySeen(w, r, deps)
+	}))
 	mux.HandleFunc("POST /local/v1/setup/integrity/verify", g(func(w http.ResponseWriter, r *http.Request) {
 		handleVerifyIntegrity(w, r, deps)
 	}))
@@ -422,12 +434,16 @@ func handleBackupFiscalDB(w http.ResponseWriter, r *http.Request, deps HandlerDe
 		writeErr(w, http.StatusServiceUnavailable, "fiscal_unavailable", "fiscal service not configured")
 		return
 	}
-	path, size, err := deps.Fiscal.BackupFiscalDB()
+	operatorID, ok := RequireOperatorID(w, r)
+	if !ok {
+		return
+	}
+	f, err := deps.Fiscal.BackupFiscalDB(operatorID)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "backup_failed", err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"backup_path": path, "bytes": size})
+	writeJSON(w, http.StatusOK, map[string]any{"backup_path": f.Path, "bytes": f.Size})
 }
 
 func handleVerifyIntegrity(w http.ResponseWriter, r *http.Request, deps HandlerDeps) {
@@ -477,7 +493,7 @@ func handlePrepareSwap(w http.ResponseWriter, r *http.Request, deps HandlerDeps)
 		return
 	}
 	body.OperatorID = id
-	path, size, err := deps.Fiscal.PrepareMachineSwap(doBackup, body.OperatorID)
+	f, err := deps.Fiscal.PrepareMachineSwap(doBackup, body.OperatorID)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "prepare_swap_failed", err.Error())
 		return
@@ -485,14 +501,14 @@ func handlePrepareSwap(w http.ResponseWriter, r *http.Request, deps HandlerDeps)
 	st, _ := deps.Fiscal.DB().GetSetupStatus(deps.StoreID)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok":             true,
-		"backup_path":    path,
-		"backup_bytes":   size,
+		"backup_path":    f.Path,
+		"backup_bytes":   f.Size,
 		"activated_ok":   st != nil && st.ActivatedOK,
 		"ready_to_issue": st != nil && st.ReadyToIssue,
 		"next_steps": []string{
 			"Copy backup_path to the new PC",
 			"Stop Agent; replace fiscal.db with the backup (remove -wal/-shm if present)",
-			"Start Agent; POST /local/v1/setup/integrity/verify",
+			"Start Agent: the database is checked and the move is recorded",
 			"POST /local/v1/setup/activate-from-cloud (or local PEM in UAT)",
 		},
 	})

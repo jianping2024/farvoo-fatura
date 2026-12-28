@@ -44,7 +44,7 @@ func OwnerActionList() []string {
 // allActions is the ONLY list of audit actions the UI can filter by, in stable order.
 // Labels live in the Admin dictionary (audit.action.<code>); this package returns codes only.
 var allActions = append(append([]string{}, ownerActionOrder...),
-	"fiscal_db_backup", "prepare_machine_swap",
+	"fiscal_db_backup", "BACKUP_FOLDER_SET", "prepare_machine_swap",
 	"series_integrity_failed", "series_integrity_healed", "at_transport_unsaved",
 )
 

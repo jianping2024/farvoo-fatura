@@ -694,10 +694,10 @@ func TestAdminHTMLProductWorkbenchUnique(t *testing.T) {
 	if strings.Count(adminHTML, `colspan="5" class="hint">' + FiscalAdminI18n.t('common.loading')`) != 1 {
 		t.Fatal("product list loading colspan must be 5")
 	}
-	if n := strings.Count(adminHTML, `class="ghost sheet-close"`); n != 13 {
+	if n := strings.Count(adminHTML, `class="ghost sheet-close"`); n != 14 {
 		t.Fatalf("every Admin modal needs one sheet-close, got %d", n)
 	}
-	if n := strings.Count(adminHTML, `data-sheet-close data-i18n="common.close"`); n != 13 {
+	if n := strings.Count(adminHTML, `data-sheet-close data-i18n="common.close"`); n != 14 {
 		t.Fatalf("data-sheet-close must appear once per modal, got %d", n)
 	}
 	if strings.Count(adminHTML, "ONLY modal dismiss chrome") != 1 {

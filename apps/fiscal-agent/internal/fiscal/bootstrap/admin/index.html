@@ -127,6 +127,8 @@
     .hint { color: var(--muted); font-size: 0.85rem; line-height: 1.5; }
     .clock-notice { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.6rem;
       margin-bottom: 1rem; padding: 0.7rem 0.9rem; border: 1px solid #f0d59a; border-radius: 8px; background: var(--warn-pale); color: #92400e; }
+    .clock-notice.danger { border-color: #f5b5b0; background: #fdecea; color: #9b1c1c; }
+    #dbNoticeText { flex: 1 1 20rem; white-space: pre-line; }
     #confirmActionBody { white-space: pre-line; }
     .barcode-add { display: flex; gap: 0.5rem; }
     .barcode-add input { flex: 1; min-width: 0; }
@@ -848,6 +850,10 @@
         <span id="clockNoticeText"></span>
         <button type="button" class="secondary" id="btnClockNotice" data-i18n="clock.check">核对时间</button>
       </div>
+      <div id="dbNotice" class="clock-notice danger hidden" role="alert">
+        <span id="dbNoticeText"></span>
+        <button type="button" class="secondary settings-admin-only" id="btnDbNoticeSeen" data-i18n="db.seen">知道了</button>
+      </div>
       <section class="view" id="view-order">
         <div class="topbar">
           <h1 id="orderTitle" data-i18n="orders.new">开票</h1>
@@ -1478,19 +1484,32 @@
             <details class="settings-panel panel-danger settings-admin-only" id="settings-section-advanced" data-settings-section="advanced">
               <summary data-i18n="settings.advanced.title">备份与换机</summary>
               <div class="settings-panel-body">
+                <p class="hint" data-i18n="backup.auto_hint">有改动时每小时自动备份一次，退出程序时再备份一次。自动备份保留最近 48 份，另外每天一份，保留 30 天。</p>
+                <p id="backupLast"></p>
+                <p class="hint" id="backupFolder"></p>
+                <div class="field"><label for="backupSecond" data-i18n="backup.second">第二个备份位置（U 盘或另一块硬盘）</label><input id="backupSecond" autocomplete="off" spellcheck="false" placeholder="E:\backup" /><span class="hint" id="backupSecondHint"></span></div>
+                <div class="panel-footer" style="border:0;padding-top:0"><button type="button" id="btnBackupSecond" class="btn-sm" data-i18n="backup.second_save">保存位置</button></div>
+                <h3 style="margin:1rem 0 0.5rem;font-size:0.95rem" data-i18n="backup.list">可以恢复的备份</h3>
+                <table class="list-table">
+                  <thead><tr><th data-i18n="backup.col_time">时间</th><th data-i18n="col.type">类型</th><th data-i18n="backup.col_size">大小</th><th></th></tr></thead>
+                  <tbody id="backupTbody"></tbody>
+                </table>
+                <button type="button" class="ghost btn-sm hidden" id="btnBackupAll"></button>
+                <h3 style="margin:1rem 0 0.5rem;font-size:0.95rem" id="backupHistoryTitle"></h3>
+                <ul class="checklist" id="backupHistory"></ul>
                 <div class="panel-footer" style="border:0;justify-content:flex-start">
                   <button type="button" id="btnFiscalBackup" data-i18n="settings.advanced.backup">备份税务库</button>
                   <button type="button" class="secondary" id="btnIntegrityVerify" data-i18n="settings.advanced.verify">校验系列完整性</button>
                 </div>
                 <label class="check-row" for="chkIntegrityHeal">
                   <input type="checkbox" id="chkIntegrityHeal" />
-                  <span data-i18n="settings.advanced.heal">校验通过时恢复已停用系列</span>
+                  <span data-i18n="settings.advanced.heal">校验通过时，恢复被检查停掉的系列</span>
                 </label>
                 <p id="integrityResult" class="hint" style="margin-top:0.5rem"></p>
                 <div class="panel-footer">
                   <button type="button" class="secondary" id="btnPrepareSwap" data-i18n="settings.advanced.swap">停用主机的开票授权（换机）</button>
                 </div>
-                <p class="hint" data-i18n="settings.advanced.swap_hint">停用前会自动备份。换到新主机后，请点「申请开票授权」。</p>
+                <p class="hint" data-i18n="settings.advanced.swap_hint">会先停用授权，再做最后一份备份。在新主机上：先关闭程序，用这份备份替换税务库，再打开程序，点「申请开票授权」。可以继续用原来的系列。</p>
               </div>
             </details>
 
@@ -1669,6 +1688,26 @@
         <div class="actions">
           <button type="button" id="btnCloseSeriesSubmit" data-i18n="series.close_submit">停用，不能恢复</button>
           <button type="button" class="secondary" id="btnCloseSeriesCancel" data-i18n="common.cancel">取消</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="restoreModal" class="modal-backdrop hidden">
+    <div class="modal" style="max-width:480px">
+      <div class="sheet-head">
+        <h2 id="restoreTitle"></h2>
+        <button type="button" class="ghost sheet-close" data-sheet-close data-i18n="common.close" data-i18n-attr="aria-label" aria-label="关闭">&times;</button>
+      </div>
+      <div class="sheet-body">
+        <p data-i18n="backup.restore_warn"></p>
+        <div class="field"><label for="restoreReason" data-i18n="backup.restore_reason">恢复原因</label><input id="restoreReason" maxlength="50" autocomplete="off" placeholder="Base de dados danificada" /></div>
+        <div class="field"><label for="restorePin" data-i18n="series.close_pin">你的 PIN</label><input id="restorePin" type="password" inputmode="numeric" maxlength="6" autocomplete="off" /></div>
+      </div>
+      <div class="sheet-foot">
+        <div class="actions">
+          <button type="button" id="btnRestoreSubmit" data-i18n="backup.restore_submit">恢复并重新启动</button>
+          <button type="button" class="secondary" id="btnRestoreCancel" data-i18n="common.cancel">取消</button>
         </div>
       </div>
     </div>
@@ -2220,6 +2259,7 @@
       .forEach(function (c) { if (c && c.relabel) c.relabel(); });
     [orderRecoveryFields, adjustRecovery, receiptRecovery].forEach(f => f.sync());
     if (seriesList.length) renderSeriesList();
+    renderBackups();
     if ($('#app-shell') && $('#app-shell').classList.contains('on')) {
       void refreshOperatorsPanel();
       void refreshTerminalsPanel();
@@ -2499,6 +2539,38 @@
     try { renderClockNotice(await j('GET', '/local/v1/clock', undefined, { background: true })); } catch (_) { /* asked again in a minute */ }
   }
   setInterval(refreshClockNotice, 60000);
+
+  /** ONLY text of what the database check found. */
+  function dbEventText(e) {
+    const lines = [FiscalAdminI18n.t('db.event.' + e.kind) + (e.reason ? ' · ' + e.reason : '')];
+    ((e.detail && e.detail.series) || []).forEach(s => {
+      const code = { code: s.document_type + ' ' + s.series_code };
+      if (s.problem) lines.push(FiscalAdminI18n.fmt('db.series.bad', Object.assign({ first: s.first_bad || s.kept, n: s.bad || 1 }, code)));
+      else if (s.issued !== s.kept) lines.push(FiscalAdminI18n.fmt('db.series.numbers', Object.assign({ issued: s.issued, kept: s.kept }, code)));
+      else if (e.kind === 'changed') lines.push(code.code);
+      if (s.lost_annulled) lines.push(FiscalAdminI18n.fmt('db.series.annulled', Object.assign({ list: s.lost_annulled.join(', ') }, code)));
+    });
+    return lines.join('\n');
+  }
+  let dbNoticeEvents = [];
+  function renderDbNotice(notice) {
+    const n = notice || {};
+    dbNoticeEvents = n.events || [];
+    const lines = dbNoticeEvents.map(e => formatMdHms(e.at) + ' ' + dbEventText(e));
+    if (n.stopped) lines.push(FiscalAdminI18n.fmt('db.stopped', { list: n.stopped.join(', ') }));
+    if (n.backup_late) lines.push(FiscalAdminI18n.t('db.backup_late'));
+    $('#dbNoticeText').textContent = lines.join('\n');
+    $('#dbNotice').classList.toggle('hidden', !lines.length);
+    $('#btnDbNoticeSeen').classList.toggle('hidden', !dbNoticeEvents.length);
+  }
+  setInterval(async () => {
+    if (!appShellIsOn()) return;
+    try { renderDbNotice((await j('GET', '/local/v1/setup/status', undefined, { background: true })).database); } catch (_) { /* asked again later */ }
+  }, 600000);
+  $('#btnDbNoticeSeen').onclick = () => withBusy($('#btnDbNoticeSeen'), FiscalAdminI18n.t('common.processing'), async () => {
+    applySetupStatusFromResponse(await j('POST', '/local/v1/setup/integrity/seen', { ids: dbNoticeEvents.map(e => e.id) }));
+    await refreshBackups();
+  });
 
   async function confirmClock() {
     if (!await askConfirm(clockQuestion(await j('GET', '/local/v1/clock')))) return false;
@@ -4152,6 +4224,7 @@
   /** ONLY settings status UI path (dashboard + wizard + collapse + series form + enabled doc types). */
   function applySettingsStatusUI(st) {
     if (st) loadSavedStoreForms();
+    renderDbNotice(st && st.database);
     renderSetupDashboard(st);
     applySeriesForm(st);
     $('#navRecover').classList.toggle('hidden', !(st && st.operator_can_issue_nc));
@@ -6038,6 +6111,7 @@
       await Promise.all([
         refreshSetupStatus({ autoSync: true }).catch(reportError),
         refreshSeriesList().catch(reportError),
+        refreshBackups().catch(reportError),
         refreshOperatorsPanel().catch(() => {}),
         refreshAuditLog().catch(() => {}),
         loadPrinterStations().catch(() => {}),
@@ -7355,16 +7429,21 @@
   function suggestRecoverySeriesCode() {
     $('#recoverySeriesCode').value = suggestSeriesCode('R' + $('#recoverySeriesType').value + y);
   }
+  /** Highest number known to have been issued; a restored database may hold fewer. */
+  function seriesLastNumber(s) {
+    return s.closed_last_number || Math.max(s.last_number, s.issued_last_number || 0);
+  }
   function seriesStatusHtml(s) {
     if (s.status === 'ACTIVE') return '<span class="status-pill ok">' + escHtml(FiscalAdminI18n.t('series.active')) + '</span>';
-    if (s.status !== 'CLOSED') return '<span class="status-pill annulled">' + escHtml(s.status) + '</span>';
+    if (s.status !== 'CLOSED') return '<span class="status-pill annulled">' + escHtml(FiscalAdminI18n.t('series.stopped')) + '</span><div class="hint">' +
+      escHtml(FiscalAdminI18n.t('series.stopped_hint')) + '</div>';
     return '<span class="status-pill invoiced">' + escHtml(FiscalAdminI18n.t('series.closed')) + '</span><div class="hint">' +
       escHtml(formatMdHms(s.closed_at) + ' · ' + s.closed_reason) + '</div>' +
       (s.at_pending ? '<div class="hint">' + escHtml(FiscalAdminI18n.t('series.at_pending')) + '</div>' : '');
   }
   function renderSeriesList() {
     $('#seriesTbody').innerHTML = seriesList.map((s, i) => '<tr><td>' + escHtml(s.series_code) + '</td><td>' + escHtml(s.document_type) +
-      (s.purpose === 'recovery' ? ' · ' + escHtml(FiscalAdminI18n.t('recover.nav')) : '') + '</td><td>' + (s.closed_last_number || s.last_number) +
+      (s.purpose === 'recovery' ? ' · ' + escHtml(FiscalAdminI18n.t('recover.nav')) : '') + '</td><td>' + seriesLastNumber(s) +
       '</td><td>' + seriesStatusHtml(s) + '</td><td class="col-actions">' + (s.status !== 'CLOSED' || s.at_pending
         ? '<button type="button" class="secondary btn-sm" data-close-series="' + i + '">' +
           escHtml(FiscalAdminI18n.t(s.at_pending ? 'series.tell_at' : 'series.close')) + '</button>' : '') + '</td></tr>').join('') ||
@@ -7390,7 +7469,7 @@
     $('#closeSeriesWarn').textContent = FiscalAdminI18n.fmt(closed ? 'series.tell_at_hint' : 'series.close_warn', { type: s.document_type });
     $('#closeSeriesReason').value = s.closed_reason || '';
     $('#closeSeriesReason').readOnly = closed;
-    $('#closeSeriesLast').value = s.closed_last_number || s.last_number;
+    $('#closeSeriesLast').value = seriesLastNumber(s);
     $('#closeSeriesLast').readOnly = closed;
     $('#closeSeriesPin').value = '';
     const submit = $('#btnCloseSeriesSubmit');
@@ -7768,6 +7847,7 @@
       case 'confirmActionModal': closeConfirmActionModal(); break;
       case 'correctModal': closeCorrectModal(); break;
       case 'closeSeriesModal': closeCloseSeriesModal(); break;
+      case 'restoreModal': closeRestoreModal(); break;
       case 'changePinModal': cancelChangePin(); break;
       case 'operatorFormModal': closeOperatorFormModal(); break;
       case 'operatorResetPinModal': closeOperatorResetPinModal(); break;
@@ -7818,10 +7898,75 @@
     await bootstrapOwnerAndLogin($('#loginBootstrapName').value, $('#loginBootstrapPin').value);
   });
 
+  const BACKUPS_SHOWN = 8;
+  let backups = null, backupsAll = false, restoringBackup = null;
+  async function refreshBackups() {
+    if (!canManageProvisioning()) return;
+    showBackups(await j('GET', '/local/v1/setup/backups'));
+  }
+  function showBackups(b) {
+    backups = b;
+    if (document.activeElement !== $('#backupSecond')) $('#backupSecond').value = b.second_folder;
+    renderBackups();
+  }
+  function renderBackups() {
+    if (!backups) return;
+    const t = FiscalAdminI18n.t;
+    $('#backupLast').textContent = t('backup.last') + ': ' + (backups.last_backup ? formatMdHms(backups.last_backup) : t('backup.never')) +
+      (backups.last_error ? ' · ' + t('db.backup_late') : '');
+    $('#backupFolder').textContent = t('backup.folder') + ': ' + backups.folder;
+    $('#backupSecondHint').textContent = backups.second_error ? t('backup.second_failed') : backups.second_folder ? '' : t('backup.second_missing');
+    const files = backupsAll ? backups.files : backups.files.slice(0, BACKUPS_SHOWN);
+    $('#backupTbody').innerHTML = files.map((f, i) => '<tr><td>' + escHtml(backupTime(f)) + '</td><td>' + escHtml(t('backup.kind.' + (f.kind || 'manual'))) +
+      '</td><td>' + (f.bytes / 1048576).toFixed(1) + ' MB</td><td class="col-actions"><button type="button" class="secondary btn-sm" data-restore="' + i + '">' +
+      escHtml(t('backup.restore')) + '</button></td></tr>').join('') || '<tr><td colspan="4" class="hint">' + escHtml(t('backup.never')) + '</td></tr>';
+    $('#btnBackupAll').classList.toggle('hidden', files.length === backups.files.length);
+    $('#btnBackupAll').textContent = FiscalAdminI18n.fmt('backup.show_all', { n: backups.files.length });
+    $('#backupHistoryTitle').textContent = FiscalAdminI18n.fmt('backup.history', { n: backups.restores });
+    $('#backupHistory').innerHTML = backups.events.map(e => '<li style="white-space:pre-line">' + escHtml(backupTime(e) + ' ' + dbEventText(e)) + '</li>').join('') ||
+      '<li class="hint">' + escHtml(t('backup.history_empty')) + '</li>';
+  }
+  /** With the year: these records are kept for good. */
+  function backupTime(x) {
+    return new Intl.DateTimeFormat('en-GB', { timeZone: INVOICE_TZ, dateStyle: 'short', timeStyle: 'medium' }).format(new Date(x.at));
+  }
+  $('#btnBackupAll').onclick = () => { backupsAll = true; renderBackups(); };
+  $('#btnBackupSecond').onclick = () => withBusy($('#btnBackupSecond'), FiscalAdminI18n.t('common.saving'), async () => {
+    showBackups(await j('PUT', '/local/v1/setup/backup-folder', { folder: $('#backupSecond').value.trim() }));
+    if (backups.second_error) throw { text: FiscalAdminI18n.t('backup.second_failed') };
+    toast(FiscalAdminI18n.t(backups.second_folder ? 'backup.second_ok' : 'backup.second_off'), 'success');
+  });
+  $('#backupTbody').onclick = e => {
+    const btn = e.target.closest('[data-restore]');
+    if (!btn) return;
+    restoringBackup = backups.files[Number(btn.dataset.restore)];
+    $('#restoreTitle').textContent = FiscalAdminI18n.fmt('backup.restore_title', { time: backupTime(restoringBackup) });
+    $('#restoreReason').value = '';
+    $('#restorePin').value = '';
+    $('#restoreModal').classList.remove('hidden');
+    $('#restoreReason').focus();
+  };
+  function closeRestoreModal() {
+    restoringBackup = null;
+    $('#restorePin').value = '';
+    $('#restoreModal').classList.add('hidden');
+  }
+  $('#btnRestoreCancel').onclick = closeRestoreModal;
+  $('#btnRestoreSubmit').onclick = () => withBusy($('#btnRestoreSubmit'), FiscalAdminI18n.t('backup.restarting'), async () => {
+    await j('POST', '/local/v1/setup/restore', { name: restoringBackup.name, reason: $('#restoreReason').value.trim(), pin: $('#restorePin').value.trim() });
+    // The program answers again once the database was replaced and checked.
+    for (let i = 0; i < 90; i++) {
+      await new Promise(done => setTimeout(done, i ? 1000 : 2500));
+      try { if ((await fetch('/local/v1/health', { cache: 'no-store' })).ok) { location.reload(); return; } } catch (_) { /* still down */ }
+    }
+    throw { text: FiscalAdminI18n.t('backup.restart_slow') };
+  });
+
   $('#btnFiscalBackup').onclick = () => withBusy($('#btnFiscalBackup'), FiscalAdminI18n.t('common.backing_up'), async () => {
     const res = await j('POST', '/local/v1/setup/backup', {});
     toast(FiscalAdminI18n.fmt('settings.advanced.backup_toast', { path: res.backup_path || '' }), 'success');
     $('#integrityResult').textContent = FiscalAdminI18n.fmt('settings.advanced.backup_line', { path: res.backup_path || '', bytes: res.bytes || 0 });
+    await refreshBackups();
   });
 
   $('#btnIntegrityVerify').onclick = () => withBusy($('#btnIntegrityVerify'), FiscalAdminI18n.t('common.verifying'), async () => {
@@ -7840,7 +7985,7 @@
         });
     $('#integrityResult').textContent = msg;
     toast(msg, res.ok ? 'success' : 'error');
-    await refreshSetupStatus();
+    await Promise.all([refreshSetupStatus(), refreshBackups(), refreshSeriesList()]);
   });
 
   $('#btnPrepareSwap').onclick = () => {

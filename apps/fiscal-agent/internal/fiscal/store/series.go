@@ -20,8 +20,10 @@ const (
 )
 
 const (
-	seriesActive = "ACTIVE"
-	seriesClosed = "CLOSED" // for good: never active again
+	seriesActive    = "ACTIVE"
+	seriesFailed    = "FAILED"    // the check found it broken; active again once it passes
+	seriesSuspended = "SUSPENDED" // documents of it were lost: it can only be closed
+	seriesClosed    = "CLOSED"    // for good: never active again
 )
 
 var (
@@ -35,6 +37,7 @@ var (
 // Series is one row of the series table.
 type Series struct {
 	ID               string `json:"-"`
+	StoreID          string `json:"store_id"`
 	DocumentType     string `json:"document_type"`
 	Code             string `json:"series_code"`
 	Purpose          string `json:"purpose"`
@@ -44,21 +47,23 @@ type Series struct {
 	LastNumber       int64  `json:"last_number"`
 	RegisteredAt     string `json:"registered_at"`
 	ClosedAt         string `json:"closed_at,omitempty"`
+	ClosedBy         string `json:"closed_by,omitempty"`
 	ClosedReason     string `json:"closed_reason,omitempty"`
 	ClosedLastNumber int64  `json:"closed_last_number,omitempty"`
 	ATClosedAt       string `json:"at_closed_at,omitempty"`
+	IssuedLastNumber int64  `json:"issued_last_number,omitempty"` // SUSPENDED: highest number known to have been issued
 
 	lastHash string
 }
 
-const seriesSelect = `SELECT id, document_type, series_code, purpose, COALESCE(validation_code,''), status, fiscal_year,
-	last_number, last_hash, COALESCE(registered_at,''), COALESCE(closed_at,''), COALESCE(closed_reason,''),
-	COALESCE(closed_last_number,0), COALESCE(at_closed_at,'') FROM series`
+const seriesSelect = `SELECT id, store_id, document_type, series_code, purpose, COALESCE(validation_code,''), status, fiscal_year,
+	last_number, last_hash, COALESCE(registered_at,''), COALESCE(closed_at,''), COALESCE(closed_by,''), COALESCE(closed_reason,''),
+	COALESCE(closed_last_number,0), COALESCE(at_closed_at,''), COALESCE(issued_last_number,0) FROM series`
 
 func scanSeries(row interface{ Scan(...any) error }) (*Series, error) {
 	var s Series
-	err := row.Scan(&s.ID, &s.DocumentType, &s.Code, &s.Purpose, &s.ValidationCode, &s.Status, &s.FiscalYear,
-		&s.LastNumber, &s.lastHash, &s.RegisteredAt, &s.ClosedAt, &s.ClosedReason, &s.ClosedLastNumber, &s.ATClosedAt)
+	err := row.Scan(&s.ID, &s.StoreID, &s.DocumentType, &s.Code, &s.Purpose, &s.ValidationCode, &s.Status, &s.FiscalYear,
+		&s.LastNumber, &s.lastHash, &s.RegisteredAt, &s.ClosedAt, &s.ClosedBy, &s.ClosedReason, &s.ClosedLastNumber, &s.ATClosedAt, &s.IssuedLastNumber)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -78,6 +83,14 @@ func activeSeries(q rowQuerier, storeID, docType, purpose string) (*Series, erro
 	s, err := scanSeries(q.QueryRow(seriesSelect+` WHERE store_id = ? AND document_type = ? AND purpose = ?
 		AND status = 'ACTIVE' AND validation_code <> '' ORDER BY fiscal_year DESC, updated_at DESC LIMIT 1`, storeID, docType, purpose))
 	if errors.Is(err, ErrNotFound) {
+		var code string
+		if err := q.QueryRow(`SELECT COALESCE(MAX(series_code), '') FROM series WHERE store_id = ? AND document_type = ? AND purpose = ?
+			AND status IN ('SUSPENDED', 'FAILED')`, storeID, docType, purpose).Scan(&code); err != nil {
+			return nil, err
+		}
+		if code != "" {
+			return nil, refusal.New(refusal.SeriesSuspended, "store: %s was stopped by the database check", code)
+		}
 		if purpose == SeriesRecovery {
 			return nil, refusal.New(refusal.RecoverySeriesMissing, "store: no active %s recovery series", docType)
 		}
@@ -151,7 +164,7 @@ func (d *DB) saveRegisteredSeries(storeID, docType, purpose, code, validationCod
 
 // UsableFor says whether registering this existing code again for docType and purpose is allowed.
 func (s *Series) UsableFor(docType, purpose string) error {
-	if s.DocumentType != docType || s.Purpose != purpose || s.Status == seriesClosed {
+	if s.DocumentType != docType || s.Purpose != purpose || s.Status == seriesClosed || s.Status == seriesSuspended {
 		return fmt.Errorf("%w: %s is a %s %s series (%s)", ErrSeriesCodeTaken, s.Code, s.Purpose, s.DocumentType, s.Status)
 	}
 	return nil
@@ -159,6 +172,9 @@ func (s *Series) UsableFor(docType, purpose string) error {
 
 // Closed reports whether the series was closed.
 func (s *Series) Closed() bool { return s.Status == seriesClosed }
+
+// Stopped reports whether the database check stopped the series.
+func (s *Series) Stopped() bool { return s.Status == seriesSuspended || s.Status == seriesFailed }
 
 // CloseSeriesParams is input for CloseSeries (validated by service.CloseSeries).
 type CloseSeriesParams struct {
@@ -184,7 +200,7 @@ func (d *DB) CloseSeries(p CloseSeriesParams) (s *Series, already bool, err erro
 	if s.Closed() {
 		return s, true, nil
 	}
-	last := s.LastNumber
+	last := max(s.LastNumber, s.IssuedLastNumber)
 	if p.LastNumber != 0 {
 		if p.LastNumber < last {
 			return nil, false, refusal.New(refusal.SeriesLastInvalid, "store: %s already reached %d, not %d", s.Code, last, p.LastNumber)

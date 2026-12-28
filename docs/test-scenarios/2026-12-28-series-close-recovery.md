@@ -1,6 +1,6 @@
 # 本次改动业务场景测试报告：系列停用换新、补录手写票和丢失票（第 3 批第 1 项）
 
-分支：`feat/series-close-recovery`（从 `feat/consulta-mesa-2b` 开出）。未提交、未合并、未推送。
+分支：`feat/series-close-recovery`（从 `feat/consulta-mesa-2b` 开出）。已提交（f339de2），未合并、未推送。
 
 ## 1. 本次修改
 

@@ -48,24 +48,37 @@ func main() {
 		return nil
 	}
 
-	rt, err := bootstrap.Start(bootstrap.Options{
+	restart := make(chan struct{}, 1)
+	opts := bootstrap.Options{
 		DBPath: dbPath, DataDir: dataDir, BindAddr: bind, AllowLAN: allowLAN, StoreID: storeID,
 		SigningKeyPEMPath: key, Seed: seed,
 		StationPrintersFn: stationPrintersFn,
 		StationMetaFn:     stationMetaFn,
 		PrintBytesFn:      printBytes,
-	})
+		Restart:           func() { restart <- struct{}{} },
+	}
+	rt, err := bootstrap.Start(opts)
 	if err != nil {
 		log.Fatal(err)
 	}
-	defer rt.Close()
+	defer func() { _ = rt.Close() }()
 	fmt.Printf("fiscal-local listening on http://%s\n", bind)
 	fmt.Printf("db=%s dataDir=%s store=%s seed=%v at_env=%s\n", dbPath, dataDir, storeID, seed, env("FISCAL_AT_ENV", "mock"))
 	fmt.Println("admin: GET /   setup: /local/v1/setup/*")
 
 	ch := make(chan os.Signal, 1)
 	signal.Notify(ch, syscall.SIGINT, syscall.SIGTERM)
-	<-ch
+	for {
+		select {
+		case <-ch:
+			return
+		case <-restart:
+			_ = rt.Close()
+			if rt, err = bootstrap.Start(opts); err != nil {
+				log.Fatal(err)
+			}
+		}
+	}
 }
 
 func env(k, def string) string {

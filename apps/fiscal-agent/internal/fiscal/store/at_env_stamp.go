@@ -10,6 +10,9 @@ import (
 
 const metaKeyATEnv = "at_env"
 
+// ATEnv returns the AT environment the database is bound to.
+func (d *DB) ATEnv() (string, error) { return d.meta(metaKeyATEnv) }
+
 // EnsureATEnvStamp is the ONLY binder of one fiscal.db to one AT env (mock|test|prod).
 // First open stamps the DB; later opens with a different env fail closed so mock
 // validation codes / test hash chains never mix with prod invoices.
