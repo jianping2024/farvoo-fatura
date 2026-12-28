@@ -19,8 +19,8 @@
 | 堂食 / 收银账单 / Farvoo 同步强制或插入 PF | P0 不做 |
 | PF 上登记收款 / 定金 | 禁止（定金开 FT/FR） |
 | 对 PF 开 NC / ND / RG | 禁止 |
-| 行级「已开票金额」进度 | P0 不做（仅单据级 `N`/`A`/`F`） |
-| OR / NE / CM 等其它 WorkingDocuments | 不做 |
+| 行级「已开票金额」进度 | 不做；整张单据的「已开 / 还剩」金额已做（2026-12-28） |
+| OR / NE 等其它 WorkingDocuments | 不做（CM 见 [`fiscal-consulta-de-mesa.zh.md`](fiscal-consulta-de-mesa.zh.md)） |
 | 过期自动作废 / 自动禁止转真票 | 不做（`valid_until` 仅展示） |
 | 业态门闸（餐馆/商超） | 不做；有 ACTIVE PF 系列即可开 |
 
@@ -37,7 +37,7 @@
 | 转真票 | **可选**；无 PF 也可直接开 FT/FS/FR |
 | 关联方向 | 1 张 PF → **多张** 真票；1 张真票 → **最多 1** 张 PF |
 | 标 `F` | FT / FS / **FR** 任一签发时挂上该 PF → PF `WorkStatus=F`（含部分开票） |
-| 金额 | 真票与 PF **不必**相等 |
+| 金额 | 可以少开、分多次开；所有有效真票合计（扣掉 NC）**不得超过** PF 总额，开满后不能再开（`source_fully_invoiced` / `source_over_remaining`）。唯一算法 `store.loadInvoicedShare`，与 CM 共用 |
 | 带入 | 主路径：PF 详情「开真票」→ 按 PF **原明细**（数量、含税单价、税率）与购方 NIF / 名称预填（可改；票种默认 FT）并自动挂 PF；辅路径：手工开真票时可选挂一张 PF。与 GR「开发票」共用 Admin `startOrderFromDocument`（详情 API `item_lines` / `customer`；按钮门禁读 `can_issue_sale_from`） |
 | 补挂 / 解挂 | 真票 **签后禁止** 补挂或解挂 PF |
 | 客户 / NIF | **与现网手工 FT 同规则** |
@@ -60,6 +60,7 @@
 | 规则 | 定法 |
 |------|------|
 | `N` → `F` | 仅经由真票签发事务挂引用 |
+| `F` → `N` | 仅当引用它的真票被作废且没有重开、也没有其他有效真票时（`store.releaseSaleSources`） |
 | `N` → `A` | 作废；须 `reason`（→ SAF-T `Reason`，≤50） |
 | `F` → `A` | **禁止**（已有真票；纠销售票走 NC 等） |
 | `A` → 任意 | **禁止** |
@@ -139,7 +140,7 @@
 1. PF 存在且 `document_type=PF`
 2. `document_status` ∈ {`N`,`F`}（**排除** `A`）
 3. 本张真票未挂其它 PF（P0 最多 1）
-4. 金额/行 **不**与 PF 对齐校验
+4. 行**不**与 PF 对齐校验；金额不得超过 PF 剩余
 
 成功：写入 `invoice_proforma_references`；若 PF 为 `N` → `F`。
 

@@ -41,7 +41,7 @@
 | 收货方 | 名称+地址 **必填**（空名称或 `Consumidor Final` → `recipient_name_required`）；IVA 纳税人 → 真实 NIF；非纳税人 → 无 NIF + 声明文案。Admin「收货方是 IVA 纳税人」由 NIF 决定（有效即勾选） |
 | 禁止散客默认 | 本地快照禁止空 NIF 静默变 `999999990`（与 FS 不同）；手工路径由 `applyManualRecipient` 撤销销售票散客改写并保留所填名称。AT 报文 `CustomerTaxID` 为必填字段，非纳税人现填 `999999990`（AT test 接受）——待与运输 WS 手册核对 |
 | 与 FT | 开 **FT** 时可选挂**同一购方**的 1..N 张 GR；金额不轧平；入口见 §6.3 |
-| 一张 GR 多张 FT | **允许**；首挂 → `F`，其后保持 `F` |
+| 一张 GR 多张 FT | **允许**；首挂 → `F`，其后保持 `F`。再挂时先列出已开发票和金额（`delivery_already_invoiced`），确认后以 `confirm_reinvoice: true` 重发才开出 |
 | 作废 | 仅 `N`→`A`（须 reason，1–50 字）。开运时刻已过 → `movement_start_past`，不通信。未过则同一单号再报 `envioDocumentoTransporte`（`MovementStatus=A`），成功后本地才改 `A`；失败本地保持 `N`。`F`/`A` 禁止（`annul_not_allowed`） |
 | 签后补挂/解挂 | **禁止** |
 | 权限 | 已登录可开票操作员（不要求 `can_issue_nc`） |

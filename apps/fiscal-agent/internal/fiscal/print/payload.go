@@ -61,6 +61,9 @@ type LineBlock struct {
 	// Only on a discounted line: the row prints LineBeforeDiscount, then the discount below it.
 	LineBeforeDiscount string `json:"line_before_discount,omitempty"`
 	DiscountAmount     string `json:"discount_amount,omitempty"`
+	// Only on a 0% line: why no VAT is charged.
+	TaxExemptionCode   string `json:"tax_exemption_code,omitempty"`
+	TaxExemptionReason string `json:"tax_exemption_reason,omitempty"`
 }
 
 type TaxSummaryRow struct {
@@ -90,6 +93,9 @@ type ComplianceBlock struct {
 	CertificationLine  string `json:"certification_line"`
 	OriginalInvoiceNo  string `json:"original_invoice_no,omitempty"`
 	CreditReason       string `json:"credit_reason,omitempty"`
+	ReplacedInvoiceNo  string `json:"replaced_invoice_no,omitempty"`
+	SupplyDate         string `json:"supply_date,omitempty"`
+	RecoveredFrom      string `json:"recovered_from,omitempty"` // see domain.RecoveredMark
 }
 
 type QRBlock struct {

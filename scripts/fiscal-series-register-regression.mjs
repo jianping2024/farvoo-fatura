@@ -100,8 +100,8 @@ async function main() {
     const first = await uatJson('req', 'POST', '/local/v1/setup/series/register', '--body', JSON.stringify({
       series_code: fsCode, document_type: 'FS', fiscal_year: year,
     }));
-    record('register-fs-first', first.fs_series_ok === true && first.idempotent_hit !== true && first.series_code === fsCode,
-      `code=${first.series_code} idem=${first.idempotent_hit}`);
+    record('register-fs-first', first.fs_series_ok === true && first.idempotent_hit !== true && first.registered_series_code === fsCode
+      && !first.series_code, `code=${first.registered_series_code} idem=${first.idempotent_hit}`);
   } catch (e) {
     record('register-fs-first', false, String(e).slice(0, 120));
   }

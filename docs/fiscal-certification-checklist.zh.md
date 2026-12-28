@@ -58,7 +58,7 @@
 | C3.1 | 原票类型 | FT、FS 可冲销 | 自动 | d62 NC on FS（FT 见 m3） |
 | C3.2 | 原票状态 | `CREDITED_PARTIAL` / `CREDITED_FULL` | 自动 | d62 全额；部分见 `fiscal-m3-regression.mjs` |
 | C3.3 | 剩余金额 | 详情 `remaining_gross_total` 正确 | 自动 | d62 全额后 remaining≈0 |
-| C3.4 | 权限 | `can_issue_nc` enforce | 自动 | d62 `credit_not_allowed` |
+| C3.4 | 权限 | `can_issue_nc` enforce | 自动 | d62 `note_permission_required` |
 
 ## 4. ND（借记）
 
@@ -100,6 +100,15 @@
 | C8.3 | RG | `fiscal-rg-regression.mjs` 退出码 0 | 自动 | 同上 |
 | C8.4 | PF | `fiscal-pf-regression.mjs` 退出码 0 | 自动 | 同上 |
 | C8.5 | 全票种 SAF-T 过 XSD | `scripts/fiscal-saft-xsd-check.sh` 打印 `SAF-T XSD OK` | 自动 | 同上 |
+| C8.6 | 销售票作废、更正并重开 | 新旧票、收据、来源单据、签名链正确 | 自动 | `service/annul_sale_test.go` |
+| C8.7 | 二维码按官方例子 | `I1`–`O` 字段一致 | 自动 | `compliance/qr_test.go` |
+| C8.8 | 0% 必须有官方免税原因 | 没有原因不能开票 | 自动 | `service/vat_exemption_test.go` |
+| C8.8a | 买方自行申报 IVA 的免税原因（`M30`–`M35`、`M40`–`M43`）必须有买方 NIF | FT / FS / FR、更正、餐厅票据都拒绝 | 自动 | `TestReverseChargeNeedsBuyerNIF` |
+| C8.9 | 别人设的 PIN 必须先改 | 改之前只能改 PIN 或退出 | 自动 | `api/pin_must_change_test.go` |
+| C8.10 | 预结单（CM）签发、重打、转发票、作废 | `fiscal-cm-regression.mjs` 退出码 0 | 自动 | d62 调用；餐厅票据见 `service/consulta_test.go` |
+| C8.11 | NC / ND / RG 作废（8632/2014 第 3.3.7、3.3.8 点） | 原票金额和状态恢复；没确认原件收回、已重新开票的拒绝 | 自动 | `service/annul_note_test.go` |
+| C8.12 | 日期或时间可疑先确认（8632/2014 第 3.4.2、3.4.3 点） | 所有单据都停；同系列不能开更早日期 | 自动 | `store/clock_guard_test.go`、`service/clock_test.go`；规则见 [`fiscal-clock-check.zh.md`](fiscal-clock-check.zh.md) |
+| C8.13 | 已开过票的 GR 再开票、ND 超过原票 | 先提示，确认后才开 | 自动 | `service/clock_test.go`、`fiscal-gr-regression.mjs`、`fiscal-m6-regression.mjs` |
 
 ---
 
@@ -110,4 +119,4 @@
 1. **C2.2-UI** — Admin 手工开票类型可见 FT / FS / FR（餐厅票据仅 FT / FS） — **通过**（2026-09-02 时为 FT/FS；FR 产品化后需复核下拉）
 2. **C2.6-scan** — 扫枪能读出纸 QR — **通过**
 3. **C5.3-hw** — 真热敏 ORIGINAL 出纸含 ATCUD — **通过**
-4. **C7.2-hw** —（可选）真机换机：备份 → 新 PC 换库 → 校验 → 运营同步授权  
+4. **C7.2-hw** —（可选）真机换机：停用授权并备份 → 新 PC 换库 → 启动检查 → 运营同步授权  

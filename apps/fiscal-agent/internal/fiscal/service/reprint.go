@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"farvoo-fiscal-agent/internal/fiscal/compliance"
 	"farvoo-fiscal-agent/internal/fiscal/domain"
 	"farvoo-fiscal-agent/internal/fiscal/ptnif"
 	"farvoo-fiscal-agent/internal/fiscal/refusal"
@@ -69,19 +70,23 @@ func (s *FiscalService) GetInvoiceDetail(documentID string) (*store.InvoiceDetai
 	if d.Customer, err = s.db.LoadInvoiceCustomer(documentID); err != nil {
 		return d, err
 	}
-	// PF / GR can seed a sale invoice (domain link rules); ItemLines are its prefill.
+	// PF / CM / GR can seed a sale invoice (domain link rules); ItemLines are its prefill.
 	switch d.DocumentType {
 	case domain.DocumentPF:
 		d.CanIssueSaleFrom = domain.IsLinkableProformaWorkStatus(string(d.DocumentStatus))
+	case domain.DocumentCM:
+		d.CanIssueSaleFrom = domain.CanInvoiceConsulta(d.SourceSystem, string(d.DocumentStatus))
 	case domain.DocumentGR:
 		d.CanIssueSaleFrom = domain.IsLinkableDeliveryNoteStatus(string(d.DocumentStatus))
 	}
-	if d.DocumentType == domain.DocumentPF || d.DocumentType == domain.DocumentGR {
+	if d.DocumentType == domain.DocumentPF || d.DocumentType == domain.DocumentCM || d.DocumentType == domain.DocumentGR {
 		if d.ItemLines, err = s.db.LoadInvoiceItemLines(documentID); err != nil {
 			return d, err
 		}
 	}
 	switch {
+	case domain.IsSaleDocumentType(d.DocumentType) && d.DocumentStatus == domain.WorkStatusAnnulled:
+		// Nothing left to credit, debit or receive.
 	case store.IsCreditableOriginalDocumentType(d.DocumentType):
 		rem, err := s.db.CreditRemainingForInvoice(documentID)
 		if err != nil {
@@ -130,16 +135,20 @@ func (s *FiscalService) GetInvoiceDetail(documentID string) (*store.InvoiceDetai
 			d.OriginalInvoiceID = orig.OriginalInvoiceID
 			d.OriginalInvoiceNo = orig.OriginalInvoiceNo
 		}
-	case d.DocumentType == domain.DocumentPF:
-		extra, err := s.db.LoadProformaExtra(documentID)
+	case d.DocumentType == domain.DocumentPF, d.DocumentType == domain.DocumentCM:
+		extra, err := s.db.LoadWorkingDocExtra(d.DocumentType, documentID)
 		if err != nil {
 			return d, err
 		}
-		if extra != nil {
-			d.ValidUntil = extra.ValidUntil
-			d.StatusReason = extra.StatusReason
-			d.StatusChangedAt = extra.StatusChangedAt
-			d.LinkedSaleInvoiceNos = extra.LinkedSaleNumbers
+		d.ValidUntil = extra.ValidUntil
+		d.PreviousConsultaNo = extra.PreviousConsultaNo
+		d.StatusReason = extra.StatusReason
+		d.StatusChangedAt = extra.StatusChangedAt
+		d.LinkedSaleInvoiceNos = extra.LinkedSaleNumbers
+		d.CanIssueSaleFrom = d.CanIssueSaleFrom && !extra.Share.Full()
+		if extra.Share.Invoiced.IsPositive() {
+			d.InvoicedGrossTotal = compliance.Money2(extra.Share.Invoiced)
+			d.RemainingToInvoice = compliance.Money2(extra.Share.Remaining())
 		}
 		lines, err := s.db.LoadInvoiceLinesAsCreditRemaining(documentID)
 		if err != nil {
@@ -160,6 +169,10 @@ func (s *FiscalService) GetInvoiceDetail(documentID string) (*store.InvoiceDetai
 			d.StatusReason = extra.StatusReason
 			d.StatusChangedAt = extra.StatusChangedAt
 			d.LinkedSaleInvoiceNos = extra.LinkedSaleNumbers
+			if extra.Share.Invoiced.IsPositive() {
+				d.InvoicedGrossTotal = compliance.Money2(extra.Share.Invoiced)
+				d.RemainingToInvoice = compliance.Money2(extra.Share.Remaining())
+			}
 		}
 		lines, err := s.db.LoadInvoiceLinesAsCreditRemaining(documentID)
 		if err != nil {
@@ -187,6 +200,11 @@ func (s *FiscalService) GetInvoiceDetail(documentID string) (*store.InvoiceDetai
 		}
 		d.Lines = lines
 	}
+	if domain.IsAnnullableIssuedType(d.DocumentType) {
+		if err := s.db.LoadSaleCorrectionState(d); err != nil {
+			return d, err
+		}
+	}
 	if domain.IsSaleDocumentType(d.DocumentType) {
 		ref, err := s.db.ProformaRefForSale(documentID)
 		if err != nil {
@@ -195,6 +213,13 @@ func (s *FiscalService) GetInvoiceDetail(documentID string) (*store.InvoiceDetai
 		if ref != nil {
 			d.ProformaID = ref.ProformaInvoiceID
 			d.ProformaInvoiceNo = ref.ProformaInvoiceNo
+		}
+		consultas, err := s.db.ConsultasForSale(documentID)
+		if err != nil {
+			return d, err
+		}
+		for _, cm := range consultas {
+			d.LinkedConsultaNos = append(d.LinkedConsultaNos, cm.InvoiceNo)
 		}
 		if d.DocumentType == domain.DocumentFT {
 			nos, err := s.db.DeliveryRefsForSale(documentID)

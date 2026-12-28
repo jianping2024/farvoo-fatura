@@ -193,3 +193,62 @@ func TestSeriesFault_AuthLayerHint(t *testing.T) {
 		t.Fatalf("got %v", err)
 	}
 }
+
+func TestSOAPRecoverySeriesKind(t *testing.T) {
+	active := func(kind string) func(string) (int, string) {
+		return func(body string) (int, string) {
+			if strings.Contains(body, "registarSerie") {
+				return 200, seriesXML("registarSerie", "", "4001", "ja registada")
+			}
+			return 200, seriesXML("consultarSeries", `<infoSerie><serie>R1</serie><tipoSerie>`+kind+`</tipoSerie><tipoDoc>FT</tipoDoc><codValidacaoSerie>AAJFJ48HR6</codValidacaoSerie><estado>A</estado></infoSerie>`, "2002", "ok")
+		}
+	}
+	req := RegisterRequest{Username: "u/1", Password: "p", SeriesCode: "R1", DocumentType: "FT", Recovery: true}
+	c, bodies := fakeAT(t, active("R"))
+	if res, err := c.RegisterSeries(context.Background(), req); err != nil || res.ValidationCode != "AAJFJ48HR6" || !strings.Contains((*bodies)[0], "<tipoSerie>R</tipoSerie>") {
+		t.Fatalf("%+v %v", res, err)
+	}
+	c, _ = fakeAT(t, active("N"))
+	if _, err := c.RegisterSeries(context.Background(), req); err == nil {
+		t.Fatal("took an everyday series of AT for a recovery series")
+	}
+}
+
+func TestSOAPCloseSeries(t *testing.T) {
+	req := CloseRequest{Username: "u/1", Password: "s3cret", SeriesCode: "FT1", DocumentType: "FT", ValidationCode: "AAJFJ48HR6", LastNumber: 7, Reason: "PC & disco"}
+	const head = `<serie>FT1</serie><classeDoc>SI</classeDoc><tipoDoc>FT</tipoDoc><codValidacaoSerie>AAJFJ48HR6</codValidacaoSerie>`
+	c, bodies := fakeAT(t, func(body string) (int, string) {
+		if strings.Contains(body, "anularSerie") {
+			return 200, seriesXML("anularSerie", "", "2003", "ok")
+		}
+		return 200, seriesXML("finalizarSerie", "", "2004", "ok")
+	})
+	if err := c.CloseSeries(context.Background(), req); err != nil {
+		t.Fatal(err)
+	}
+	req.LastNumber = 0
+	if err := c.CloseSeries(context.Background(), req); err != nil {
+		t.Fatal(err)
+	}
+	for i, want := range []string{
+		`<at:finalizarSerie xmlns:at="http://at.gov.pt/">` + head + `<seqUltimoDocEmitido>7</seqUltimoDocEmitido><justificacao>PC &amp; disco</justificacao></at:finalizarSerie>`,
+		`<at:anularSerie xmlns:at="http://at.gov.pt/">` + head + `<motivo>ER</motivo><declaracaoNaoEmissao>true</declaracaoNaoEmissao></at:anularSerie>`,
+	} {
+		if !strings.Contains((*bodies)[i], want) || strings.Contains((*bodies)[i], "s3cret") {
+			t.Fatalf("request %d\n%s\nwants\n%s", i, (*bodies)[i], want)
+		}
+	}
+	// Refused: done if AT already holds it as finished, otherwise AT's own words.
+	for estado, ok := range map[string]bool{"F": true, "N": true, "A": false} {
+		c, _ := fakeAT(t, func(body string) (int, string) {
+			if strings.Contains(body, "consultarSeries") {
+				return 200, seriesXML("consultarSeries", `<infoSerie><serie>FT1</serie><tipoDoc>FT</tipoDoc><codValidacaoSerie>X</codValidacaoSerie><estado>`+estado+`</estado></infoSerie>`, "2002", "ok")
+			}
+			return 200, seriesXML("anularSerie", "", "4004", "recusado")
+		})
+		err := c.CloseSeries(context.Background(), req)
+		if (err == nil) != ok || !ok && !strings.Contains(err.Error(), "recusado") {
+			t.Fatalf("estado %s: %v", estado, err)
+		}
+	}
+}

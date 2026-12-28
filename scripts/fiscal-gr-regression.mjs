@@ -101,7 +101,7 @@ async function issueGR(amount, requestId, extra = {}) {
   }));
 }
 
-async function issueFT(amount, requestId, deliveryNoteIds) {
+async function issueFT(amount, requestId, deliveryNoteIds, extra = {}) {
   const body = {
     request_id: requestId,
     document_type: 'FT',
@@ -109,6 +109,7 @@ async function issueFT(amount, requestId, deliveryNoteIds) {
     customer_name: 'Cliente GR',
     payment_method: 'CASH',
     lines: grLines(amount),
+    ...extra,
   };
   if (deliveryNoteIds) body.delivery_note_ids = deliveryNoteIds;
   return uatJson('req', 'POST', '/local/v1/fiscal-documents/manual', '--body', JSON.stringify(body));
@@ -228,8 +229,12 @@ async function main() {
     // GR-04 partial + second FT on same GR
     const gr4 = await issueGR('500.00', 'gr-04');
     const ft4a = await issueFT('200.00', 'gr-04-ft-a', [gr4.document_id]);
-    const ft4b = await issueFT('300.00', 'gr-04-ft-b', [gr4.document_id]);
+    record('GR-04 second FT asks first', await expectErr(
+      () => issueFT('300.00', 'gr-04-ft-b', [gr4.document_id]), 'delivery_already_invoiced'));
+    const ft4b = await issueFT('300.00', 'gr-04-ft-b', [gr4.document_id], { confirm_reinvoice: true });
     const gr4d = await uatJson('req', 'GET', `/local/v1/fiscal-documents/${gr4.document_id}`);
+    record('GR-04 shows what is invoiced', gr4d.invoiced_gross_total === '500.00' && gr4d.remaining_to_invoice === '0.00',
+      `${gr4d.invoiced_gross_total} / ${gr4d.remaining_to_invoice}`);
     record('GR-04 multi FT', ft4a.document_type === 'FT' && ft4b.document_type === 'FT' && gr4d.document_status === 'F'
       && (gr4d.linked_sale_invoice_nos || []).length === 2, `sales=${(gr4d.linked_sale_invoice_nos || []).length}`);
 
@@ -262,7 +267,7 @@ async function main() {
     // VAT payer without NIF
     record('VAT payer needs NIF', await expectErr(
       () => issueGR('10.00', 'gr-nif', { customer_nif: '', recipient_is_vat_payer: true }),
-      'validation_failed',
+      'customer_nif_invalid',
     ));
 
     // Annul N→A

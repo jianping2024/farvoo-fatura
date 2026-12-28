@@ -243,10 +243,10 @@ async function main() {
         reason: 'Should fail',
         credit_full: true,
       })], { env: { ...process.env, ...cashierEnv } });
-    record('operator-permission-denied', false, 'expected credit_not_allowed');
+    record('operator-permission-denied', false, 'expected note_permission_required');
   } catch (e) {
     record('operator-permission-denied',
-      String(e).includes('credit_not_allowed') && String(e).includes('operator cannot issue credit notes'),
+      String(e).includes('note_permission_required'),
       String(e).slice(-140));
   }
 
@@ -422,7 +422,7 @@ async function main() {
         credit_full: false,
         lines: [{ original_line_number: 1, line_gross: '1.00' }],
       }));
-    record('credit-full-rejected', false, 'expected credit_not_allowed');
+    record('credit-full-rejected', false, 'expected note_permission_required');
   } catch (e) {
     record('credit-full-rejected', String(e).includes('credit_not_allowed'), String(e).slice(-120));
   }

@@ -215,7 +215,7 @@ async function main() {
     // GT-05 VAT payer needs NIF
     record('GT-05 VAT payer needs NIF', await expectErr(
       () => issueGT('10.00', 'gt-05', { movement_purpose: 'customer', customer_nif: '', recipient_is_vat_payer: true }),
-      'validation_failed',
+      'customer_nif_invalid',
     ));
 
     // GT-06 annul N→A

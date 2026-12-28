@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -42,16 +43,16 @@ func (d *DB) UpsertTaxpayer(p TaxpayerInput) error {
 
 // TaxpayerInput is setup form data.
 type TaxpayerInput struct {
-	StoreID                   string `json:"store_id"`
-	TaxRegistrationNumber     string `json:"tax_registration_number"`
-	LegalName                 string `json:"legal_name"`
-	BusinessName              string `json:"business_name"`
-	AddressDetail             string `json:"address_detail"`
-	City                      string `json:"city"`
-	PostalCode                string `json:"postal_code"`
-	Country                   string `json:"country"`
-	Timezone                  string `json:"timezone"`
-	Email                     string `json:"email,omitempty"`
+	StoreID               string `json:"store_id"`
+	TaxRegistrationNumber string `json:"tax_registration_number"`
+	LegalName             string `json:"legal_name"`
+	BusinessName          string `json:"business_name"`
+	AddressDetail         string `json:"address_detail"`
+	City                  string `json:"city"`
+	PostalCode            string `json:"postal_code"`
+	Country               string `json:"country"`
+	Timezone              string `json:"timezone"`
+	Email                 string `json:"email,omitempty"`
 }
 
 // UpsertATCredentials stores sealed AT password (ONLY at_credentials write path).
@@ -112,69 +113,6 @@ func (d *DB) MarkATCredentialsError(storeID, msg string) error {
 	}
 	_, err := d.SQL.Exec(`UPDATE at_credentials SET last_error=?, updated_at=? WHERE store_id=?`, msg, now, storeID)
 	return err
-}
-
-// ErrSeriesCodeOtherDocType: series_code is already bound to another document_type in this store
-// (series is UNIQUE(store_id, series_code); a row's document_type is never rewritten).
-var ErrSeriesCodeOtherDocType = errors.New("store: series code already used by another document type")
-
-// SeriesDocTypeForCode returns the document_type bound to store+series_code (any status), or ErrNotFound.
-func (d *DB) SeriesDocTypeForCode(storeID, seriesCode string) (string, error) {
-	var docType string
-	err := d.SQL.QueryRow(`SELECT document_type FROM series WHERE store_id=? AND series_code=?`, storeID, seriesCode).Scan(&docType)
-	if errors.Is(err, sql.ErrNoRows) {
-		return "", ErrNotFound
-	}
-	return docType, err
-}
-
-// UpsertActiveSeries writes/updates an ACTIVE series with validation_code (ONLY series registration write).
-// An existing row for the same series_code but another document_type → ErrSeriesCodeOtherDocType.
-func (d *DB) UpsertActiveSeries(storeID, docType, seriesCode, validationCode string, fiscalYear int) error {
-	now := time.Now().UTC().Format(time.RFC3339)
-	var id, boundType string
-	err := d.SQL.QueryRow(`SELECT id, document_type FROM series WHERE store_id=? AND series_code=?`, storeID, seriesCode).Scan(&id, &boundType)
-	if errors.Is(err, sql.ErrNoRows) {
-		_, err = d.SQL.Exec(`INSERT INTO series (
-			id, store_id, document_type, series_code, validation_code, fiscal_year,
-			last_number, last_hash, status, registered_at, created_at, updated_at
-		) VALUES (?, ?, ?, ?, ?, ?, 0, '', 'ACTIVE', ?, ?, ?)`,
-			"series-"+uuid.NewString(), storeID, docType, seriesCode, validationCode, fiscalYear, now, now, now)
-		return err
-	}
-	if err != nil {
-		return err
-	}
-	if boundType != docType {
-		return fmt.Errorf("%w: %s is %s, not %s", ErrSeriesCodeOtherDocType, seriesCode, boundType, docType)
-	}
-	_, err = d.SQL.Exec(`UPDATE series SET validation_code=?, status='ACTIVE', fiscal_year=?,
-		registered_at=COALESCE(registered_at, ?), updated_at=? WHERE id=?`,
-		validationCode, fiscalYear, now, now, id)
-	return err
-}
-
-// ActiveSeriesCodeForDocType returns the ACTIVE series_code for store+document_type, or ErrNotFound.
-func (d *DB) ActiveSeriesCodeForDocType(storeID, docType string) (seriesCode string, err error) {
-	err = d.SQL.QueryRow(`
-		SELECT series_code FROM series
-		WHERE store_id=? AND document_type=? AND status='ACTIVE'
-		  AND validation_code IS NOT NULL AND validation_code != ''
-		ORDER BY fiscal_year DESC, updated_at DESC LIMIT 1`, storeID, docType).Scan(&seriesCode)
-	if errors.Is(err, sql.ErrNoRows) {
-		return "", ErrNotFound
-	}
-	return seriesCode, err
-}
-
-// ActiveSeriesHasCode reports whether store+document_type+series_code is ACTIVE with a validation_code.
-func (d *DB) ActiveSeriesHasCode(storeID, docType, seriesCode string) (bool, error) {
-	var n int
-	err := d.SQL.QueryRow(`
-		SELECT COUNT(1) FROM series
-		WHERE store_id=? AND document_type=? AND series_code=? AND status='ACTIVE'
-		  AND validation_code IS NOT NULL AND validation_code != ''`, storeID, docType, seriesCode).Scan(&n)
-	return n > 0, err
 }
 
 // UpsertOperator creates/updates operator metadata — does NOT change active (use SetOperatorActive).
@@ -297,6 +235,10 @@ func (d *DB) SaveActivation(p ActivationInput) error {
 	if err != nil {
 		return err
 	}
+	// This PC signs from now on: its backups are no longer meant for another one.
+	if _, err = tx.Exec(`DELETE FROM fiscal_meta WHERE key = ?`, metaKeyHandover); err != nil {
+		return err
+	}
 	return tx.Commit()
 }
 
@@ -320,15 +262,15 @@ func (d *DB) ClearLocalActivation() error {
 
 // ActivationInput is persisted at activate time.
 type ActivationInput struct {
-	InstallationID      string
-	StoreID             string
-	TaxpayerNIF         string
-	DeviceID            string
-	DevicePublicKey     string
-	KeyProtectionLevel  string
-	KeyVersion          int
-	PublicKeyPEM        string
-	WrappedPrivateKey   string
+	InstallationID     string
+	StoreID            string
+	TaxpayerNIF        string
+	DeviceID           string
+	DevicePublicKey    string
+	KeyProtectionLevel string
+	KeyVersion         int
+	PublicKeyPEM       string
+	WrappedPrivateKey  string
 }
 
 // ActiveSigningKey loads ACTIVE product key row.
@@ -352,6 +294,7 @@ type SetupStatus struct {
 	FRSeriesOK            bool   `json:"fr_series_ok"`
 	RGSeriesOK            bool   `json:"rg_series_ok"`
 	PFSeriesOK            bool   `json:"pf_series_ok"`
+	CMSeriesOK            bool   `json:"cm_series_ok"`
 	GRSeriesOK            bool   `json:"gr_series_ok"`
 	GTSeriesOK            bool   `json:"gt_series_ok"`
 	ActivatedOK           bool   `json:"activated_ok"`
@@ -370,27 +313,30 @@ type SetupStatus struct {
 	RGValidation          string `json:"rg_validation_code,omitempty"`
 	PFSeriesCode          string `json:"pf_series_code,omitempty"`
 	PFValidation          string `json:"pf_validation_code,omitempty"`
+	CMSeriesCode          string `json:"cm_series_code,omitempty"`
+	CMValidation          string `json:"cm_validation_code,omitempty"`
 	GRSeriesCode          string `json:"gr_series_code,omitempty"`
 	GRValidation          string `json:"gr_validation_code,omitempty"`
 	GTSeriesCode          string `json:"gt_series_code,omitempty"`
 	GTValidation          string `json:"gt_validation_code,omitempty"`
 	ReadyToIssue          bool   `json:"ready_to_issue"`
-	ReadyToCredit         bool   `json:"ready_to_credit"`
-	ReadyToDebit          bool   `json:"ready_to_debit"`
 	ReadyToReceipt        bool   `json:"ready_to_receipt"`
 	ReadyToProforma       bool   `json:"ready_to_proforma"`
+	ReadyToConsulta       bool   `json:"ready_to_consulta"`
 	ReadyToDeliveryNote   bool   `json:"ready_to_delivery_note"`
 	ReadyToGT             bool   `json:"ready_to_gt"`
-	OperatorCanIssueNC    bool   `json:"operator_can_issue_nc"`
 	LocalProvisionAllowed bool   `json:"local_provision_allowed"`
 	FiscalProfileOK       bool   `json:"fiscal_profile_ok"`
 	FiscalProfile         string `json:"fiscal_profile,omitempty"`
 	MaxFiscalTerminals    int    `json:"max_fiscal_terminals"`
 	TerminalsUsed         int    `json:"terminals_used"`
-	CloudPairedOK         bool   `json:"cloud_paired_ok"`
+	// Document types with a series of any state: their documents exist even after it was closed.
+	SeriesTypes []string `json:"series_types"`
+	// Document types that can be entered again from an original (active recovery series).
+	RecoverySeriesTypes []string `json:"recovery_series_types"`
 }
 
-// GetSetupStatus summarizes readiness for storeID.
+// GetSetupStatus summarizes readiness for storeID. What Admin receives is service.SetupStatus.
 func (d *DB) GetSetupStatus(storeID string) (*SetupStatus, error) {
 	s := &SetupStatus{}
 	var n int
@@ -398,86 +344,38 @@ func (d *DB) GetSetupStatus(storeID string) (*SetupStatus, error) {
 	s.TaxpayerOK = n > 0
 	_ = d.SQL.QueryRow(`SELECT COUNT(1) FROM at_credentials WHERE store_id=?`, storeID).Scan(&n)
 	s.ATCredsOK = n > 0
-	var code, val sql.NullString
-	err := d.SQL.QueryRow(`SELECT series_code, validation_code FROM series
-		WHERE store_id=? AND document_type='FT' AND status='ACTIVE' AND validation_code IS NOT NULL AND validation_code != ''
-		LIMIT 1`, storeID).Scan(&code, &val)
-	if err == nil {
-		s.SeriesOK = true
-		s.SeriesCode = code.String
-		s.Validation = val.String
+	for _, t := range []struct {
+		docType   string
+		ok        *bool
+		code, val *string
+	}{
+		{"FT", &s.SeriesOK, &s.SeriesCode, &s.Validation},
+		{"NC", &s.NCSeriesOK, &s.NCSeriesCode, &s.NCValidation},
+		{"ND", &s.NDSeriesOK, &s.NDSeriesCode, &s.NDValidation},
+		{"FS", &s.FSSeriesOK, &s.FSSeriesCode, &s.FSValidation},
+		{"FR", &s.FRSeriesOK, &s.FRSeriesCode, &s.FRValidation},
+		{"RG", &s.RGSeriesOK, &s.RGSeriesCode, &s.RGValidation},
+		{"PF", &s.PFSeriesOK, &s.PFSeriesCode, &s.PFValidation},
+		{"CM", &s.CMSeriesOK, &s.CMSeriesCode, &s.CMValidation},
+		{"GR", &s.GRSeriesOK, &s.GRSeriesCode, &s.GRValidation},
+		{"GT", &s.GTSeriesOK, &s.GTSeriesCode, &s.GTValidation},
+	} {
+		if active, err := d.ActiveSeries(storeID, t.docType, SeriesNormal); err == nil {
+			*t.ok, *t.code, *t.val = true, active.Code, active.ValidationCode
+		}
 	}
-	var ncCode, ncVal sql.NullString
-	err = d.SQL.QueryRow(`SELECT series_code, validation_code FROM series
-		WHERE store_id=? AND document_type='NC' AND status='ACTIVE' AND validation_code IS NOT NULL AND validation_code != ''
-		ORDER BY fiscal_year DESC LIMIT 1`, storeID).Scan(&ncCode, &ncVal)
-	if err == nil {
-		s.NCSeriesOK = true
-		s.NCSeriesCode = ncCode.String
-		s.NCValidation = ncVal.String
+	s.SeriesTypes, s.RecoverySeriesTypes = []string{}, []string{}
+	list, err := d.ListSeries(storeID)
+	if err != nil {
+		return nil, err
 	}
-	var ndCode, ndVal sql.NullString
-	err = d.SQL.QueryRow(`SELECT series_code, validation_code FROM series
-		WHERE store_id=? AND document_type='ND' AND status='ACTIVE' AND validation_code IS NOT NULL AND validation_code != ''
-		ORDER BY fiscal_year DESC LIMIT 1`, storeID).Scan(&ndCode, &ndVal)
-	if err == nil {
-		s.NDSeriesOK = true
-		s.NDSeriesCode = ndCode.String
-		s.NDValidation = ndVal.String
-	}
-	var fsCode, fsVal sql.NullString
-	err = d.SQL.QueryRow(`SELECT series_code, validation_code FROM series
-		WHERE store_id=? AND document_type='FS' AND status='ACTIVE' AND validation_code IS NOT NULL AND validation_code != ''
-		ORDER BY fiscal_year DESC LIMIT 1`, storeID).Scan(&fsCode, &fsVal)
-	if err == nil {
-		s.FSSeriesOK = true
-		s.FSSeriesCode = fsCode.String
-		s.FSValidation = fsVal.String
-	}
-	var frCode, frVal sql.NullString
-	err = d.SQL.QueryRow(`SELECT series_code, validation_code FROM series
-		WHERE store_id=? AND document_type='FR' AND status='ACTIVE' AND validation_code IS NOT NULL AND validation_code != ''
-		ORDER BY fiscal_year DESC LIMIT 1`, storeID).Scan(&frCode, &frVal)
-	if err == nil {
-		s.FRSeriesOK = true
-		s.FRSeriesCode = frCode.String
-		s.FRValidation = frVal.String
-	}
-	var rgCode, rgVal sql.NullString
-	err = d.SQL.QueryRow(`SELECT series_code, validation_code FROM series
-		WHERE store_id=? AND document_type='RG' AND status='ACTIVE' AND validation_code IS NOT NULL AND validation_code != ''
-		ORDER BY fiscal_year DESC LIMIT 1`, storeID).Scan(&rgCode, &rgVal)
-	if err == nil {
-		s.RGSeriesOK = true
-		s.RGSeriesCode = rgCode.String
-		s.RGValidation = rgVal.String
-	}
-	var pfCode, pfVal sql.NullString
-	err = d.SQL.QueryRow(`SELECT series_code, validation_code FROM series
-		WHERE store_id=? AND document_type='PF' AND status='ACTIVE' AND validation_code IS NOT NULL AND validation_code != ''
-		ORDER BY fiscal_year DESC LIMIT 1`, storeID).Scan(&pfCode, &pfVal)
-	if err == nil {
-		s.PFSeriesOK = true
-		s.PFSeriesCode = pfCode.String
-		s.PFValidation = pfVal.String
-	}
-	var grCode, grVal sql.NullString
-	err = d.SQL.QueryRow(`SELECT series_code, validation_code FROM series
-		WHERE store_id=? AND document_type='GR' AND status='ACTIVE' AND validation_code IS NOT NULL AND validation_code != ''
-		ORDER BY fiscal_year DESC LIMIT 1`, storeID).Scan(&grCode, &grVal)
-	if err == nil {
-		s.GRSeriesOK = true
-		s.GRSeriesCode = grCode.String
-		s.GRValidation = grVal.String
-	}
-	var gtCode, gtVal sql.NullString
-	err = d.SQL.QueryRow(`SELECT series_code, validation_code FROM series
-		WHERE store_id=? AND document_type='GT' AND status='ACTIVE' AND validation_code IS NOT NULL AND validation_code != ''
-		ORDER BY fiscal_year DESC LIMIT 1`, storeID).Scan(&gtCode, &gtVal)
-	if err == nil {
-		s.GTSeriesOK = true
-		s.GTSeriesCode = gtCode.String
-		s.GTValidation = gtVal.String
+	for _, series := range list {
+		if !slices.Contains(s.SeriesTypes, series.DocumentType) {
+			s.SeriesTypes = append(s.SeriesTypes, series.DocumentType)
+		}
+		if series.Purpose == SeriesRecovery && series.Status == seriesActive {
+			s.RecoverySeriesTypes = append(s.RecoverySeriesTypes, series.DocumentType)
+		}
 	}
 	_ = d.SQL.QueryRow(`SELECT COUNT(1) FROM signing_keys WHERE status='ACTIVE'`).Scan(&n)
 	s.ActivatedOK = n > 0
@@ -495,11 +393,9 @@ func (d *DB) GetSetupStatus(storeID string) (*SetupStatus, error) {
 	s.TerminalsUsed = used
 	s.LocalProvisionAllowed = os.Getenv("FISCAL_ALLOW_LOCAL_PROVISION") == "1"
 	s.ReadyToIssue = s.TaxpayerOK && s.SeriesOK && s.FSSeriesOK && s.ActivatedOK && s.OperatorOK && s.FiscalProfileOK
-	// ready_to_* includes can_issue_nc so Admin checklist matches detail Credit/Debit buttons.
-	s.ReadyToCredit = s.NCSeriesOK && s.ActivatedOK && s.OperatorOK && s.OperatorCanIssueNC
-	s.ReadyToDebit = s.NDSeriesOK && s.ActivatedOK && s.OperatorOK && s.OperatorCanIssueNC
 	s.ReadyToReceipt = s.RGSeriesOK && s.ActivatedOK && s.OperatorOK
 	s.ReadyToProforma = s.PFSeriesOK && s.ActivatedOK && s.OperatorOK
+	s.ReadyToConsulta = s.CMSeriesOK && s.ActivatedOK && s.OperatorOK
 	s.ReadyToDeliveryNote = s.GRSeriesOK && s.ActivatedOK && s.OperatorOK
 	s.ReadyToGT = s.GTSeriesOK && s.ActivatedOK && s.OperatorOK
 	return s, nil

@@ -32,6 +32,7 @@ func stopTrayAgentWork(rt *trayRuntime) {
 	shutdownAllWizardServers()
 	shutdownTrayLocalHTTP()
 	terminateSpawnedChildren()
+	stopEmbeddedFiscal() // checks and backs up the database before the next instance may open it
 	releaseAgentSingleInstance()
 }
 

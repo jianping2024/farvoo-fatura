@@ -19,6 +19,7 @@ type BuildInput struct {
 	PrintPurpose              string
 	InvoiceNo                 string
 	IssuedAt                  string
+	RecoveredFrom             string // the original of a recovered document (domain.RecoveredMark)
 	TableDisplayName          string
 	SourceSystem              string // sale documents only
 	LegalName                 string
@@ -41,6 +42,8 @@ type BuildInput struct {
 	HashControl               int
 	OriginalInvoiceNo         string
 	CreditReason              string
+	ReplacedInvoiceNo         string // annulled document this one replaces
+	SupplyDate                string // YYYY-MM-DD of the goods or services when not IssuedAt's day
 	InvoiceLocale             string // en | pt from locale.InvoiceLocaleFromUI; empty → pt
 	ShipFromAddress           string // GR/GT
 	ShipToAddress             string
@@ -62,6 +65,18 @@ type LineAmounts struct {
 	LineNet            string
 	LineTax            string
 	VATRate            string
+	TaxExemptionCode   string // 0% lines
+	TaxExemptionReason string
+}
+
+// certificationLine is the ONLY wording of the certified-program mention: a receipt is "Emitido",
+// every other document "Processado" (Portaria 363/2010 art. 6.º; Despacho 8632/2014).
+func certificationLine(docType, certificateNumber string) string {
+	verb := "Processado"
+	if docType == string(domain.DocumentRG) {
+		verb = "Emitido"
+	}
+	return fmt.Sprintf("%s por programa certificado n.º %s/AT", verb, certificateNumber)
 }
 
 // BuildPayload is the ONLY constructor for frozen fiscal print payloads.
@@ -81,6 +96,9 @@ func BuildPayload(in BuildInput) (*Payload, string, error) {
 			LineGross:      ln.LineGross,
 			LineNet:        ln.LineNet,
 			LineTax:        ln.LineTax,
+		}
+		if in.DocumentType != string(domain.DocumentRG) { // a receipt line has no VAT rate to explain
+			block.TaxExemptionCode, block.TaxExemptionReason = ln.TaxExemptionCode, ln.TaxExemptionReason
 		}
 		if discount, err := compliance.ParseDecimal(ln.DiscountAmount); err != nil {
 			return nil, "", err
@@ -108,7 +126,7 @@ func BuildPayload(in BuildInput) (*Payload, string, error) {
 			Tendered: p.Tendered, ChangeDue: p.ChangeDue,
 		})
 	}
-	if len(pays) == 0 {
+	if len(pays) == 0 && domain.IsSaleDocumentType(domain.DocumentType(in.DocumentType)) {
 		pays = []PaymentBlock{{Method: "CASH", Amount: in.GrossTotal}}
 	}
 	p := &Payload{
@@ -145,9 +163,12 @@ func BuildPayload(in BuildInput) (*Payload, string, error) {
 			ATCUD:             in.ATCUD,
 			QR:                QRBlock{Content: in.QRContent},
 			HashControlChars:  qChars,
-			CertificationLine: fmt.Sprintf("Processado por programa certificado n. %s/AT", in.SoftwareCertificateNumber),
+			CertificationLine: certificationLine(in.DocumentType, in.SoftwareCertificateNumber),
 			OriginalInvoiceNo: strings.TrimSpace(in.OriginalInvoiceNo),
 			CreditReason:      strings.TrimSpace(in.CreditReason),
+			ReplacedInvoiceNo: strings.TrimSpace(in.ReplacedInvoiceNo),
+			SupplyDate:        strings.TrimSpace(in.SupplyDate),
+			RecoveredFrom:     in.RecoveredFrom,
 		},
 		Transport: TransportBlock{
 			ShipFromAddress:     strings.TrimSpace(in.ShipFromAddress),

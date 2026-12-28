@@ -60,6 +60,9 @@ func (s *FiscalService) IssueReceipt(ctx context.Context, req domain.ReceiptRequ
 	if err != nil {
 		return nil, err
 	}
+	if req.Recovery, err = s.checkRecovery(req.StoreID, req.OperatorID, req.Recovery); err != nil {
+		return nil, err
+	}
 
 	rec, err := s.db.IssueRG(ctx, sig, store.IssueRGParams{
 		StoreID:             req.StoreID,
@@ -74,6 +77,7 @@ func (s *FiscalService) IssueReceipt(ctx context.Context, req domain.ReceiptRequ
 		PaymentMethod:       payMethod,
 		Reason:              reason,
 		InvoiceLocale:       s.invoiceLocale(),
+		Recovery:            req.Recovery,
 	})
 	if errors.Is(err, store.ErrConflict) {
 		return nil, coded(ErrCodeIdempotencyConflict, err.Error())
@@ -87,8 +91,8 @@ func (s *FiscalService) IssueReceipt(ctx context.Context, req domain.ReceiptRequ
 	if errors.Is(err, store.ErrReceiptAmountExceeded) {
 		return nil, coded(ErrCodeReceiptAmountExceeded, "receipt amount exceeds remaining receivable")
 	}
-	if errors.Is(err, store.ErrRGSeriesMissing) {
-		return nil, coded(ErrCodeSeriesMissing, "no ACTIVE RG series with validation_code")
+	if errors.Is(err, store.ErrSeriesMissing) {
+		return nil, coded(ErrCodeSeriesMissing, err.Error())
 	}
 	if errors.Is(err, store.ErrClockRollback) {
 		return nil, coded(ErrCodeClockRollback, "system clock is earlier than last issued document")
@@ -97,10 +101,6 @@ func (s *FiscalService) IssueReceipt(ctx context.Context, req domain.ReceiptRequ
 		return nil, failedAs("issue_failed", err)
 	}
 
-	return &domain.IssueResult{
-		DocumentID: rec.DocumentID, InvoiceNo: rec.InvoiceNo, ATCUD: rec.ATCUD,
-		DocumentType: rec.DocumentType, DocumentStatus: rec.DocumentStatus,
-		PrintJobID: rec.PrintJobID, PrintStatus: rec.PrintStatus,
-		IssuedAt: rec.IssuedAt, IdempotentHit: rec.IdempotentHit,
-	}, nil
+	s.auditRecovery(rec, req.OperatorID, req.Recovery)
+	return issueResult(rec), nil
 }

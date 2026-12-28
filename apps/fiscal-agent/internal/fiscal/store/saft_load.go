@@ -38,6 +38,18 @@ type SAFTCustomer struct {
 	SelfBillingIndicator int
 }
 
+// SAFTOrderReference is a document this one comes from.
+type SAFTOrderReference struct {
+	OriginatingON string
+	OrderDate     string
+}
+
+// saftSaleStatusSelect gives status, date, reason and user of an invoice or receipt (alias i, status
+// user so). Only an annulment changes the SAF-T status: a credited or debited invoice stays N.
+const saftSaleStatusSelect = `CASE WHEN i.document_status = 'A' THEN 'A' ELSE 'N' END,
+		CASE WHEN i.document_status = 'A' THEN i.status_changed_at ELSE i.system_entry_date END,
+		COALESCE(i.status_reason,''), so.saft_user_code`
+
 // SAFTInvoice is one signed document for SAF-T export. SourceID on every SAF-T document is the
 // operator's short saft_user_code (migration 018), not the operators.id UUID.
 type SAFTInvoice struct {
@@ -57,8 +69,13 @@ type SAFTInvoice struct {
 	SoftwareCertificateNumber string
 	Customer                  SAFTCustomer
 	Lines                     []SAFTLine
-	OrderOriginatingON        string // optional PF DocumentNumber for OrderReferences
-	OrderDate                 string
+	Status                    string // N | A
+	StatusDate                string
+	StatusReason              string
+	StatusSourceID            string
+	SupplyDate                string               // TaxPointDate
+	OrderReferences           []SAFTOrderReference // PF; CMs; the annulled document this one replaces
+	Recovered                 RecoveredFrom
 }
 
 // LoadSAFTInvoicesForPeriod is the ONLY reader for SAF-T source documents in a month.
@@ -66,11 +83,15 @@ func (d *DB) LoadSAFTInvoicesForPeriod(storeID, startDate, endDate string) ([]SA
 	rows, err := d.SQL.Query(`SELECT i.id, i.document_type, i.invoice_no, i.atcud, i.invoice_date, i.system_entry_date,
 		i.hash, IFNULL(i.previous_hash,''), i.hash_control, i.gross_total, i.net_total, i.tax_payable,
 		o.saft_user_code, i.software_certificate_number,
+		`+saftSaleStatusSelect+`, COALESCE(i.supply_date, i.invoice_date),
+		COALESCE(`+quotedNo("old")+`,''), COALESCE(old.invoice_date,''),
 		cs.customer_tax_id, cs.company_name, cs.address_detail, cs.city, cs.postal_code, cs.country,
-		cs.account_id, cs.self_billing_indicator
+		cs.account_id, cs.self_billing_indicator, `+recoveredFromSelect+`
 		FROM invoices i
 		JOIN invoice_customer_snapshots cs ON cs.invoice_id = i.id
 		JOIN operators o ON o.id = i.source_id
+		JOIN operators so ON so.id = i.status_source_id
+		LEFT JOIN invoices old ON old.id = i.replaces_invoice_id
 		WHERE i.store_id = ? AND i.invoice_date >= ? AND i.invoice_date <= ?
 		AND i.document_type IN ('FT','NC','ND','FS','FR')
 		ORDER BY i.invoice_date, i.created_at`, storeID, startDate, endDate)
@@ -83,15 +104,22 @@ func (d *DB) LoadSAFTInvoicesForPeriod(storeID, startDate, endDate string) ([]SA
 	var ids []string
 	for rows.Next() {
 		var inv SAFTInvoice
+		var replaced SAFTOrderReference
 		if err := rows.Scan(
 			&inv.ID, &inv.DocumentType, &inv.InvoiceNo, &inv.ATCUD, &inv.InvoiceDate, &inv.SystemEntryDate,
 			&inv.Hash, &inv.PreviousHash, &inv.HashControl, &inv.GrossTotal, &inv.NetTotal, &inv.TaxPayable,
 			&inv.SourceID, &inv.SoftwareCertificateNumber,
+			&inv.Status, &inv.StatusDate, &inv.StatusReason, &inv.StatusSourceID, &inv.SupplyDate,
+			&replaced.OriginatingON, &replaced.OrderDate,
 			&inv.Customer.CustomerTaxID, &inv.Customer.CompanyName, &inv.Customer.AddressDetail,
 			&inv.Customer.City, &inv.Customer.PostalCode, &inv.Customer.Country,
 			&inv.Customer.AccountID, &inv.Customer.SelfBillingIndicator,
+			&inv.Recovered.Source, &inv.Recovered.No,
 		); err != nil {
 			return nil, err
+		}
+		if replaced.OriginatingON != "" {
+			inv.OrderReferences = append(inv.OrderReferences, replaced)
 		}
 		out = append(out, inv)
 		ids = append(ids, inv.ID)
@@ -124,8 +152,14 @@ func (d *DB) LoadSAFTInvoicesForPeriod(storeID, startDate, endDate string) ([]SA
 			return nil, err
 		}
 		if ref != nil {
-			out[i].OrderOriginatingON = ref.ProformaInvoiceNo
-			out[i].OrderDate = ref.ProformaInvoiceDate
+			out[i].OrderReferences = append(out[i].OrderReferences, SAFTOrderReference{ref.ProformaInvoiceNo, ref.ProformaInvoiceDate})
+		}
+		consultas, err := d.ConsultasForSale(invoiceID)
+		if err != nil {
+			return nil, err
+		}
+		for _, cm := range consultas {
+			out[i].OrderReferences = append(out[i].OrderReferences, SAFTOrderReference{cm.InvoiceNo, cm.Date})
 		}
 	}
 	return out, nil
@@ -197,13 +231,20 @@ type SAFTPayment struct {
 	Customer            SAFTCustomer
 	OriginalInvoiceNo   string
 	OriginalInvoiceDate string
+	Status              string // N | A
+	StatusDate          string
+	StatusReason        string
+	StatusSourceID      string
+	PaymentDate         string // day the money came in; earlier than TransactionDate on a corrected receipt
+	Recovered           RecoveredFrom
 }
 
-// SAFTWorkingDocument is one PF (pró-forma) for SAF-T WorkingDocuments.
+// SAFTWorkingDocument is one PF or CM for SAF-T WorkingDocuments.
 type SAFTWorkingDocument struct {
 	ID              string
 	DocumentNumber  string
 	ATCUD           string
+	WorkType        string // PF | CM
 	WorkDate        string
 	SystemEntryDate string
 	WorkStatus      string
@@ -218,6 +259,8 @@ type SAFTWorkingDocument struct {
 	TaxPayable      string
 	Customer        SAFTCustomer
 	Lines           []SAFTLine
+	OrderReferences []SAFTOrderReference // CM: the CM it came from
+	Recovered       RecoveredFrom
 }
 
 // SAFTStockMovement is one GR/GT for SAF-T MovementOfGoods.
@@ -244,22 +287,24 @@ type SAFTStockMovement struct {
 	ATDocCodeID        string
 	Customer           SAFTCustomer
 	Lines              []SAFTLine
+	Recovered          RecoveredFrom
 }
 
-// LoadSAFTWorkingDocumentsForPeriod is the ONLY reader for SAF-T WorkingDocuments (PF) in a month.
+// LoadSAFTWorkingDocumentsForPeriod is the ONLY reader for SAF-T WorkingDocuments (PF, CM) in a month.
 func (d *DB) LoadSAFTWorkingDocumentsForPeriod(storeID, startDate, endDate string) ([]SAFTWorkingDocument, error) {
-	rows, err := d.SQL.Query(`SELECT i.id, i.invoice_no, i.atcud, i.invoice_date, i.system_entry_date,
+	rows, err := d.SQL.Query(`SELECT i.id, i.invoice_no, i.atcud, i.document_type, i.invoice_date, i.system_entry_date,
 		i.document_status, COALESCE(NULLIF(i.status_changed_at,''), i.system_entry_date),
 		COALESCE(i.status_reason,''), so.saft_user_code, i.hash, i.hash_control, o.saft_user_code,
-		i.gross_total, i.net_total, i.tax_payable,
+		i.gross_total, i.net_total, i.tax_payable, COALESCE(`+quotedNo("prev")+`,''), COALESCE(prev.invoice_date,''),
 		cs.customer_tax_id, cs.company_name, cs.address_detail, cs.city, cs.postal_code, cs.country,
-		cs.account_id, cs.self_billing_indicator
+		cs.account_id, cs.self_billing_indicator, `+recoveredFromSelect+`
 		FROM invoices i
 		JOIN invoice_customer_snapshots cs ON cs.invoice_id = i.id
 		JOIN operators o ON o.id = i.source_id
 		JOIN operators so ON so.id = i.status_source_id
+		LEFT JOIN invoices prev ON prev.id = i.previous_consulta_id
 		WHERE i.store_id = ? AND i.invoice_date >= ? AND i.invoice_date <= ?
-		AND i.document_type = 'PF'
+		AND i.document_type IN ('PF','CM')
 		ORDER BY i.invoice_date, i.created_at`, storeID, startDate, endDate)
 	if err != nil {
 		return nil, err
@@ -269,15 +314,20 @@ func (d *DB) LoadSAFTWorkingDocumentsForPeriod(storeID, startDate, endDate strin
 	var ids []string
 	for rows.Next() {
 		var w SAFTWorkingDocument
+		var prev SAFTOrderReference
 		if err := rows.Scan(
-			&w.ID, &w.DocumentNumber, &w.ATCUD, &w.WorkDate, &w.SystemEntryDate,
+			&w.ID, &w.DocumentNumber, &w.ATCUD, &w.WorkType, &w.WorkDate, &w.SystemEntryDate,
 			&w.WorkStatus, &w.WorkStatusDate, &w.StatusReason, &w.StatusSourceID, &w.Hash, &w.HashControl, &w.SourceID,
-			&w.GrossTotal, &w.NetTotal, &w.TaxPayable,
+			&w.GrossTotal, &w.NetTotal, &w.TaxPayable, &prev.OriginatingON, &prev.OrderDate,
 			&w.Customer.CustomerTaxID, &w.Customer.CompanyName, &w.Customer.AddressDetail,
 			&w.Customer.City, &w.Customer.PostalCode, &w.Customer.Country,
 			&w.Customer.AccountID, &w.Customer.SelfBillingIndicator,
+			&w.Recovered.Source, &w.Recovered.No,
 		); err != nil {
 			return nil, err
+		}
+		if prev.OriginatingON != "" {
+			w.OrderReferences = append(w.OrderReferences, prev)
 		}
 		out = append(out, w)
 		ids = append(ids, w.ID)
@@ -304,7 +354,7 @@ func (d *DB) LoadSAFTStockMovementsForPeriod(storeID, startDate, endDate string)
 		`+shipAddressSelect("ship_from")+`, `+shipAddressSelect("ship_to")+`,
 		COALESCE(i.movement_start_at,''), COALESCE(i.at_transport_doc_code,''),
 		cs.customer_tax_id, cs.company_name, cs.address_detail, cs.city, cs.postal_code, cs.country,
-		cs.account_id, cs.self_billing_indicator
+		cs.account_id, cs.self_billing_indicator, `+recoveredFromSelect+`
 		FROM invoices i
 		JOIN invoice_customer_snapshots cs ON cs.invoice_id = i.id
 		JOIN operators o ON o.id = i.source_id
@@ -332,7 +382,7 @@ func (d *DB) LoadSAFTStockMovementsForPeriod(storeID, startDate, endDate string)
 			&m.MovementStartAt, &m.ATDocCodeID,
 			&m.Customer.CustomerTaxID, &m.Customer.CompanyName, &m.Customer.AddressDetail,
 			&m.Customer.City, &m.Customer.PostalCode, &m.Customer.Country,
-			&m.Customer.AccountID, &m.Customer.SelfBillingIndicator,
+			&m.Customer.AccountID, &m.Customer.SelfBillingIndicator, &m.Recovered.Source, &m.Recovered.No,
 		)
 		if err := rows.Scan(dest...); err != nil {
 			return nil, err
@@ -361,10 +411,11 @@ func (d *DB) LoadSAFTPaymentsForPeriod(storeID, startDate, endDate string) ([]SA
 		cs.customer_tax_id, cs.company_name, cs.address_detail, cs.city, cs.postal_code, cs.country,
 		cs.account_id, cs.self_billing_indicator,
 		r.original_invoice_no,
-		oi.invoice_date
+		oi.invoice_date, `+saftSaleStatusSelect+`, COALESCE(i.supply_date, i.invoice_date), `+recoveredFromSelect+`
 		FROM invoices i
 		JOIN invoice_customer_snapshots cs ON cs.invoice_id = i.id
 		JOIN operators o ON o.id = i.source_id
+		JOIN operators so ON so.id = i.status_source_id
 		JOIN invoice_receipt_references r ON r.receipt_invoice_id = i.id
 		JOIN invoices oi ON oi.id = r.original_invoice_id
 		WHERE i.store_id = ? AND i.invoice_date >= ? AND i.invoice_date <= ?
@@ -384,6 +435,8 @@ func (d *DB) LoadSAFTPaymentsForPeriod(storeID, startDate, endDate string) ([]SA
 			&p.Customer.City, &p.Customer.PostalCode, &p.Customer.Country,
 			&p.Customer.AccountID, &p.Customer.SelfBillingIndicator,
 			&p.OriginalInvoiceNo, &p.OriginalInvoiceDate,
+			&p.Status, &p.StatusDate, &p.StatusReason, &p.StatusSourceID, &p.PaymentDate,
+			&p.Recovered.Source, &p.Recovered.No,
 		); err != nil {
 			return nil, err
 		}

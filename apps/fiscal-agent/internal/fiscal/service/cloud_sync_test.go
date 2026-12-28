@@ -25,7 +25,7 @@ func TestActivateFromCloud_RequiresCloudPairing(t *testing.T) {
 		t.Fatal(err)
 	}
 	svc := service.New(db, nil, nil, dir, storeID)
-	_, err = svc.ActivateFromCloud(context.Background(), storeID)
+	err = svc.ActivateFromCloud(context.Background(), storeID)
 	if err == nil {
 		t.Fatal("expected error without cloud pairing")
 	}
@@ -44,7 +44,11 @@ func TestSetupStatus_CloudPairedOK(t *testing.T) {
 	defer db.Close()
 	storeID := "store-status"
 	svc := service.New(db, nil, nil, dir, storeID)
-	st, err := svc.SetupStatus(storeID)
+	admin, err := db.BootstrapOwner(storeID, "Admin", "123456")
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, err := svc.SetupStatus(storeID, admin)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,7 +56,7 @@ func TestSetupStatus_CloudPairedOK(t *testing.T) {
 		t.Fatal("expected cloud_paired_ok false")
 	}
 	svc.SetCloudProvision(service.CloudProvision{APIBase: "http://127.0.0.1:3000", JWT: "jwt", DeviceID: "dev-1"})
-	st, err = svc.SetupStatus(storeID)
+	st, err = svc.SetupStatus(storeID, admin)
 	if err != nil {
 		t.Fatal(err)
 	}

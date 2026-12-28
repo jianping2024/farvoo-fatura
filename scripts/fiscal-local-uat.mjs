@@ -195,6 +195,7 @@ else if (cmd === 'req') {
   const r = await req(method, path, args.body);
   console.log(JSON.stringify(r.json));
   if (r.status >= 400) process.exit(1);
+  if (args['print-cookie']) console.log(`FISCAL_UAT_COOKIE=${cookieJar}`);
 } else if (cmd === 'login') {
   const operatorId = args._[1];
   const pin = args._[2];

@@ -304,11 +304,11 @@ async function main() {
       await uatJson('req', 'POST', `/local/v1/fiscal-documents/${ft.document_id}/credit-notes`, '--body', JSON.stringify({
         request_id: `d62-nc-deny-${Date.now()}`, reason: 'x', credit_full: true,
       }));
-      fail('C3.4', 'expected credit_not_allowed');
+      fail('C3.4', 'expected note_permission_required');
     } catch (e) {
-    (String(e).includes('credit_not_allowed') || String(e).includes('409') ? pass : fail)(
+    (String(e).includes('note_permission_required') ? pass : fail)(
       'C3.4',
-      String(e).includes('credit_not_allowed') ? 'credit_not_allowed' : String(e).slice(0, 80),
+      String(e).includes('note_permission_required') ? 'note_permission_required' : String(e).slice(0, 80),
     );
     }
     sessionEnv = envWithCookie(base, loginOperator(base, 'op-demo-cashier', DEFAULT_PIN));
@@ -333,7 +333,7 @@ async function main() {
   try {
     const ft = await issue('FT', 'sale-nd-over');
     const nd = await uatJson('req', 'POST', `/local/v1/fiscal-documents/${ft.document_id}/debit-notes`, '--body', JSON.stringify({
-      request_id: `d62-nd-over-${Date.now()}`, operator_id: 'op-demo-cashier', reason: 'Above original',
+      request_id: `d62-nd-over-${Date.now()}`, operator_id: 'op-demo-cashier', reason: 'Above original', confirm_over_original: true,
       debit_full: false, lines: [{ original_line_number: 1, line_gross: '99.00' }],
     }));
     const orig = await uatJson('req', 'GET', `/local/v1/fiscal-documents/${ft.document_id}`);
@@ -425,6 +425,7 @@ async function main() {
     ['C8.2', 'scripts/fiscal-gt-regression.mjs'],
     ['C8.3', 'scripts/fiscal-rg-regression.mjs'],
     ['C8.4', 'scripts/fiscal-pf-regression.mjs'],
+    ['C8.10', 'scripts/fiscal-cm-regression.mjs'],
   ];
   for (const [id, script] of extras) {
     try {

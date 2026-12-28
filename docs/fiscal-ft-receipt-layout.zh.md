@@ -22,7 +22,7 @@
 | # | 定法 | 依据 |
 |---|------|------|
 | 1 | 票号：唯一 `documentNoPrefix(locale, document_type)` + `invoice_no`；**整行加粗**（`ESC E`）；日期/联次普通。前缀：FT=`Fatura No.:` / `Invoice No.:`；FS=`Fatura simplificada:` / `Simplified invoice:`；FR=`Fatura-recibo:` / `Invoice-receipt:`；NC=`Nota de crédito:` / `Credit note:`；ND=`Nota de débito:` / `Debit note:`（FS/FR/NC/ND **不加**额外 No.） | 市面样票分类习惯；语言见 [`fiscal-ui-locale.zh.md`](fiscal-ui-locale.zh.md) |
-| 2 | 认证句：`{QRHashChars}-` + `Processado por… n. {证号}/AT`（票面无 `º`）；**禁止** `Hash:` 行；**超宽故意两行**（优先在 `programa ` 后折） | VOZ `/IJ6 -- Processado…`；Pingo `XLM/-Processado…` |
+| 2 | 认证句：`{QRHashChars}-` + `Processado por programa certificado n.º {证号}/AT`（RG 为 `Emitido por…`；`n.º` 照印）；**禁止** `Hash:` 行；**超宽故意两行**（优先在 `programa ` 后折） | VOZ `/IJ6 -- Processado…`；Pingo `XLM/-Processado…` |
 | 3 | 顺序：认证 → ATCUD → QR → 进纸切；QR 下无业务字 | 样票 QR 垫底；切前进纸见 §2.11 |
 | 4 | ATCUD + QR **居中**；QR module **6** | VOZ 居中大 QR |
 | 5 | 抬头居中 + 单行明细 | 既有定法，保留 |
@@ -108,3 +108,11 @@
 | 2026-08-25 | P0 #2/#10：认证超宽故意两行；Via 后 `MESA:` |
 | 2026-09-01 | P0 #11：店名后 **7 点**（15 之半）；QR 后合计 **56 点**（85 之 ⅔）；`cutFeedDots=26` |
 | 2026-09-01 | 撕口→店名：正常票面唯一 `receiptStreamBegin`（无 `ESC @`）；重打允许 `CREDITED_*`/`DEBITED_*` |
+
+## 2026-12-28 修订（AT 认证第 1 批）
+
+- 日期印 `AAAA-MM-DD HH:MM`（Despacho 8632/2014）。
+- PF / CM / GR / GT / RG 必印 `Este documento não serve de fatura`；PF / CM / GR / GT 没有付款时不印现金。
+- 0% 的行下一行印免税代码和官方文字，如 `M07 Isento artigo 9.º do CIVA`。
+- 二维码：有税率的单据写 `I1:PT`，免税额写 `I2`；RG 写 `I1:0` 和 `L`；纠错级别 M。
+- 更正票印 `Substitui (anulado): …` 和 `Data dos bens/serviços: …`。

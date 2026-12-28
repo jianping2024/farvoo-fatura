@@ -19,13 +19,15 @@ type ManualLineInput struct {
 	SaftName       string `json:"saft_name"`
 	UnitPriceGross string `json:"unit_price_gross"`
 	VATRatePercent string `json:"vat_rate_percent"`
-	Quantity       string `json:"quantity"`
+	// Temp line at 0%; a catalog line takes the product's code.
+	TaxExemptionCode string `json:"tax_exemption_code"`
+	Quantity         string `json:"quantity"`
 	// Only for lines taken over from an issued PF / GR; empty = quantity × price, no discount.
 	LineBeforeDiscount string `json:"line_before_discount"`
 	DiscountAmount     string `json:"discount_amount"`
 }
 
-// ManualIssueInput is the ONLY API input for manual FT/FS/FR/PF/GR/GT (before snapshot build).
+// ManualIssueInput is the ONLY API input for manual FT/FS/FR/PF/CM/GR/GT (before snapshot build).
 type ManualIssueInput struct {
 	RequestID           string
 	DocumentType        string
@@ -40,13 +42,16 @@ type ManualIssueInput struct {
 	ExpectedTotal       string // total shown to the customer; empty → not checked
 	Lines               []ManualLineInput
 	ProformaID          string         // optional; sale → PF link
+	ConsultaIDs         []string       // optional; sale → CM links
 	DeliveryNoteIDs     []string       // optional; FT → GR links
+	ConfirmReinvoice    bool           // a linked GR may already be invoiced
 	ValidUntil          string         // optional; PF only YYYY-MM-DD
 	ShipFrom            domain.Address // GR/GT load point; zero → store address
 	ShipTo              domain.Address // GR/GT unload point; zero → customer address
 	MovementStartAt     string
 	RecipientIsVATPayer *bool  // GR/GT customer; nil → default true
 	MovementPurpose     string // GT: transfer | customer
+	Recovery            *domain.Recovery // set: entered again from the original
 }
 
 // CurrentPrice is a catalogue line's price as it would be invoiced now.
@@ -86,7 +91,7 @@ func BuildManualSaleSnapshot(db *store.DB, in ManualIssueInput) (domain.SaleSnap
 		if qty == "" {
 			qty = "1"
 		}
-		var display, saft, price, vatPercent string
+		var display, saft, price, vatPercent, exemption string
 		if code != "" {
 			row, err := db.GetFiscalProductByCode(code)
 			if errors.Is(err, store.ErrNotFound) {
@@ -98,7 +103,11 @@ func BuildManualSaleSnapshot(db *store.DB, in ManualIssueInput) (domain.SaleSnap
 			display = row.DisplayName
 			saft = row.SaftName
 			price = row.UnitPriceGross
+			if own := strings.TrimSpace(ln.UnitPriceGross); in.Recovery != nil && own != "" {
+				price = own // what the original charged, not today's price
+			}
 			vatPercent = row.VATRate
+			exemption = row.TaxExemptionCode
 			prices = append(prices, CurrentPrice{ProductCode: row.ProductCode, UnitPriceGross: price, VATRatePercent: vatPercent})
 			if display == "" {
 				display = code
@@ -108,6 +117,7 @@ func BuildManualSaleSnapshot(db *store.DB, in ManualIssueInput) (domain.SaleSnap
 			saft = strings.TrimSpace(ln.SaftName)
 			price = strings.TrimSpace(ln.UnitPriceGross)
 			vatPercent = strings.TrimSpace(ln.VATRatePercent)
+			exemption = ln.TaxExemptionCode
 			if display == "" || saft == "" || price == "" || vatPercent == "" {
 				return domain.SaleSnapshot{}, refusal.AtLine(i+1, refusal.New(refusal.TempLineIncomplete, "catalog: temp line needs display_name, saft_name, unit_price_gross, vat_rate_percent"))
 			}
@@ -128,8 +138,11 @@ func BuildManualSaleSnapshot(db *store.DB, in ManualIssueInput) (domain.SaleSnap
 			Quantity:       qty,
 			UnitPriceGross: price,
 			VATRate:        dec,
-			ProductType:    "P",
-			UnitOfMeasure:  "UN",
+
+			TaxExemptionCode: exemption,
+
+			ProductType:   "P",
+			UnitOfMeasure: "UN",
 
 			LineBeforeDiscount: strings.TrimSpace(ln.LineBeforeDiscount),
 			DiscountAmount:     strings.TrimSpace(ln.DiscountAmount),

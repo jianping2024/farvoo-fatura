@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"farvoo-fiscal-agent/internal/fiscal/at"
 	"farvoo-fiscal-agent/internal/fiscal/billsync"
 	"farvoo-fiscal-agent/internal/fiscal/catalog"
 	"farvoo-fiscal-agent/internal/fiscal/domain"
@@ -23,6 +24,8 @@ import (
 
 // The golden file was recorded from main f0e4452, before tickets carried a discount:
 // an undiscounted sale must keep the same amounts, receipt bytes, QR totals and SAF-T.
+// Rewritten once on 2026-12-28 for the receipt wording and QR rules (I1, level M, n.º, ISO date); the
+// amounts and SAF-T did not change.
 const noDiscountGolden = "testdata/no_discount_baseline.txt"
 
 type baselineLine struct{ code, name, qty, price, gross, vat string }
@@ -140,6 +143,11 @@ func jobOf(t *testing.T, tk billsync.Ticket) billsync.CloudJob {
 // seedService opens a demo store with ACTIVE FT/FS/FR/NC/ND series.
 func seedService(t *testing.T) (*store.DB, *service.FiscalService) {
 	t.Helper()
+	return seedServiceAT(t, nil)
+}
+
+func seedServiceAT(t *testing.T, series at.Client) (*store.DB, *service.FiscalService) {
+	t.Helper()
 	dir := t.TempDir()
 	db, err := store.Open(filepath.Join(dir, "fiscal.db"))
 	if err != nil {
@@ -169,7 +177,7 @@ func seedService(t *testing.T) (*store.DB, *service.FiscalService) {
 	if err := db.SetLocalDefaultStation("store-demo-001", "st-uat"); err != nil {
 		t.Fatal(err)
 	}
-	return db, service.New(db, sig, nil, dir, "store-demo-001")
+	return db, service.New(db, sig, series, dir, "store-demo-001")
 }
 
 var qrVolatile = regexp.MustCompile(`\*(F|Q):[^*]*`)

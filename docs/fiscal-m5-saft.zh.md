@@ -36,7 +36,7 @@
 | NC References | 来自 `invoice_line_references`，XSD 位置在 `TaxPointDate` 与 `Description` 之间 |
 | SettlementAmount | 有优惠的行输出本行优惠（**不含税**）= 优惠前净额 − 行金额，所以「行金额 + 优惠 = 不含税原价」；无优惠不输出。`UnitPrice` 已是优惠后的净价，不重复扣。唯一决定处 `saft.settlementAmount`。依据：Portaria 302/2016 的 4.1.4.19.18 没写明含不含税，同一行的 `UnitPrice`、`DebitAmount`、`CreditAmount` 都写明不含税，故同口径（2026-12-25 用户决定，会计待确认） |
 | UnitPrice | 行 `unit_price_net`，6 位（`compliance.UnitPriceDecimals`，开票时 `compliance.PriceLine` 唯一写入）；2026-11 之前的历史行为 2 位 |
-| 控制合计 | SalesInvoices / WorkingDocuments `TotalDebit`/`TotalCredit` = Σ 对应侧行金额（PF 排除 `A`） |
+| 控制合计 | SalesInvoices / WorkingDocuments `TotalDebit`/`TotalCredit` = Σ 对应侧行金额（PF / CM 排除 `A`） |
 | 0% 税率行 | 必须带 `TaxExemptionReason` + `TaxExemptionCode`；缺失 → `INVALID` |
 | validation_status | `VALID` / `INVALID` = **builder 层检查**（成品 XML 每个元素可编码 Windows-1252——`saft.encodingErrors`，错误写明单据号 + 元素 + 原文；0% 行缺免税原因；ProductDescription < 2 字符）。**不是** XSD 校验：Agent 端无 XSD 1.1 引擎，XSD 结构由 CI 门禁 `scripts/fiscal-saft-xsd-check.sh` 覆盖全票种样本保证 |
 | Header 软件身份 | `TaxAccountingBasis=F`；`ProductCompanyTaxID` / `ProductID`（`Farvoo/FAINA VAIDOSA, LDA`）/ `SoftwareCertificateNumber` 来自 `internal/fiscal/software`（唯一来源，签发与 AT 系列注册同读）；`ProductVersion` = `VERSION`（release 经 ldflags；dev 构建为 `dev`）；`DateCreated` = 导出当天（门店时区）；`TaxEntity=Global`（一个 NIF 一家店） |
@@ -159,9 +159,10 @@ Admin §7 exportSAFT() / Local API
 | SourceDocuments.SalesInvoices.Invoice | 每张 FT/NC 一条 |
 | Invoice.DocumentNumber | `invoice_no` |
 | Invoice.ATCUD | `atcud` |
-| Invoice.DocumentStatus | 复合节点：`InvoiceStatus=N`、`InvoiceStatusDate=system_entry_date`、`SourceID`、`SourceBilling=P`（销售单无作废路径；NC/ND 冲销只改原票业务状态） |
+| Invoice.DocumentStatus | 正常 `InvoiceStatus=N`、时间 = `system_entry_date`；作废 `A`、时间 = `status_changed_at`、`Reason`、`SourceID` = 作废人（[`fiscal-annul-and-correct.zh.md`](fiscal-annul-and-correct.zh.md)）；`SourceBilling=P`。NC/ND 冲销只改原票业务状态，仍为 `N`。作废票列出但不计入合计 |
+| Line.TaxPointDate / OrderReferences | `supply_date`（空 = 开票日）；来源 PF，以及更正票所替换的原票 |
 | Line.CreditAmount / DebitAmount | `line_net`；FT 等贷方 / NC 借方 |
-| Line.Tax 后 | 0% 行：`TaxExemptionReason` / `TaxExemptionCode` |
+| Line.Tax 后 | 0% 行：`TaxExemptionReason` / `TaxExemptionCode`；代码表见 `vatexemption`。「IVA - autoliquidação」的代码必须有买方 NIF（CIVA 36.º n.º 5 a)、n.º 13），唯一检查 `store.assertReverseChargeBuyer` |
 | SourceDocuments 顺序 | SalesInvoices → MovementOfGoods → WorkingDocuments → Payments（XSD 顺序） |
 | Payment | `TransactionDate`、`PaymentType` 在 `DocumentStatus` 前；`DocumentStatus.SourcePayment=P`；行金额 = 收款额（RG 无 Tax） |
 | Line.References | NC：`invoice_line_references` → 原票号 + 原因 |

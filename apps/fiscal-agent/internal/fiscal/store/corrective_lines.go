@@ -193,7 +193,7 @@ func buildCorrectiveLines(origLines []origLineRow, credited map[string]lineShare
 	return lines, compliance.SumLines(money), nil
 }
 
-// correctiveBusinessKey: a full note exists once per invoice; partial notes are told apart by
+// correctiveBusinessKey: a valid full note exists once per invoice (annulling it frees the key); partial notes are told apart by
 // request_id only, because crediting the same line and amount twice is legitimate.
 func correctiveBusinessKey(storeID, kind, originalID, requestID string, full bool) string {
 	if full {

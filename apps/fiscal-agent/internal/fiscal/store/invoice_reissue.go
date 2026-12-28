@@ -9,13 +9,14 @@ import (
 )
 
 // InvoiceItemLine is one stored line in the manual-issue line shape (catalog.ManualLineInput
-// JSON), so issuing an FT from a PF / GR sends the original quantity, price, discount and IVA unchanged.
+// JSON), so issuing an FT from a PF / CM / GR sends the original quantity, price, discount and IVA unchanged.
 // Lines go as temp lines (no product_code): a catalog code would re-price from the current catalog.
 type InvoiceItemLine struct {
 	DisplayName        string `json:"display_name"`
 	SaftName           string `json:"saft_name"`
 	UnitPriceGross     string `json:"unit_price_gross"`
 	VATRatePercent     string `json:"vat_rate_percent"`
+	TaxExemptionCode   string `json:"tax_exemption_code,omitempty"`
 	Quantity           string `json:"quantity"`
 	LineBeforeDiscount string `json:"line_before_discount"`
 	DiscountAmount     string `json:"discount_amount"`
@@ -24,7 +25,7 @@ type InvoiceItemLine struct {
 // LoadInvoiceItemLines is the ONLY reader of invoice_lines as re-issuable sale lines.
 func (d *DB) LoadInvoiceItemLines(invoiceID string) ([]InvoiceItemLine, error) {
 	rows, err := d.SQL.Query(`SELECT COALESCE(NULLIF(display_name,''), product_description), product_description,
-			unit_price_gross, vat_rate, quantity, line_before_discount, discount_amount
+			unit_price_gross, vat_rate, COALESCE(tax_exemption_code,''), quantity, line_before_discount, discount_amount
 		FROM invoice_lines WHERE invoice_id = ? ORDER BY line_number`, invoiceID)
 	if err != nil {
 		return nil, err
@@ -34,7 +35,7 @@ func (d *DB) LoadInvoiceItemLines(invoiceID string) ([]InvoiceItemLine, error) {
 	for rows.Next() {
 		var ln InvoiceItemLine
 		var rate string
-		if err := rows.Scan(&ln.DisplayName, &ln.SaftName, &ln.UnitPriceGross, &rate, &ln.Quantity, &ln.LineBeforeDiscount, &ln.DiscountAmount); err != nil {
+		if err := rows.Scan(&ln.DisplayName, &ln.SaftName, &ln.UnitPriceGross, &rate, &ln.TaxExemptionCode, &ln.Quantity, &ln.LineBeforeDiscount, &ln.DiscountAmount); err != nil {
 			return nil, err
 		}
 		if ln.VATRatePercent, err = vatpercent.FromDecimal(rate); err != nil {

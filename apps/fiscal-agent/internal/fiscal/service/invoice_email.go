@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"farvoo-fiscal-agent/internal/fiscal/compliance"
+	"farvoo-fiscal-agent/internal/fiscal/domain"
 	"farvoo-fiscal-agent/internal/fiscal/fiscalsigning"
 	"farvoo-fiscal-agent/internal/fiscal/ptnif"
 	"farvoo-fiscal-agent/internal/fiscal/store"
@@ -20,6 +21,7 @@ import (
 
 const (
 	ErrCodeDocTypeNotEmailable = "doc_type_not_emailable"
+	ErrCodeDocumentAnnulled    = "document_annulled"
 	ErrCodeRateLimited         = "rate_limited"
 	invoiceEmailTimeout        = 40 * time.Second
 )
@@ -138,6 +140,10 @@ func (s *FiscalService) EmailInvoice(ctx context.Context, in EmailInvoiceInput) 
 	}
 	if !emailableDocTypes[snap.DocumentType] {
 		return nil, coded(ErrCodeDocTypeNotEmailable, "document type cannot be emailed")
+	}
+
+	if snap.DocumentType != "PF" && snap.DocumentStatus == string(domain.WorkStatusAnnulled) {
+		return nil, coded(ErrCodeDocumentAnnulled, "document is annulled")
 	}
 
 	tp, err := s.db.GetTaxpayerSettings(snap.StoreID)

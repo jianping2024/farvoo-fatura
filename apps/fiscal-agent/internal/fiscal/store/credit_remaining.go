@@ -28,13 +28,13 @@ type creditLineQuerier interface {
 	Query(query string, args ...any) (*sql.Rows, error)
 }
 
-// loadCreditedByLine sums what NCs already credited, per original line id. Never nil.
+// loadCreditedByLine sums what valid NCs already credited, per original line id. Never nil.
 func loadCreditedByLine(q creditLineQuerier, originalInvoiceID string) (map[string]lineShare, error) {
 	rows, err := q.Query(`SELECT r.original_line_id, il.quantity, il.line_gross, il.discount_amount
 		FROM invoice_line_references r
 		JOIN invoice_lines il ON il.id = r.credit_line_id
 		JOIN invoices i ON i.id = il.invoice_id
-		WHERE r.original_invoice_id = ? AND i.document_type = 'NC'`, originalInvoiceID)
+		WHERE r.original_invoice_id = ? AND i.document_type = 'NC' AND i.document_status <> 'A'`, originalInvoiceID)
 	if err != nil {
 		return nil, err
 	}

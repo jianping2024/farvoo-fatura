@@ -25,7 +25,7 @@ func ApplyFSLimit(docType DocumentType, sale SaleSnapshot, retail bool) (Documen
 		return "", err
 	}
 	limit := fsLimitOther
-	if retail && onlyGoods(sale.Lines) && !hasBuyerNIF(sale.Customer) {
+	if retail && onlyGoods(sale.Lines) && !HasBuyerNIF(sale.Customer) {
 		limit = fsLimitRetailGoods
 	}
 	if total.Net.GreaterThan(limit) {
@@ -43,6 +43,7 @@ func onlyGoods(lines []SaleLine) bool {
 	return true
 }
 
-func hasBuyerNIF(c CustomerInput) bool {
+// HasBuyerNIF is the ONLY test for an identified buyer: a NIF other than Consumidor Final.
+func HasBuyerNIF(c CustomerInput) bool {
 	return c.TaxID != "" && c.TaxID != ptnif.FinalConsumer
 }

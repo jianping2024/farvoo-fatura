@@ -38,6 +38,8 @@ func (c *misconfiguredClient) ConsultSeries(ctx context.Context, username, passw
 	return nil, c.err
 }
 
+func (c *misconfiguredClient) CloseSeries(ctx context.Context, req CloseRequest) error { return c.err }
+
 func (c *misconfiguredClient) RegisterDocument(ctx context.Context, doc TransportDocument) (*TransportResult, error) {
 	return nil, unavailable(c.err.Error())
 }

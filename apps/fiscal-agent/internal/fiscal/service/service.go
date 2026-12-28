@@ -6,10 +6,8 @@ import (
 	"fmt"
 	"log"
 	"os"
-	"strconv"
 	"strings"
 	"sync"
-	"time"
 
 	"farvoo-fiscal-agent/internal/fiscal/at"
 	"farvoo-fiscal-agent/internal/fiscal/billsync"
@@ -19,7 +17,6 @@ import (
 	"farvoo-fiscal-agent/internal/fiscal/locale"
 	"farvoo-fiscal-agent/internal/fiscal/protect"
 	"farvoo-fiscal-agent/internal/fiscal/signer"
-	"farvoo-fiscal-agent/internal/fiscal/software"
 	"farvoo-fiscal-agent/internal/fiscal/store"
 
 	"farvoo-fiscal-agent/internal/fiscal/refusal"
@@ -88,7 +85,7 @@ func codedField(code, msg, field, part string) error {
 // mapBillSyncErr turn it into this code.
 const ErrCodeSAFTTextInvalid = billsync.CodeSAFTTextInvalid
 
-// validateSaleText is the ONLY new-sale SAF-T text step (FT/FS/FR, PF, GR, GT): before signing,
+// validateSaleText is the ONLY new-sale SAF-T text step (FT/FS/FR, PF, CM, GR, GT): before signing,
 // numbering and AT. Replaces the snapshot with the cleaned text that gets frozen.
 func validateSaleText(snap *domain.SaleSnapshot) error {
 	clean, err := snap.ValidateSAFTText()
@@ -110,6 +107,7 @@ type FiscalService struct {
 	storeID     string
 	cloud       CloudProvision
 	UILocaleFn  func() string // live ui_locale; nil → zh → invoice pt (scheme A)
+	guard       databaseGuard
 }
 
 // CloudProvision is Farvoo API identity for Ops-wrapped product key pull.
@@ -153,6 +151,14 @@ func (s *FiscalService) invoiceLocale() string {
 		ui = s.UILocaleFn()
 	}
 	return locale.InvoiceLocaleFromUI(ui)
+}
+
+// CloudAPIBase is the Farvoo server this program is paired with; empty when it is not.
+func (s *FiscalService) CloudAPIBase() string {
+	if !s.cloudPaired() {
+		return ""
+	}
+	return s.cloud.APIBase
 }
 
 func (s *FiscalService) cloudPaired() bool {
@@ -233,131 +239,39 @@ func (s *FiscalService) UpsertATCredentials(storeID, username, password string) 
 	return s.db.UpsertATCredentials(storeID, username, ct, meta)
 }
 
-// SeriesRegisterResult is returned by RegisterSeries (ONLY series registration entry).
-type SeriesRegisterResult struct {
-	Status        *store.SetupStatus
-	IdempotentHit bool
-	SeriesCode    string
-	DocumentType  string
-}
-
-// RegisterSeries calls AT (or mock) and persists ACTIVE series — ONLY series registration entry.
-// Same ACTIVE series_code → idempotent (no AT). Different ACTIVE code for same document_type → reject.
-func (s *FiscalService) RegisterSeries(ctx context.Context, storeID, seriesCode, docType string, fiscalYear int) (*SeriesRegisterResult, error) {
-	if storeID == "" {
-		storeID = s.storeID
-	}
-	docType = strings.ToUpper(strings.TrimSpace(docType))
-	if docType == "" {
-		docType = "FT"
-	}
-	if fiscalYear == 0 {
-		fiscalYear = time.Now().Year()
-	}
-	seriesCode = strings.TrimSpace(seriesCode)
-	if seriesCode == "" {
-		seriesCode = fmt.Sprintf("%s%dDEMO01", docType, fiscalYear)
-	}
-
-	st, err := s.db.GetSetupStatus(storeID)
-	if err != nil {
-		return nil, err
-	}
-	if !st.TaxpayerOK {
-		return nil, coded(ErrCodeTaxpayerMissing, "configure taxpayer first")
-	}
-
-	hasSame, err := s.db.ActiveSeriesHasCode(storeID, docType, seriesCode)
-	if err != nil {
-		return nil, err
-	}
-	if hasSame {
-		return &SeriesRegisterResult{Status: st, IdempotentHit: true, SeriesCode: seriesCode, DocumentType: docType}, nil
-	}
-
-	existingCode, err := s.db.ActiveSeriesCodeForDocType(storeID, docType)
-	if err == nil && !strings.EqualFold(existingCode, seriesCode) {
-		return nil, coded(ErrCodeSeriesAlreadyActive,
-			fmt.Sprintf("%s series already active (%s); refuse registering %s", docType, existingCode, seriesCode))
-	}
-	if err != nil && !errors.Is(err, store.ErrNotFound) {
-		return nil, err
-	}
-
-	// Before AT: a code bound locally to another type cannot be stored (UNIQUE store+series_code),
-	// so registering it at AT would leave an orphan series there.
-	if boundType, err := s.db.SeriesDocTypeForCode(storeID, seriesCode); err == nil && boundType != docType {
-		return nil, coded(ErrCodeSeriesCodeTaken,
-			fmt.Sprintf("series code %s is already used by %s; choose another code for %s", seriesCode, boundType, docType))
-	} else if err != nil && !errors.Is(err, store.ErrNotFound) {
-		return nil, err
-	}
-
-	cred, err := s.db.GetATCredentials(storeID)
-	if errors.Is(err, store.ErrNotFound) {
-		return nil, coded(ErrCodeATCredsMissing, "configure AT credentials first")
-	}
-	if err != nil {
-		return nil, err
-	}
-	pass, err := protect.Open(s.dataDir, cred.PasswordCiphertext, cred.WrapMeta)
-	if err != nil {
-		return nil, err
-	}
-	certN, _ := strconv.Atoi(software.CertificateNumber)
-
-	res, err := s.at.RegisterSeries(ctx, at.RegisterRequest{
-		Username: cred.Username, Password: string(pass),
-		SeriesCode: seriesCode, DocumentType: docType, FiscalYear: fiscalYear, SoftwareCertNumber: certN,
-	})
-	if err != nil {
-		_ = s.db.MarkATCredentialsError(storeID, err.Error())
-		return nil, mapSeriesRegisterError(err)
-	}
-	if err := s.db.UpsertActiveSeries(storeID, docType, seriesCode, res.ValidationCode, fiscalYear); err != nil {
-		return nil, err
-	}
-	_ = s.db.MarkATCredentialsOK(storeID)
-	st, err = s.db.GetSetupStatus(storeID)
-	if err != nil {
-		return nil, err
-	}
-	return &SeriesRegisterResult{Status: st, IdempotentHit: false, SeriesCode: seriesCode, DocumentType: docType}, nil
-}
-
 // ActivateFiscal provisions device key + wraps product PEM — ONLY local-PEM activation entry (UAT).
-func (s *FiscalService) ActivateFiscal(storeID, productPEM string) (*store.SetupStatus, error) {
+func (s *FiscalService) ActivateFiscal(storeID, productPEM string) error {
 	if storeID == "" {
 		storeID = s.storeID
 	}
 	if os.Getenv("FISCAL_ALLOW_LOCAL_PROVISION") != "1" {
-		return nil, fmt.Errorf("fiscal: local provision disabled (use Ops activate + activate-from-cloud)")
+		return fmt.Errorf("fiscal: local provision disabled (use Ops activate + activate-from-cloud)")
 	}
 	productPEM = strings.TrimSpace(productPEM)
 	if productPEM == "" {
-		return nil, fmt.Errorf("fiscal: product_private_key_pem required")
+		return fmt.Errorf("fiscal: product_private_key_pem required")
 	}
 	var nif string
 	err := s.db.SQL.QueryRow(`SELECT tax_registration_number FROM taxpayer_settings WHERE store_id=?`, storeID).Scan(&nif)
 	if err != nil {
-		return nil, coded(ErrCodeTaxpayerMissing, "configure taxpayer first")
+		return coded(ErrCodeTaxpayerMissing, "configure taxpayer first")
 	}
 
 	dev, err := s.ensureDeviceKey()
 	if err != nil {
-		return nil, err
+		return err
 	}
 	wrapped, err := signer.WrapProductPEM(&dev.Private.PublicKey, []byte(productPEM))
 	if err != nil {
-		return nil, err
+		return err
 	}
 	inner, err := signer.LoadPEM([]byte(productPEM), 1)
 	if err != nil {
-		return nil, fmt.Errorf("fiscal: product PEM: %w", err)
+		return fmt.Errorf("fiscal: product PEM: %w", err)
 	}
 	pub, err := inner.PublicKeyPEM()
 	if err != nil {
-		return nil, err
+		return err
 	}
 	deviceID := strings.TrimSpace(s.cloud.DeviceID)
 	if deviceID == "" {
@@ -374,14 +288,14 @@ func (s *FiscalService) ActivateFiscal(storeID, productPEM string) (*store.Setup
 		PublicKeyPEM:       pub,
 		WrappedPrivateKey:  wrapped,
 	}); err != nil {
-		return nil, err
+		return err
 	}
 	sig, err := signer.NewUnwrappingSigner(s.dataDir, wrapped, 1)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	s.signer = sig
-	return s.db.GetSetupStatus(storeID)
+	return nil
 }
 
 // RegisterCloudDevice ensures B' and POSTs register — ONLY device-register orchestration.
@@ -402,20 +316,20 @@ func (s *FiscalService) RegisterCloudDevice(ctx context.Context) error {
 }
 
 // ActivateFromCloud registers B' and pulls Ops-wrapped C — ONLY cloud activation entry.
-func (s *FiscalService) ActivateFromCloud(ctx context.Context, storeID string) (*store.SetupStatus, error) {
+func (s *FiscalService) ActivateFromCloud(ctx context.Context, storeID string) error {
 	if storeID == "" {
 		storeID = s.storeID
 	}
 	if !s.cloudPaired() {
-		return nil, coded(ErrCodeCloudNotPaired, "pair print agent with restaurant first")
+		return coded(ErrCodeCloudNotPaired, "pair print agent with restaurant first")
 	}
 	if err := s.RegisterCloudDevice(ctx); err != nil {
-		return nil, err
+		return err
 	}
 	var nif string
 	err := s.db.SQL.QueryRow(`SELECT tax_registration_number FROM taxpayer_settings WHERE store_id=?`, storeID).Scan(&nif)
 	if err != nil {
-		return nil, coded(ErrCodeTaxpayerMissing, "configure taxpayer first")
+		return coded(ErrCodeTaxpayerMissing, "configure taxpayer first")
 	}
 
 	cli := &fiscalsigning.Client{APIBase: s.cloud.APIBase, JWT: s.cloud.JWT}
@@ -423,26 +337,26 @@ func (s *FiscalService) ActivateFromCloud(ctx context.Context, storeID string) (
 		if err := s.PullAndSaveStorePolicy(ctx, storeID); err != nil {
 			ok, _, _, _ := s.db.FiscalProfileOK(storeID)
 			if !ok {
-				return nil, err
+				return err
 			}
 		}
 	} else {
 		ok, _, _, _ := s.db.FiscalProfileOK(storeID)
 		if !ok {
-			return nil, coded(ErrCodeFiscalProfileMissing, "ops fiscal_profile not configured")
+			return coded(ErrCodeFiscalProfileMissing, "ops fiscal_profile not configured")
 		}
 	}
 
 	dev, err := s.ensureDeviceKey()
 	if err != nil {
-		return nil, err
+		return err
 	}
 	bundle, err := cli.PullProvision(ctx)
 	if err != nil {
 		if errors.Is(err, fiscalsigning.ErrNotActive) {
-			return nil, coded(ErrCodeOpsActivatePending, "ops has not activated fiscal signing yet")
+			return coded(ErrCodeOpsActivatePending, "ops has not activated fiscal signing yet")
 		}
-		return nil, cloudCallErr(err)
+		return cloudCallErr(err)
 	}
 	if err := s.db.SaveActivation(store.ActivationInput{
 		InstallationID:     bundle.InstallationID,
@@ -455,14 +369,14 @@ func (s *FiscalService) ActivateFromCloud(ctx context.Context, storeID string) (
 		PublicKeyPEM:       bundle.ProductPublicKeyPEM,
 		WrappedPrivateKey:  bundle.WrappedPrivateKey,
 	}); err != nil {
-		return nil, err
+		return err
 	}
 	sig, err := signer.NewUnwrappingSigner(s.dataDir, bundle.WrappedPrivateKey, bundle.SigningKeyVersion)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	s.signer = sig
-	return s.SetupStatus(storeID)
+	return nil
 }
 
 // ensureDeviceKey loads or creates the local device keypair — ONLY device-key ensure path.
@@ -509,22 +423,53 @@ func (s *FiscalService) TryPullCloudProvisionIfNeeded(ctx context.Context) {
 	if !st.TaxpayerOK {
 		return
 	}
-	if _, err := s.ActivateFromCloud(ctx, s.storeID); err != nil {
+	if err := s.ActivateFromCloud(ctx, s.storeID); err != nil {
 		log.Printf("fiscal: auto activate-from-cloud: %v", err)
 	}
 }
 
-// SetupStatus proxies store and adds runtime flags (cloud pairing).
-func (s *FiscalService) SetupStatus(storeID string) (*store.SetupStatus, error) {
+// SetupStatus is what a signed-in operator receives: the store, this running Agent and the operator.
+type SetupStatus struct {
+	store.SetupStatus
+	CloudPairedOK      bool `json:"cloud_paired_ok"`
+	PINMustChange      bool `json:"pin_must_change"` // see store.OperatorSessionState
+	OperatorCanIssueNC bool `json:"operator_can_issue_nc"`
+	ReadyToCredit      bool `json:"ready_to_credit"`
+	ReadyToDebit       bool `json:"ready_to_debit"`
+	Database           *DatabaseNotice `json:"database,omitempty"`
+}
+
+// SetupStatus is the ONLY builder of that answer: after a setting is saved Admin replaces its whole status
+// with it, so a second, shorter version would hide buttons.
+func (s *FiscalService) SetupStatus(storeID, operatorID string) (*SetupStatus, error) {
 	if storeID == "" {
 		storeID = s.storeID
 	}
-	st, err := s.db.GetSetupStatus(storeID)
+	base, err := s.db.GetSetupStatus(storeID)
 	if err != nil {
 		return nil, err
 	}
-	st.CloudPairedOK = s.cloudPaired()
-	return st, nil
+	sess, err := s.db.GetOperatorSessionState(storeID, operatorID)
+	if err != nil {
+		return nil, err
+	}
+	canNC, err := s.db.OperatorCanIssueNC(storeID, operatorID)
+	if err != nil && !errors.Is(err, store.ErrNotFound) { // not found: deactivated a moment ago
+		return nil, err
+	}
+	notice, err := s.databaseNotice()
+	if err != nil {
+		return nil, err
+	}
+	return &SetupStatus{
+		SetupStatus:        *base,
+		Database:           notice,
+		CloudPairedOK:      s.cloudPaired(),
+		PINMustChange:      sess.PINMustChange,
+		OperatorCanIssueNC: canNC,
+		ReadyToCredit:      base.NCSeriesOK && base.ActivatedOK && base.OperatorOK && canNC,
+		ReadyToDebit:       base.NDSeriesOK && base.ActivatedOK && base.OperatorOK && canNC,
+	}, nil
 }
 
 // IssueDocument signs a sale snapshot as FT / FS / FR.
@@ -560,12 +505,13 @@ func (s *FiscalService) IssueDocument(ctx context.Context, req domain.IssueReque
 	if err != nil {
 		return nil, err
 	}
-	ok, err := s.db.HasActiveSeries(req.StoreID, string(docType))
-	if err != nil {
+	if req.Recovery, err = s.checkRecovery(req.StoreID, req.OperatorID, req.Recovery); err != nil {
 		return nil, err
 	}
-	if !ok {
-		return nil, coded(ErrCodeSeriesMissing, fmt.Sprintf("no ACTIVE %s series with validation_code", docType))
+	if _, err := s.db.ActiveSeries(req.StoreID, string(docType), store.SeriesPurpose(req.Recovery)); errors.Is(err, store.ErrSeriesMissing) {
+		return nil, coded(ErrCodeSeriesMissing, err.Error())
+	} else if err != nil {
+		return nil, err
 	}
 	sig, err := s.ensureSigner()
 	if err != nil {
@@ -575,13 +521,17 @@ func (s *FiscalService) IssueDocument(ctx context.Context, req domain.IssueReque
 		StoreID: req.StoreID, RequestID: req.RequestID, DocType: docType,
 		Snapshot: req.Snapshot, OperatorID: req.OperatorID, StationID: req.StationID,
 		FiscalTerminalID: req.FiscalTerminalID, FiscalTerminalLabel: req.FiscalTerminalLabel,
-		InvoiceLocale: s.invoiceLocale(), ProformaID: req.ProformaID, DeliveryNoteIDs: req.DeliveryNoteIDs,
+		InvoiceLocale: s.invoiceLocale(), ProformaID: req.ProformaID, DeliveryNoteIDs: req.DeliveryNoteIDs, ConfirmReinvoice: req.ConfirmReinvoice,
+		ConsultaIDs: req.ConsultaIDs, TableSessionIDs: req.TableSessionIDs, Recovery: req.Recovery,
 	})
 	if errors.Is(err, store.ErrNotFound) {
 		return nil, coded(ErrCodeNotFound, "linked document not found")
 	}
 	if errors.Is(err, store.ErrProformaNotAllowed) {
 		return nil, coded(ErrCodeProformaNotAllowed, "proforma cannot be linked")
+	}
+	if errors.Is(err, store.ErrConsultaNotAllowed) {
+		return nil, coded(ErrCodeConsultaNotAllowed, "consulta de mesa cannot be linked")
 	}
 	if errors.Is(err, store.ErrDeliveryNotAllowed) {
 		return nil, coded(ErrCodeDeliveryNotAllowed, "delivery note cannot be linked")
@@ -592,6 +542,7 @@ func (s *FiscalService) IssueDocument(ctx context.Context, req domain.IssueReque
 	if err != nil {
 		return nil, err
 	}
+	s.auditRecovery(rec, req.OperatorID, req.Recovery)
 	return issueResult(rec), nil
 }
 

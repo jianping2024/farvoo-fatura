@@ -100,7 +100,7 @@ func (s *FiscalService) SetOperatorPINWithActor(actorRole, actorID, storeID, ope
 	if err := s.requireOwnerManagesCashier(actorRole, storeID, operatorID); err != nil {
 		return err
 	}
-	return s.db.SetOperatorPIN(storeID, operatorID, pin)
+	return s.db.SetOperatorPIN(storeID, operatorID, pin, actorID != operatorID)
 }
 
 func validateOperatorRoleWrite(actorRole, role string) error {

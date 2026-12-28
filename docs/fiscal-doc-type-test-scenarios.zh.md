@@ -24,6 +24,7 @@
 | 5 | ND | Nota de débito | 借记/补收 | **已有** | 4.1 |
 | 6 | RG | Recibo | 收款收据 | **已有**（0.5.18） | 4.4 Payments |
 | 7 | PF | Fatura pró-forma | 形式发票 | **已有**（[`fiscal-pf.zh.md`](fiscal-pf.zh.md)） | 4.3 WorkingDocuments |
+| 7b | CM | Consulta de mesa | 预结单 | **发票端已有**（[`fiscal-consulta-de-mesa.zh.md`](fiscal-consulta-de-mesa.zh.md)；场景见 `test-scenarios/2026-12-28-consulta-mesa-2a.md`） | 4.3 WorkingDocuments |
 | 8 | GR | Guia de remessa | 发货/交货单 | **已有**（[`fiscal-gr.zh.md`](fiscal-gr.zh.md) + 用途文 §8；AT test 已通） | 4.2 MovementOfGoods |
 | 9 | GT | Guia de transporte | 运输单 | **已有**（[`fiscal-gt.zh.md`](fiscal-gt.zh.md) + 用途文 §9；AT test 已通） | 4.2 |
 
@@ -34,7 +35,7 @@
 3. **硬关联**（无原票不可开）：NC / ND → FT|FS|FR；RG → **仅 FT**（P0）。  
 4. **软关联**（可选）：真票 → PF；FT → GR。  
 5. **无销售关联**：GT（调拨可永远无 FT）。  
-6. **金额**：仅 NC / ND / RG 须与原销售票余额对齐；PF / GR / GT **不要求**与 FT/FS 数字相等。  
+6. **金额**：仅 NC / ND / RG 须与原销售票余额对齐；PF / CM 的真票合计不得超过原单（可少开、分次开）；GR / GT **不要求**与 FT/FS 数字相等。  
 7. **新增票开发顺序（定法）：** `RG` → `PF` → `GR` → `GT`（GT 须先有 AT 运输通信方案，否则不做）。
 
 ### 1.3 关联总图
@@ -89,7 +90,7 @@ GT ──(通常无)──► （可无销售票）
 | FT-04 | 负 | 无 FT 系列 | 尝试签发 | 失败，稳定错误（系列缺失） |
 | FT-05 | 正 | 同 request_id | 重复提交签发 | 幂等，不双开 |
 | FT-05b | 反 | 已签发的 request_id | 改内容、单据类型或关联单据后再提交（FT/FS/FR/PF/GR/GT） | `idempotency_conflict`，不开新单、GR/GT 不再报 AT |
-| FT-06 | 边界 | 有 PF | 开 FT 时引用 PF | 可选成功；金额可与 PF 不等（见 PF-05） |
+| FT-06 | 边界 | 有 PF | 开 FT 时引用 PF | 可选成功；金额可少于 PF，不能超过（见 PF-04） |
 | FT-07 | 边界 | 有同一购方 GR | 开 FT 引用 1..N 张 GR | 可选成功；金额不必轧平（见 GR-04、GR-11） |
 | FT-08 | 正 | — | 散客开 FT（NIF 空） | **允许**（消费者 NIF 可选，CIVA art. 36）；SAF-T 用 `999999990` |
 | FT-09 | UI | FS 已选 | 填有效 NIF | 自动升 FT；已选 FT 时清空 NIF **不**降回 FS；改付款方式不影响类型；FR/PF/GR/GT 不受影响 |
@@ -216,7 +217,7 @@ GT ──(通常无)──► （可无销售票）
 | ND-01 | 正 | 已签 FT | 全额 ND（按产品「全额借记」语义） | ND 签发；原票 debited 累加；状态 DEBITED_PARTIAL |
 | ND-02 | 正 | 已签 FS | 部分按行 ND | 行引用正确；可再次 ND |
 | ND-03 | 正 | 已签 FR | ND | 同可调整原票白名单 |
-| ND-04 | 正 | 已 ND 一次 | 再 ND 且金额 > 原票 gross | **允许**（现行 P0） |
+| ND-04 | 正 | 已 ND 一次 | 再 ND 且金额 > 原票 gross | 先提示金额超过原票（`debit_over_original`），确认后开出 |
 | ND-05 | 负 | 无 ND 系列 | 开 ND | series_missing |
 | ND-06 | 负 | 无权限 | 开 ND | 拒绝 |
 | ND-07 | 正 | 同月含 ND | SAF-T | InvoiceType=ND + 行引用 |
@@ -292,7 +293,7 @@ GT ──(通常无)──► （可无销售票）
 | PF-01 | 正 | PF 系列 | 开 PF €800 | 签发成功；票面非发票；不进 SalesInvoices |
 | PF-02 | 正 | 已有 PF | 客户取消，不转真票 | PF 保持未开票；系统允许 |
 | PF-03 | 正 | PF €800 | 开 FS €800，引用该 PF | 真票成功；PF 状态可标已开票 |
-| PF-04 | 正 | PF €800 | 开 FT €920，引用该 PF | **允许**金额不一致 |
+| PF-04 | 负 / 正 | PF €800 | 开 FT €920；再开 FT €720，都引用该 PF | €920 被拒（超过剩余）；€720 成功 |
 | PF-05 | 正 | 无 PF | 直接开 FS | 成功（无强制前置） |
 | PF-06 | 负 | 无 PF 系列 | 开 PF | series_missing |
 | PF-07 | 负 | 误把 PF 当税票申报唯一依据 | （流程/培训） | 产品不提供「仅用 PF 完成结账报税」路径 |
@@ -336,7 +337,7 @@ GT ──(通常无)──► （可无销售票）
 | GR-01 | 正 | GR 系列 | 开 GR €500（含行项目） | 签发；进 MovementOfGoods |
 | GR-02 | 正 | GR €300 + GR €200 | 月末开一张 FT €500，引用两张 GR | FT 成功；引用可选落库 |
 | GR-03 | 正 | GR €500 | 开 FT €520（加运费） | **允许**；以 FT 为准 |
-| GR-04 | 正 | GR €500 | 先 FT €200（部分开票） | **允许**；剩余可再开 FT 并再挂同一 GR |
+| GR-04 | 正 | GR €500 | 先 FT €200（部分开票） | **允许**；再开 FT 挂同一 GR 时先列出已开发票和金额，确认后开出（`delivery_already_invoiced`） |
 | GR-05 | 正 | 有 GR 未开 FT | 跨月末仍未开 FT | GR 仍有效；提醒列表可见；**不**自动作废 |
 | GR-06 | 正 | 无 GR | 直接开 FT | 成功 |
 | GR-07 | 负 | 无 GR 系列 | 开 GR | series_missing |
@@ -412,7 +413,7 @@ GT ──(通常无)──► （可无销售票）
 | 子单据 | 合法原件 / 前置 | 强制？ | 金额对齐？ |
 |--------|-----------------|--------|------------|
 | NC | FT / FS / FR | 是 | 是（≤ 可冲余额） |
-| ND | FT / FS / FR | 是 | 行引用；累计无原票天花板（现 P0） |
+| ND | FT / FS / FR | 是 | 行引用；累计超过原票要确认 |
 | RG | **仅 FT** | 是 | 是（≤ 未收） |
 | 真票引用 PF | PF | 否 | 否 |
 | FT 引用 GR | GR | 否 | 否 |
@@ -435,6 +436,19 @@ GT ──(通常无)──► （可无销售票）
 | 2 | PF | 已有 FT/FS/FR 签发；权威 [`fiscal-pf.zh.md`](fiscal-pf.zh.md) | 无 |
 | 3 | GR | 已有 FT；可选引用 | GR-04/10 须先拍板 |
 | 4 | GT | AT 运输通信方案 | **无方案则跳过** |
+
+---
+
+### 11.4 销售票作废与更正（权威 [`fiscal-annul-and-correct.zh.md`](fiscal-annul-and-correct.zh.md)）
+
+| ID | 类型 | 操作 | 预期 |
+|----|------|------|------|
+| AN-01 | 正 | 作废 FT / FS / FR，填原因 | 状态 `A`，不计营业额，下一张号码接着排 |
+| AN-02 | 负 | 不填原因；没权限；已有 NC/ND；对 NC 作废 | 都拒绝，单据不变 |
+| AN-03 | 正 | 改 NIF 后更正并重开（有两张 RG） | 原票和 RG 为 `A`，新票和新 RG 金额相同 |
+| AN-04 | 负 | NIF 和名称都没改 | `correction_no_change` |
+| AN-05 | 关联 | 来自 PF + GR 的票：更正，再作废 | 先都为 `F` 且只挂新票，后都回 `N` |
+| AN-06 | 餐厅 | 更正后重发同一票据 | 返回新票，不多开 |
 
 ---
 

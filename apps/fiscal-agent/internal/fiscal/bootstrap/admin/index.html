@@ -62,7 +62,8 @@
     }
     button:hover { filter: brightness(1.08); box-shadow: 0 2px 8px rgba(11,61,46,.35); transform: translateY(-1px); }
     button:active { transform: translateY(0); filter: none; }
-    button:disabled { opacity: .55; cursor: wait; filter: none; transform: none; box-shadow: none; }
+    button:disabled { opacity: .55; cursor: not-allowed; filter: none; transform: none; box-shadow: none; }
+    button[data-busy-prev]:disabled { cursor: wait; }
     button.secondary { background: transparent; color: var(--ink); border: 1px solid var(--line); box-shadow: none; }
     button.secondary:hover { border-color: var(--brand-dark); color: var(--brand-dark); background: #f0f7f2; transform: none; box-shadow: none; }
     button.ghost { background: transparent; color: var(--muted); border: 0; box-shadow: none; }
@@ -81,6 +82,21 @@
       background-repeat: no-repeat;
       background-position: right var(--select-pad-x) center;
       background-size: 0.75rem;
+    }
+    /* ONLY look of an open list, same as .order-options. Browsers without base-select keep their own list. */
+    @supports (appearance: base-select) {
+      select, ::picker(select) { appearance: base-select; }
+      select { min-block-size: 0; line-height: 1.2; align-items: center; white-space: nowrap; overflow: hidden; cursor: pointer; }
+      select:disabled { cursor: not-allowed; }
+      select::picker-icon { display: none; }
+      ::picker(select) {
+        margin: 0.25rem 0; padding: 0.3rem; max-height: 22rem; max-width: min(100% - 1rem, max(anchor-size(self-inline), 16rem));
+        background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow);
+      }
+      option { padding: 0.55rem 0.6rem; border-radius: 8px; font-weight: 500; white-space: normal; cursor: pointer; }
+      option:hover, option:focus-visible { background: #f0f7f2; outline: none; }
+      option:checked { font-weight: 700; color: var(--brand-dark); }
+      option::checkmark { color: var(--brand-mid); }
     }
     input[type="checkbox"] {
       width: 1rem; height: 1rem; padding: 0; margin: 0; flex: 0 0 auto;
@@ -109,6 +125,11 @@
     label { display: block; font-size: 0.82rem; color: var(--muted); margin: 0 0 0.35rem; font-weight: 600; }
     .field { margin: 0 0 0.85rem; }
     .hint { color: var(--muted); font-size: 0.85rem; line-height: 1.5; }
+    .clock-notice { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.6rem;
+      margin-bottom: 1rem; padding: 0.7rem 0.9rem; border: 1px solid #f0d59a; border-radius: 8px; background: var(--warn-pale); color: #92400e; }
+    .clock-notice.danger { border-color: #f5b5b0; background: #fdecea; color: #9b1c1c; }
+    #dbNoticeText { flex: 1 1 20rem; white-space: pre-line; }
+    #confirmActionBody { white-space: pre-line; }
     .barcode-add { display: flex; gap: 0.5rem; }
     .barcode-add input { flex: 1; min-width: 0; }
     .barcode-add button { width: auto; flex-shrink: 0; }
@@ -404,8 +425,8 @@
     .hub-metric--sum { border-color: rgba(var(--mode-rgb), 0.28); }
     .hub-metric--terminal { gap: 0.45rem; }
     .hub-terminal-select {
-      min-width: 7.5rem; max-width: 11rem; margin: 0; padding: 0.25rem 0.5rem;
-      border: 1px solid var(--line); border-radius: 8px; background: var(--paper); font-weight: 600; font-size: 0.85rem;
+      min-width: 7.5rem; max-width: 11rem; margin: 0; padding: 0.25rem var(--select-chevron-slot) 0.25rem 0.5rem;
+      border: 1px solid var(--line); border-radius: 8px; background-color: var(--paper); font-weight: 600; font-size: 0.85rem;
     }
     .hub-strip-spacer { flex: 1 1 0.5rem; min-width: 0.25rem; }
     .hub-stat-hint {
@@ -806,6 +827,7 @@
         <div class="mode-tag" id="sidebarMode" data-i18n="mode.restaurant">餐馆模式</div>
       </div>
       <button type="button" class="nav-btn" data-nav="order"><span class="nav-icon" aria-hidden="true">＋</span><span data-i18n="orders.new">开票</span></button>
+      <button type="button" class="nav-btn hidden" data-nav="recover" id="navRecover"><span class="nav-icon" aria-hidden="true">↺</span><span data-i18n="recover.nav">补录</span></button>
       <button type="button" class="nav-btn active" data-nav="invoices"><span class="nav-icon" aria-hidden="true">◫</span><span data-i18n="nav.invoices">发票</span></button>
       <button type="button" class="nav-btn" data-nav="products"><span class="nav-icon" aria-hidden="true">▦</span><span data-i18n="nav.products">商品</span></button>
       <button type="button" class="nav-btn" data-nav="customers"><span class="nav-icon" aria-hidden="true">◉</span><span data-i18n="nav.customers">客户</span></button>
@@ -824,10 +846,19 @@
     <div class="main-col">
     <div class="main-scroll" id="mainScroll">
     <main class="main">
+      <div id="clockNotice" class="clock-notice hidden" role="alert">
+        <span id="clockNoticeText"></span>
+        <button type="button" class="secondary" id="btnClockNotice" data-i18n="clock.check">核对时间</button>
+      </div>
+      <div id="dbNotice" class="clock-notice danger hidden" role="alert">
+        <span id="dbNoticeText"></span>
+        <button type="button" class="secondary settings-admin-only" id="btnDbNoticeSeen" data-i18n="db.seen">知道了</button>
+      </div>
       <section class="view" id="view-order">
         <div class="topbar">
-          <h1 data-i18n="orders.new">开票</h1>
+          <h1 id="orderTitle" data-i18n="orders.new">开票</h1>
         </div>
+        <p class="order-recent-row hidden" id="orderSource" role="status"></p>
         <div class="split">
           <div class="panel">
             <div class="field order-scan">
@@ -858,6 +889,7 @@
                 <label for="docType" data-i18n="doc.type">单据类型</label>
                 <select id="docType"></select>
               </div>
+              <div id="orderRecoveryFields" class="hidden"></div>
               <div class="split">
                 <div class="field">
                   <label for="invNif"><span data-i18n="buyer.nif">购方 NIF</span> <kbd>F4</kbd></label>
@@ -923,7 +955,7 @@
                   </label>
                 </div>
               </div>
-              <div class="split">
+              <div class="split" id="invPayRow">
                 <div class="field">
                   <label for="invPay"><span data-i18n="pay.label">付款方式</span> <kbd>F6</kbd></label>
                   <select id="invPay"></select>
@@ -1200,6 +1232,11 @@
                     <div class="field"><label for="seriesPf" data-i18n="settings.series.number">系列编号</label><input id="seriesPf" /><span class="hint" id="seriesPfHint"></span></div>
                     <div class="panel-footer" style="border:0;padding-top:0"><button type="button" id="btnSeriesPf" class="btn-sm" data-i18n="settings.series.register" data-i18n-type="PF">注册 PF</button></div>
                   </div>
+                  <div class="series-card optional" data-series="cm">
+                    <div class="series-card-head"><strong>CM</strong><span class="status-pill optional" id="seriesCmPill" data-i18n="common.optional">可选</span></div>
+                    <div class="field"><label for="seriesCm" data-i18n="settings.series.number">系列编号</label><input id="seriesCm" /><span class="hint" id="seriesCmHint"></span></div>
+                    <div class="panel-footer" style="border:0;padding-top:0"><button type="button" id="btnSeriesCm" class="btn-sm" data-i18n="settings.series.register" data-i18n-type="CM">注册 CM</button></div>
+                  </div>
                   <div class="series-card optional" data-series="gr">
                     <div class="series-card-head"><strong>GR</strong><span class="status-pill optional" id="seriesGrPill" data-i18n="common.optional">可选</span></div>
                     <div class="field"><label for="seriesGr" data-i18n="settings.series.number">系列编号</label><input id="seriesGr" /><span class="hint" id="seriesGrHint"></span></div>
@@ -1211,6 +1248,19 @@
                     <div class="panel-footer" style="border:0;padding-top:0"><button type="button" id="btnSeriesGt" class="btn-sm" data-i18n="settings.series.register" data-i18n-type="GT">注册 GT</button></div>
                   </div>
                 </div>
+                <h3 style="margin:1rem 0 0.5rem;font-size:0.95rem" data-i18n="series.recovery_title">补录系列</h3>
+                <p class="hint" data-i18n="series.recovery_hint">补录手写票或丢失的票，要用单独的系列。需要补录哪种单据，就注册哪种。</p>
+                <div class="split">
+                  <div class="field"><label for="recoverySeriesType" data-i18n="doc.type">单据类型</label><select id="recoverySeriesType"></select></div>
+                  <div class="field"><label for="recoverySeriesCode" data-i18n="settings.series.number">系列编号</label><input id="recoverySeriesCode" maxlength="35" autocomplete="off" /></div>
+                </div>
+                <div class="panel-footer" style="border:0;padding-top:0"><button type="button" id="btnRecoverySeries" class="btn-sm" data-i18n="series.recovery_register">注册补录系列</button></div>
+                <h3 style="margin:1rem 0 0.5rem;font-size:0.95rem" data-i18n="series.list_title">全部系列</h3>
+                <p class="hint" data-i18n="series.list_hint">电脑或程序出错、恢复过旧备份，或要换新系列时，先停用在用的系列，再注册新的。</p>
+                <table class="list-table">
+                  <thead><tr><th data-i18n="settings.series.number">系列编号</th><th data-i18n="col.type">类型</th><th data-i18n="series.col_last">最后号码</th><th data-i18n="series.col_status">状态</th><th></th></tr></thead>
+                  <tbody id="seriesTbody"></tbody>
+                </table>
                 <h3 style="margin:1rem 0 0.5rem;font-size:0.95rem" data-i18n="settings.series.activate">开票授权</h3>
                 <div class="panel-footer" style="border:0;justify-content:flex-start">
                   <button type="button" id="btnActCloud" data-i18n="settings.series.sync">申请开票授权</button>
@@ -1434,19 +1484,32 @@
             <details class="settings-panel panel-danger settings-admin-only" id="settings-section-advanced" data-settings-section="advanced">
               <summary data-i18n="settings.advanced.title">备份与换机</summary>
               <div class="settings-panel-body">
+                <p class="hint" data-i18n="backup.auto_hint">有改动时每小时自动备份一次，退出程序时再备份一次。自动备份保留最近 48 份，另外每天一份，保留 30 天。</p>
+                <p id="backupLast"></p>
+                <p class="hint" id="backupFolder"></p>
+                <div class="field"><label for="backupSecond" data-i18n="backup.second">第二个备份位置（U 盘或另一块硬盘）</label><input id="backupSecond" autocomplete="off" spellcheck="false" placeholder="E:\backup" /><span class="hint" id="backupSecondHint"></span></div>
+                <div class="panel-footer" style="border:0;padding-top:0"><button type="button" id="btnBackupSecond" class="btn-sm" data-i18n="backup.second_save">保存位置</button></div>
+                <h3 style="margin:1rem 0 0.5rem;font-size:0.95rem" data-i18n="backup.list">可以恢复的备份</h3>
+                <table class="list-table">
+                  <thead><tr><th data-i18n="backup.col_time">时间</th><th data-i18n="col.type">类型</th><th data-i18n="backup.col_size">大小</th><th></th></tr></thead>
+                  <tbody id="backupTbody"></tbody>
+                </table>
+                <button type="button" class="ghost btn-sm hidden" id="btnBackupAll"></button>
+                <h3 style="margin:1rem 0 0.5rem;font-size:0.95rem" id="backupHistoryTitle"></h3>
+                <ul class="checklist" id="backupHistory"></ul>
                 <div class="panel-footer" style="border:0;justify-content:flex-start">
                   <button type="button" id="btnFiscalBackup" data-i18n="settings.advanced.backup">备份税务库</button>
                   <button type="button" class="secondary" id="btnIntegrityVerify" data-i18n="settings.advanced.verify">校验系列完整性</button>
                 </div>
                 <label class="check-row" for="chkIntegrityHeal">
                   <input type="checkbox" id="chkIntegrityHeal" />
-                  <span data-i18n="settings.advanced.heal">校验通过时恢复已停用系列</span>
+                  <span data-i18n="settings.advanced.heal">校验通过时，恢复被检查停掉的系列</span>
                 </label>
                 <p id="integrityResult" class="hint" style="margin-top:0.5rem"></p>
                 <div class="panel-footer">
                   <button type="button" class="secondary" id="btnPrepareSwap" data-i18n="settings.advanced.swap">停用主机的开票授权（换机）</button>
                 </div>
-                <p class="hint" data-i18n="settings.advanced.swap_hint">停用前会自动备份。换到新主机后，请点「申请开票授权」。</p>
+                <p class="hint" data-i18n="settings.advanced.swap_hint">会先停用授权，再做最后一份备份。在新主机上：先关闭程序，用这份备份替换税务库，再打开程序，点「申请开票授权」。可以继续用原来的系列。</p>
               </div>
             </details>
 
@@ -1484,7 +1547,9 @@
           <button type="button" class="secondary hidden" id="btnInvoiceDetailDebit" data-i18n="action.debit">借记</button>
           <button type="button" class="secondary hidden" id="btnInvoiceDetailReceipt" data-i18n="action.receipt">登记收款</button>
           <button type="button" class="secondary hidden" id="btnInvoiceDetailIssueFromPf" data-i18n="action.issue_invoice">开发票</button>
+          <button type="button" class="secondary hidden" id="btnInvoiceDetailIssueFromCm" data-i18n="action.issue_invoice">开发票</button>
           <button type="button" class="secondary hidden" id="btnInvoiceDetailIssueFromGr" data-i18n="action.issue_invoice">开发票</button>
+          <button type="button" class="secondary hidden" id="btnInvoiceDetailCorrect" data-i18n="action.correct">更正并重开</button>
           <button type="button" class="secondary hidden" id="btnInvoiceDetailAnnulPf" data-i18n="action.annul_pf">作废</button>
           <button type="button" class="secondary hidden" id="btnInvoiceDetailEmail" data-i18n="email.action">发送邮件</button>
           <button type="button" class="secondary" id="btnInvoiceDetailReprint" data-i18n="action.reprint">重打</button>
@@ -1515,6 +1580,10 @@
           </table>
         </div>
         <div class="field"><label id="adjustReasonLabel" data-i18n="adjust.reason">原因</label><input id="adjustReason" placeholder="" maxlength="50" /></div>
+        <div class="hidden" id="adjustRecoverWrap">
+          <label class="check-row"><input type="checkbox" id="adjustRecover" /> <span data-i18n="recover.toggle">补录手写票或丢失的票</span></label>
+          <div id="adjustRecoverFields" class="hidden"></div>
+        </div>
       </div>
       <div class="sheet-foot">
         <div class="actions">
@@ -1532,13 +1601,35 @@
         <button type="button" class="ghost sheet-close" data-sheet-close data-i18n="common.close" data-i18n-attr="aria-label" aria-label="关闭">&times;</button>
       </div>
       <div class="sheet-body">
-        <p class="hint" data-i18n="adjust.confirm_hint">签发后不可撤销。</p>
+        <p class="hint" data-i18n="adjust.confirm_hint">签发后不能修改；开错只能作废。</p>
         <dl class="detail-grid" id="adjustConfirmBody"></dl>
       </div>
       <div class="sheet-foot">
         <div class="actions">
           <button type="button" id="btnAdjustSubmit" data-i18n="adjust.confirm_issue">确认签发</button>
           <button type="button" class="secondary" id="btnAdjustConfirmBack" data-i18n="adjust.back">返回</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="correctModal" class="modal-backdrop hidden">
+    <div class="modal" style="max-width:480px">
+      <div class="sheet-head">
+        <h2 data-i18n="action.correct">更正并重开</h2>
+        <button type="button" class="ghost sheet-close" data-sheet-close data-i18n="common.close" data-i18n-attr="aria-label" aria-label="关闭">&times;</button>
+      </div>
+      <div class="sheet-body">
+        <p class="hint" data-i18n="correct.hint">原票会作废，并马上开一张新票：商品、金额和付款不变，只改购方。作废后不能恢复。</p>
+        <p class="hint hidden" id="correctSaftHint" data-i18n="annul.saft_exported">这张票所在月份的 SAF-T 已经导出过。作废后请重新导出该月 SAF-T，如已提交税务局，请按税务局的流程更正。</p>
+        <div class="field"><label for="correctNif" data-i18n="buyer.nif">购方 NIF</label><input id="correctNif" inputmode="numeric" autocomplete="off" data-i18n="buyer.nif_ph" data-i18n-attr="placeholder" /></div>
+        <div class="field"><label for="correctName" data-i18n="buyer.name">购方名称</label><input id="correctName" autocomplete="off" /></div>
+        <div class="field"><label for="correctReason" data-i18n="correct.reason">更正原因</label><input id="correctReason" maxlength="50" autocomplete="off" placeholder="NIF do cliente errado" /></div>
+      </div>
+      <div class="sheet-foot">
+        <div class="actions">
+          <button type="button" id="btnCorrectSubmit" data-i18n="correct.submit">作废原票并开新票</button>
+          <button type="button" class="secondary" id="btnCorrectCancel" data-i18n="common.cancel">取消</button>
         </div>
       </div>
     </div>
@@ -1567,11 +1658,56 @@
           <label for="receiptReason" data-i18n="receipt.reason">备注</label>
           <input id="receiptReason" maxlength="200" />
         </div>
+        <div class="hidden" id="receiptRecoverWrap">
+          <label class="check-row"><input type="checkbox" id="receiptRecover" /> <span data-i18n="recover.toggle">补录手写票或丢失的票</span></label>
+          <div id="receiptRecoverFields" class="hidden"></div>
+        </div>
       </div>
       <div class="sheet-foot">
         <div class="actions">
           <button type="button" id="btnReceiptSubmit" data-i18n="receipt.submit">签发收据</button>
           <button type="button" class="secondary" id="btnReceiptCancel" data-i18n="common.cancel">取消</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="closeSeriesModal" class="modal-backdrop hidden">
+    <div class="modal" style="max-width:480px">
+      <div class="sheet-head">
+        <h2 id="closeSeriesTitle"></h2>
+        <button type="button" class="ghost sheet-close" data-sheet-close data-i18n="common.close" data-i18n-attr="aria-label" aria-label="关闭">&times;</button>
+      </div>
+      <div class="sheet-body">
+        <p id="closeSeriesWarn"></p>
+        <div class="field"><label for="closeSeriesReason" data-i18n="series.close_reason">停用原因</label><input id="closeSeriesReason" maxlength="50" autocomplete="off" placeholder="Base de dados reposta" /></div>
+        <div class="field"><label for="closeSeriesLast" data-i18n="series.close_last">实际开出的最后号码</label><input id="closeSeriesLast" inputmode="numeric" maxlength="10" autocomplete="off" /><span class="hint" data-i18n="series.close_last_hint">如果恢复过旧备份，请填纸质票据上最大的号码；否则不用改。</span></div>
+        <div class="field"><label for="closeSeriesPin" data-i18n="series.close_pin">你的 PIN</label><input id="closeSeriesPin" type="password" inputmode="numeric" maxlength="6" autocomplete="off" /></div>
+      </div>
+      <div class="sheet-foot">
+        <div class="actions">
+          <button type="button" id="btnCloseSeriesSubmit" data-i18n="series.close_submit">停用，不能恢复</button>
+          <button type="button" class="secondary" id="btnCloseSeriesCancel" data-i18n="common.cancel">取消</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="restoreModal" class="modal-backdrop hidden">
+    <div class="modal" style="max-width:480px">
+      <div class="sheet-head">
+        <h2 id="restoreTitle"></h2>
+        <button type="button" class="ghost sheet-close" data-sheet-close data-i18n="common.close" data-i18n-attr="aria-label" aria-label="关闭">&times;</button>
+      </div>
+      <div class="sheet-body">
+        <p data-i18n="backup.restore_warn"></p>
+        <div class="field"><label for="restoreReason" data-i18n="backup.restore_reason">恢复原因</label><input id="restoreReason" maxlength="50" autocomplete="off" placeholder="Base de dados danificada" /></div>
+        <div class="field"><label for="restorePin" data-i18n="series.close_pin">你的 PIN</label><input id="restorePin" type="password" inputmode="numeric" maxlength="6" autocomplete="off" /></div>
+      </div>
+      <div class="sheet-foot">
+        <div class="actions">
+          <button type="button" id="btnRestoreSubmit" data-i18n="backup.restore_submit">恢复并重新启动</button>
+          <button type="button" class="secondary" id="btnRestoreCancel" data-i18n="common.cancel">取消</button>
         </div>
       </div>
     </div>
@@ -1590,6 +1726,9 @@
           <input id="confirmActionReason" type="text" maxlength="50" autocomplete="off" />
           <p class="hint" id="confirmActionReasonCount" aria-live="polite"></p>
         </div>
+        <div class="field hidden" id="confirmActionCheckWrap">
+          <label class="check-row"><input type="checkbox" id="confirmActionCheck" /> <span id="confirmActionCheckLabel"></span></label>
+        </div>
       </div>
       <div class="sheet-foot">
         <div class="actions">
@@ -1607,7 +1746,8 @@
         <button type="button" class="ghost sheet-close" data-sheet-close data-i18n="common.close" data-i18n-attr="aria-label" aria-label="关闭">&times;</button>
       </div>
       <div class="sheet-body">
-        <div class="field"><label data-i18n="settings.ops.pin_old">当前 PIN</label><input id="changePinOld" type="password" inputmode="numeric" maxlength="6" autocomplete="off" /></div>
+        <p class="hint hidden" id="changePinForcedHint" data-i18n="login.change_pin_first">请先设一个只有你自己知道的新 PIN，再继续使用。</p>
+        <div class="field" id="changePinOldWrap"><label data-i18n="settings.ops.pin_old">当前 PIN</label><input id="changePinOld" type="password" inputmode="numeric" maxlength="6" autocomplete="off" /></div>
         <div class="field"><label data-i18n="settings.ops.pin_new">新 PIN</label><input id="changePinNew" type="password" inputmode="numeric" maxlength="6" autocomplete="off" /></div>
         <div class="field"><label data-i18n="settings.ops.pin_confirm">确认新 PIN</label><input id="changePinConfirm" type="password" inputmode="numeric" maxlength="6" autocomplete="off" /></div>
       </div>
@@ -1682,6 +1822,8 @@
           <div class="field"><label data-i18n="product.field.price">售价（含税）</label><input id="pPrice" placeholder="4.50" /></div>
         </div>
         <div class="field"><label>IVA %</label><select id="pVat"></select></div>
+        <div class="field hidden" id="pExemptWrap"><label for="pExempt" data-i18n="product.field.exemption">免税原因</label><select id="pExempt"></select>
+          <p class="hint" data-i18n="product.exemption_hint">税率 0% 必须选免税原因，会印在票上并写进税务文件。不确定选哪个，请问会计。</p></div>
         <div class="field scanner-only">
           <label for="pBarcode" data-i18n="product.field.barcodes">条码</label>
           <div class="barcode-add" id="pBarcodeAdd">
@@ -1767,6 +1909,10 @@
     </div>
   </div>
 
+  <script>
+    /* An open list keeps its keys: Esc must not also close the dialog, nor a digit reach the scan box. First listener on purpose. */
+    window.addEventListener('keydown', e => { if (e.target.tagName === 'OPTION') e.stopImmediatePropagation(); }, true);
+  </script>
   <script src="/fiscal-ui/toast.js"></script>
   <script src="/fiscal-ui/date-picker.js"></script>
   <script src="/fiscal-ui/time-picker.js"></script>
@@ -1774,6 +1920,7 @@
   <script src="/fiscal-ui/list-pagination.js"></script>
   <script src="/fiscal-ui/printer-station.js"></script>
   <script src="/fiscal-ui/order-entry.js"></script>
+  <script src="/fiscal-ui/recovery-fields.js"></script>
   <script src="/fiscal-ui/admin-i18n.js"></script>
   <script>
 (function () {
@@ -1788,10 +1935,10 @@
   const DEFAULT_SALE_DOC = 'FS';
   /** Manual / Local API sale types (FT + FS + FR). */
   const SALE_DOC_TYPES = ['FT', 'FS', 'FR'];
-  /** Manual issue dropdown catalog: sales + PF + GR + GT (filtered by ACTIVE series). */
-  const MANUAL_DOC_TYPES = ['FT', 'FS', 'FR', 'PF', 'GR', 'GT'];
+  /** Manual issue dropdown catalog: sales + CM + PF + GR + GT (filtered by ACTIVE series). */
+  const MANUAL_DOC_TYPES = ['FT', 'FS', 'FR', 'CM', 'PF', 'GR', 'GT'];
   /** Invoice list tab catalog order (excluding 全部); visibility = ACTIVE series. */
-  const INVOICE_LIST_DOC_TYPE_CATALOG = ['FT', 'FS', 'FR', 'NC', 'ND', 'RG', 'PF', 'GR', 'GT'];
+  const INVOICE_LIST_DOC_TYPE_CATALOG = ['FT', 'FS', 'FR', 'NC', 'ND', 'RG', 'CM', 'PF', 'GR', 'GT'];
   /** ONLY document_type → setup.status *_series_ok key. */
   const DOC_TYPE_SERIES_OK_KEY = {
     FT: 'series_ok',
@@ -1800,6 +1947,7 @@
     NC: 'nc_series_ok',
     ND: 'nd_series_ok',
     RG: 'rg_series_ok',
+    CM: 'cm_series_ok',
     PF: 'pf_series_ok',
     GR: 'gr_series_ok',
     GT: 'gt_series_ok'
@@ -1811,27 +1959,35 @@
     return !!(key && st && st[key]);
   }
 
-  /** ONLY enabled invoice-list tab types: '' (全部) + ACTIVE-series types in catalog order. */
+  /** ONLY enabled invoice-list tab types: '' (全部) + types that ever had a series, in catalog order. */
   function enabledInvoiceListDocTypes(st) {
     const out = [''];
     INVOICE_LIST_DOC_TYPE_CATALOG.forEach(function (code) {
-      if (docTypeHasActiveSeries(st, code)) out.push(code);
+      if (st && st.series_types && st.series_types.includes(code)) out.push(code);
     });
     return out;
   }
 
-  /** ONLY manual issue dropdown types that have ACTIVE series. */
+  /** ONLY manual issue dropdown types that have an ACTIVE series for what the order page is doing. */
   function enabledManualDocTypes(st) {
     return MANUAL_DOC_TYPES.filter(function (code) {
-      return docTypeHasActiveSeries(st, code);
+      return isRecovering() ? canRecoverType(st, code) : docTypeHasActiveSeries(st, code);
     });
   }
+
+  /** ONLY: this operator can enter originals of document_type again. */
+  function canRecoverType(st, code) {
+    return !!(st && st.operator_can_issue_nc && (st.recovery_series_types || []).includes(code));
+  }
+
+  /** The order page is entering an original again (currentOrder.recovery: what is known of it). */
+  function isRecovering() { return !!(currentOrder && currentOrder.recovery); }
 
   const PAYMENT_METHODS = ['CASH', 'CARD', 'MBWAY', 'MULTIBANCO', 'MIXED', 'ACCOUNT', 'OTHER'];
   /** Settling methods for RG receipt (no ACCOUNT). */
   const RECEIPT_PAYMENT_METHODS = ['CASH', 'CARD', 'MBWAY', 'MULTIBANCO', 'MIXED', 'OTHER'];
-  /** ONLY mainland PT catalog IVA% rates (percent strings → NOR/INT/RED). */
-  const PRODUCT_VAT_RATES = ['23.00', '13.00', '6.00'];
+  /** ONLY mainland PT catalog IVA% rates (percent strings → NOR/INT/RED/ISE). */
+  const PRODUCT_VAT_RATES = ['23.00', '13.00', '6.00', '0.00'];
   /** ONLY default when creating a product / unknown rate. */
   const DEFAULT_PRODUCT_VAT = '13.00';
   const y = new Date().getFullYear();
@@ -1850,6 +2006,21 @@
       return '<option value="' + r + '">' + r + '%</option>';
     }).join('');
     sel.value = DEFAULT_PRODUCT_VAT;
+  }
+
+  let vatExemptions = null; // official table, loaded once
+
+  /** ONLY writer of the exemption picker: shown at 0%, with the official table from the Agent. */
+  async function syncProductExemption(selected) {
+    const zero = $('#pVat').value === '0.00';
+    $('#pExemptWrap').classList.toggle('hidden', !zero);
+    const sel = $('#pExempt');
+    const want = selected == null ? sel.value : selected;
+    if (!zero) { sel.value = ''; return; }
+    if (!vatExemptions) vatExemptions = (await j('GET', '/local/v1/vat-exemptions')).exemptions;
+    sel.innerHTML = '<option value="">' + escHtml(FiscalAdminI18n.t('product.exemption_pick')) + '</option>' +
+      vatExemptions.map(x => '<option value="' + escHtml(x.code) + '">' + escHtml(x.code + ' · ' + x.mention) + '</option>').join('');
+    sel.value = want;
   }
 
   function isAdjustableOriginal(docType) {
@@ -2051,6 +2222,7 @@
 
   /** ONLY refresh for sale-doc + pay selects (locale / enter). */
   function refreshLocalizedSelects() {
+    refreshClockNotice();
     const docSel = $('#docType');
     if (docSel) {
       const enabled = enabledManualDocTypes(setupStatusCache);
@@ -2085,6 +2257,9 @@
       customerListPaginationCtrl, invoiceListPaginationCtrl, auditLogPaginationCtrl,
       invoiceDateFilterCtrl, saftDateRangeCtrl, movementDatePicker, movementTimePicker, orderEntry]
       .forEach(function (c) { if (c && c.relabel) c.relabel(); });
+    [orderRecoveryFields, adjustRecovery, receiptRecovery].forEach(f => f.sync());
+    if (seriesList.length) renderSeriesList();
+    renderBackups();
     if ($('#app-shell') && $('#app-shell').classList.contains('on')) {
       void refreshOperatorsPanel();
       void refreshTerminalsPanel();
@@ -2215,20 +2390,35 @@
     return st;
   }
 
-  function openChangePinModal() {
-    $('#changePinOld').value = '';
+  let changePinForced = false; // sign-in is on hold until the operator has chosen a PIN of their own
+
+  /** loginPin: the PIN just typed to sign in; given only when the Agent demands a change. */
+  function openChangePinModal(loginPin) {
+    changePinForced = loginPin != null;
+    $('#changePinForcedHint').classList.toggle('hidden', !changePinForced);
+    $('#changePinOldWrap').classList.toggle('hidden', !!loginPin);
+    $('#changePinOld').value = loginPin || '';
     $('#changePinNew').value = '';
     $('#changePinConfirm').value = '';
     $('#changePinModal').classList.remove('hidden');
-    $('#changePinOld').focus();
+    $(loginPin ? '#changePinNew' : '#changePinOld').focus();
   }
 
   function closeChangePinModal() {
     $('#changePinModal').classList.add('hidden');
+    ['#changePinOld', '#changePinNew', '#changePinConfirm'].forEach(id => { $(id).value = ''; });
+  }
+
+  /** Dismissed without a new PIN: a sign-in on hold is given up. */
+  function cancelChangePin() {
+    closeChangePinModal();
+    if (changePinForced) void forceLogout();
+    changePinForced = false;
   }
 
   /** ONLY destructive/generic confirm path (replaces native browser dialog). Optional withReason for PF/GR/GT annul (SAF-T Reason ≤50). */
   let confirmActionHandler = null;
+  let confirmActionCancel = null;
   let confirmActionNeedsReason = false;
   const CONFIRM_ACTION_REASON_MAX = 50;
 
@@ -2244,12 +2434,19 @@
     el.textContent = n + '/' + CONFIRM_ACTION_REASON_MAX;
   }
 
-  function openConfirmAction({ title, body, submitLabel, onConfirm, withReason, reasonPlaceholder }) {
+  /** checkLabel: a statement the operator must tick before confirming. onCancel: closed without confirming. */
+  function openConfirmAction({ title, body, submitLabel, onConfirm, onCancel, withReason, reasonPlaceholder, checkLabel }) {
+    closeConfirmActionModal(); // an open question is answered with no
+    confirmActionCancel = onCancel || null;
     $('#confirmActionTitle').textContent = title || FiscalAdminI18n.t('common.confirm_title');
     $('#confirmActionBody').textContent = body || '';
+    $('#btnConfirmActionSubmit').disabled = false; // a question asked while a confirmed action runs
     $('#btnConfirmActionSubmit').textContent = submitLabel || FiscalAdminI18n.t('common.confirm');
     confirmActionHandler = onConfirm;
     confirmActionNeedsReason = !!withReason;
+    $('#confirmActionCheck').checked = false;
+    $('#confirmActionCheckLabel').textContent = checkLabel || '';
+    $('#confirmActionCheckWrap').classList.toggle('hidden', !checkLabel);
     const wrap = $('#confirmActionReasonWrap');
     const input = $('#confirmActionReason');
     const label = $('#confirmActionReasonLabel');
@@ -2272,16 +2469,28 @@
   function closeConfirmActionModal() {
     $('#confirmActionModal').classList.add('hidden');
     confirmActionHandler = null;
+    const cancelled = confirmActionCancel;
+    confirmActionCancel = null;
     confirmActionNeedsReason = false;
     const input = $('#confirmActionReason');
     if (input) input.value = '';
     const wrap = $('#confirmActionReasonWrap');
     if (wrap) wrap.classList.add('hidden');
     focusOrderScan();
+    if (cancelled) cancelled();
+  }
+
+  /** Yes / no question on top of whatever is open. */
+  function askConfirm(options) {
+    return new Promise(resolve => openConfirmAction(Object.assign({}, options, {
+      onConfirm: () => resolve(true), onCancel: () => resolve(false)
+    })));
   }
 
   async function runConfirmAction() {
     const fn = confirmActionHandler;
+    const mustTick = !$('#confirmActionCheckWrap').classList.contains('hidden') && !$('#confirmActionCheck').checked;
+    if (mustTick && !confirmActionNeedsReason) return toast(FiscalAdminI18n.t('common.tick_first'), 'error');
     if (confirmActionNeedsReason) {
       const reason = String(($('#confirmActionReason') && $('#confirmActionReason').value) || '').trim();
       if (!reason) {
@@ -2292,13 +2501,98 @@
         toast(FiscalAdminI18n.t('action.annul_pf_reason_need'), 'error');
         return;
       }
+      if (mustTick) return toast(FiscalAdminI18n.t('common.tick_first'), 'error');
+      confirmActionCancel = null;
       closeConfirmActionModal();
       if (fn) await fn(reason);
       return;
     }
+    confirmActionCancel = null;
     closeConfirmActionModal();
     if (fn) await fn();
   }
+
+  function clockTime(iso) {
+    return new Intl.DateTimeFormat('en-GB', { timeZone: INVOICE_TZ, dateStyle: 'short', timeStyle: 'short' }).format(new Date(iso));
+  }
+
+  /** ONLY text of the clock question. */
+  function clockQuestion(st) {
+    const line = (key, iso) => iso ? '\n' + FiscalAdminI18n.t(key) + ' ' + clockTime(iso) : '';
+    return {
+      title: FiscalAdminI18n.t('clock.title'),
+      body: FiscalAdminI18n.t('clock.reason.' + (st.reason || 'long_gap')) + '\n' +
+        line('clock.system', st.system_time) + line('clock.network', st.network_time) + line('clock.last', st.last_issued_at) +
+        '\n\n' + FiscalAdminI18n.t('clock.what_to_do'),
+      submitLabel: FiscalAdminI18n.t('clock.confirm')
+    };
+  }
+
+  function renderClockNotice(st) {
+    $('#clockNotice').classList.toggle('hidden', !st.reason);
+    if (st.reason) $('#clockNoticeText').textContent = FiscalAdminI18n.t('clock.notice');
+  }
+
+  /** Shows the notice before anybody tries to issue: restaurant bills wait for this answer too. */
+  async function refreshClockNotice() {
+    if (!appShellIsOn()) return;
+    try { renderClockNotice(await j('GET', '/local/v1/clock', undefined, { background: true })); } catch (_) { /* asked again in a minute */ }
+  }
+  setInterval(refreshClockNotice, 60000);
+
+  /** ONLY text of what the database check found. */
+  function dbEventText(e) {
+    const lines = [FiscalAdminI18n.t('db.event.' + e.kind) + (e.reason ? ' · ' + e.reason : '')];
+    ((e.detail && e.detail.series) || []).forEach(s => {
+      const code = { code: s.document_type + ' ' + s.series_code };
+      if (s.problem) lines.push(FiscalAdminI18n.fmt('db.series.bad', Object.assign({ first: s.first_bad || s.kept, n: s.bad || 1 }, code)));
+      else if (s.issued !== s.kept) lines.push(FiscalAdminI18n.fmt('db.series.numbers', Object.assign({ issued: s.issued, kept: s.kept }, code)));
+      else if (e.kind === 'changed') lines.push(code.code);
+      if (s.lost_annulled) lines.push(FiscalAdminI18n.fmt('db.series.annulled', Object.assign({ list: s.lost_annulled.join(', ') }, code)));
+    });
+    return lines.join('\n');
+  }
+  let dbNoticeEvents = [];
+  function renderDbNotice(notice) {
+    const n = notice || {};
+    dbNoticeEvents = n.events || [];
+    const lines = dbNoticeEvents.map(e => formatMdHms(e.at) + ' ' + dbEventText(e));
+    if (n.stopped) lines.push(FiscalAdminI18n.fmt('db.stopped', { list: n.stopped.join(', ') }));
+    if (n.backup_late) lines.push(FiscalAdminI18n.t('db.backup_late'));
+    $('#dbNoticeText').textContent = lines.join('\n');
+    $('#dbNotice').classList.toggle('hidden', !lines.length);
+    $('#btnDbNoticeSeen').classList.toggle('hidden', !dbNoticeEvents.length);
+  }
+  setInterval(async () => {
+    if (!appShellIsOn()) return;
+    try { renderDbNotice((await j('GET', '/local/v1/setup/status', undefined, { background: true })).database); } catch (_) { /* asked again later */ }
+  }, 600000);
+  $('#btnDbNoticeSeen').onclick = () => withBusy($('#btnDbNoticeSeen'), FiscalAdminI18n.t('common.processing'), async () => {
+    applySetupStatusFromResponse(await j('POST', '/local/v1/setup/integrity/seen', { ids: dbNoticeEvents.map(e => e.id) }));
+    await refreshBackups();
+  });
+
+  async function confirmClock() {
+    if (!await askConfirm(clockQuestion(await j('GET', '/local/v1/clock')))) return false;
+    renderClockNotice(await j('POST', '/local/v1/clock/confirm', {}));
+    return true;
+  }
+
+  async function deliveryInvoicedText(body) {
+    const notes = await Promise.all((body.delivery_note_ids || []).map(id => j('GET', '/local/v1/fiscal-documents/' + encodeURIComponent(id))));
+    return FiscalAdminI18n.t('confirm.delivery_invoiced') + '\n' + notes.filter(n => n.remaining_to_invoice).map(n =>
+      '\n' + n.invoice_no + ' → ' + (n.linked_sale_invoice_nos || []).join(', ') + '\n' + invoicedShareText(n.invoiced_gross_total, n.remaining_to_invoice)).join('');
+  }
+
+  /** ONLY list of refusals the operator can answer: ask, then send the same request (same request_id) again.
+   *  Each returns the fields to add, or null for no. */
+  const ASK_AND_RETRY = {
+    clock_unverified: async () => await confirmClock() ? {} : null,
+    debit_over_original: async () => await askConfirm({ body: FiscalAdminI18n.t('confirm.debit_over'), submitLabel: FiscalAdminI18n.t('confirm.amount_right') })
+      ? { confirm_over_original: true } : null,
+    delivery_already_invoiced: async (body) => await askConfirm({ body: await deliveryInvoicedText(body), submitLabel: FiscalAdminI18n.t('confirm.invoice_again') })
+      ? { confirm_reinvoice: true } : null
+  };
 
   async function submitChangePin() {
     const oldPin = $('#changePinOld').value.trim();
@@ -2315,6 +2609,10 @@
     await j('POST', '/local/v1/setup/change-pin', { old_pin: oldPin, new_pin: newPin });
     closeChangePinModal();
     toast(FiscalAdminI18n.t('settings.ops.pin_updated'), 'success');
+    if (changePinForced) {
+      changePinForced = false;
+      await enterApp();
+    }
   }
 
   /** opts.background: sent by a timer, so it must not keep an unattended session alive. */
@@ -2344,6 +2642,12 @@
       }
       if (r.status === 403 && (code === 'terminal_required' || code === 'terminal_revoked')) {
         showTerminalPairPrompt(code);
+      }
+      // Reset or upgraded while signed in: the way back in is the sign-in page, which asks for a new PIN.
+      if (r.status === 403 && code === 'pin_change_required' && appShellIsOn()) await forceLogout(FiscalUI.formatError(t));
+      if (body && Object.hasOwn(ASK_AND_RETRY, code)) {
+        const answer = await ASK_AND_RETRY[code](body);
+        if (answer) return j(method, path, Object.assign({}, body, answer), opts);
       }
       throw t;
     }
@@ -2630,6 +2934,7 @@
 
   /** ONLY issued-at cell text (invoice list + detail). */
   function formatInvoiceWhenCell(inv) {
+    if (inv && inv.recovered_from) return escHtml(inv.issued_at); // the original's day
     return formatMdHms((inv && (inv.system_entry_date || inv.issued_at)) || '');
   }
 
@@ -2722,6 +3027,19 @@
     if (String(inv.document_status || '') === 'A' && inv.status_reason) {
       body += invoiceDetailRow(FiscalAdminI18n.t('action.annul_pf_reason'), escHtml(inv.status_reason));
     }
+    if (inv.recovered_from) {
+      body += invoiceDetailRow(FiscalAdminI18n.t('recover.detail'), escHtml(inv.recovered_from)) +
+        invoiceDetailRow(FiscalAdminI18n.t('recover.entered_at'), formatMdHms(inv.recovered_at));
+    }
+    if (inv.replaced_by_invoice_no) body += invoiceDetailRow(FiscalAdminI18n.t('invoice.detail.replaced_by'), escHtml(inv.replaced_by_invoice_no));
+    if (inv.replaces_invoice_no) body += invoiceDetailRow(FiscalAdminI18n.t('invoice.detail.replaces'), escHtml(inv.replaces_invoice_no));
+    if (inv.supply_date) body += invoiceDetailRow(FiscalAdminI18n.t('invoice.detail.supply_date'), escHtml(inv.supply_date));
+    if (inv.previous_consulta_invoice_no) body += invoiceDetailRow(FiscalAdminI18n.t('invoice.detail.previous_consulta'), escHtml(inv.previous_consulta_invoice_no));
+    if (inv.linked_consulta_invoice_nos) body += invoiceDetailRow(FiscalAdminI18n.t('invoice.detail.consultas'), escHtml(inv.linked_consulta_invoice_nos.join(', ')));
+    if (inv.linked_sale_invoice_nos) body += invoiceDetailRow(FiscalAdminI18n.t('invoice.detail.invoiced_by'), escHtml(inv.linked_sale_invoice_nos.join(', ')));
+    if (inv.remaining_to_invoice) body += invoiceDetailRow(FiscalAdminI18n.t('invoice.detail.invoiced_share'), escHtml(invoicedShareText(inv.invoiced_gross_total, inv.remaining_to_invoice)));
+    else if (inv.document_type === 'CM' && inv.source_system === 'farvoo' && inv.document_status === 'N') body += invoiceDetailRow(FiscalAdminI18n.t('action.issue_invoice'), escHtml(FiscalAdminI18n.t('consulta.restaurant_hint')));
+    if (inv.annul_blocked_by_note) body += invoiceDetailRow(FiscalAdminI18n.t('action.annul_pf'), escHtml(FiscalAdminI18n.t('errors.annul_has_notes')));
     if (inv.document_type === 'NC' || inv.document_type === 'ND' || inv.document_type === 'RG') {
       body += invoiceDetailOriginalRow(inv);
       if (inv.credit_reason && inv.document_type !== 'RG') {
@@ -2777,7 +3095,7 @@
       delete receiptBtn._receiptDetail;
     }
     const canIssueSale = invoiceCanIssueSaleFrom(inv);
-    [['#btnInvoiceDetailIssueFromPf', 'PF'], ['#btnInvoiceDetailIssueFromGr', 'GR']].forEach(([id, type]) => {
+    [['#btnInvoiceDetailIssueFromPf', 'PF'], ['#btnInvoiceDetailIssueFromCm', 'CM'], ['#btnInvoiceDetailIssueFromGr', 'GR']].forEach(([id, type]) => {
       const btn = $(id);
       const show = canIssueSale && inv.document_type === type;
       btn.classList.toggle('hidden', !show);
@@ -2785,15 +3103,17 @@
       else delete btn._sourceDetail;
     });
     const annulPfBtn = $('#btnInvoiceDetailAnnulPf');
-    const canAnnulPf = invoiceCanAnnulPf(inv);
-    annulPfBtn.classList.toggle('hidden', !canAnnulPf);
-    if (canAnnulPf) {
-      annulPfBtn._pfDocId = inv.document_id;
-    } else {
-      delete annulPfBtn._pfDocId;
-    }
+    const canAnnulIssued = invoiceCanAnnulIssued(inv);
+    const canAnnul = canAnnulIssued || invoiceCanAnnulPf(inv);
+    annulPfBtn.classList.toggle('hidden', !canAnnul);
+    annulPfBtn._annulDetail = canAnnul ? inv : null;
+    const correctBtn = $('#btnInvoiceDetailCorrect');
+    const canCorrect = canAnnulIssued && isAdjustableOriginal(inv.document_type);
+    correctBtn.classList.toggle('hidden', !canCorrect);
+    correctBtn._correctDetail = canCorrect ? inv : null;
     const emailBtn = $('#btnInvoiceDetailEmail');
-    const canEmail = ['FS', 'FT', 'FR', 'NC', 'ND', 'RG', 'PF'].includes(String(inv.document_type || ''));
+    const canEmail = !isAnnulledForGood(inv) && ['FS', 'FT', 'FR', 'NC', 'ND', 'RG', 'PF'].includes(String(inv.document_type || ''));
+    btn.classList.toggle('hidden', isAnnulledForGood(inv));
     if (emailBtn) {
       emailBtn.classList.toggle('hidden', !canEmail);
       if (canEmail) emailBtn._emailDetail = inv;
@@ -2914,17 +3234,27 @@
     return Number.isFinite(rem) && rem > 0;
   }
 
-  /** ONLY PF→sale button gate. */
-  /** ONLY "issue sale invoice from PF / GR" gate: server link rule (can_issue_sale_from) + ready to issue. */
+  function invoicedShareText(invoiced, remaining) {
+    return FiscalAdminI18n.fmt('order.invoiced_share', { done: fmtMoney(invoiced), left: fmtMoney(remaining) });
+  }
+
+  /** ONLY "issue sale invoice from PF / CM / GR" gate: server link rule (can_issue_sale_from) + ready to issue. */
   function invoiceCanIssueSaleFrom(inv) {
     return !!inv.can_issue_sale_from && !!(setupStatusCache && setupStatusCache.ready_to_issue);
   }
 
-  /** ONLY PF/GR/GT annul button gate (N→A). */
+  /** ONLY PF/CM/GR/GT annul button gate (N→A). A CM needs the annul permission, like an invoice. */
   function invoiceCanAnnulPf(inv) {
     const t = String(inv.document_type || '');
-    return (t === 'PF' || t === 'GR' || t === 'GT') &&
+    if (t === 'CM' && !(setupStatusCache && setupStatusCache.operator_can_issue_nc)) return false;
+    return (t === 'PF' || t === 'CM' || t === 'GR' || t === 'GT') &&
       String(inv.document_status || '') === 'N';
+  }
+
+  /** ONLY annul gate for FT/FS/FR/NC/ND/RG (and correct, FT/FS/FR): state from the Agent, permission from the
+   *  operator. Not ready_to_issue: an old mistake can be annulled whatever the setup looks like today. */
+  function invoiceCanAnnulIssued(inv) {
+    return !!inv.can_annul && !!(setupStatusCache && setupStatusCache.operator_can_issue_nc);
   }
 
   async function openInvoiceDetail(documentId) {
@@ -3179,9 +3509,10 @@
   }
 
   /** ONLY soft FT/FS suggestion: a buyer NIF turns FS into FT. Never downgrades (an FT for a walk-in
-   *  is valid and may be a deliberate choice) and never touches FR / PF / GR / GT. The payment method
+   *  is valid and may be a deliberate choice) and never touches FR / CM / PF / GR / GT. The payment method
    *  does not matter: CIVA art. 40 sets no such condition. */
   function syncSaleDocTypeSuggestion(docSel, nifEl) {
+    if (isRecovering()) return; // the paper says which type it is
     if (!docSel.disabled && docSel.value === DEFAULT_SALE_DOC && isIdentifiedNif(nifEl.value)) setSelectValue(docSel, 'FT');
   }
 
@@ -3893,8 +4224,10 @@
   /** ONLY settings status UI path (dashboard + wizard + collapse + series form + enabled doc types). */
   function applySettingsStatusUI(st) {
     if (st) loadSavedStoreForms();
+    renderDbNotice(st && st.database);
     renderSetupDashboard(st);
     applySeriesForm(st);
+    $('#navRecover').classList.toggle('hidden', !(st && st.operator_can_issue_nc));
     applySettingsWizardUI(st);
     renderInvoiceTypeTabs();
     refreshLocalizedSelects();
@@ -4007,6 +4340,7 @@
       { ok: st.nc_series_ok, code: st.nc_series_code, input: '#seriesNc', btn: '#btnSeriesNc', hint: '#seriesNcHint', label: 'NC', pill: '#seriesNcPill', optional: true },
       { ok: st.nd_series_ok, code: st.nd_series_code, input: '#seriesNd', btn: '#btnSeriesNd', hint: '#seriesNdHint', label: 'ND', pill: '#seriesNdPill', optional: true },
       { ok: st.rg_series_ok, code: st.rg_series_code, input: '#seriesRg', btn: '#btnSeriesRg', hint: '#seriesRgHint', label: 'RG', pill: '#seriesRgPill', optional: true },
+      { ok: st.cm_series_ok, code: st.cm_series_code, input: '#seriesCm', btn: '#btnSeriesCm', hint: '#seriesCmHint', label: 'CM', pill: '#seriesCmPill', optional: true },
       { ok: st.pf_series_ok, code: st.pf_series_code, input: '#seriesPf', btn: '#btnSeriesPf', hint: '#seriesPfHint', label: 'PF', pill: '#seriesPfPill', optional: true },
       { ok: st.gr_series_ok, code: st.gr_series_code, input: '#seriesGr', btn: '#btnSeriesGr', hint: '#seriesGrHint', label: 'GR', pill: '#seriesGrPill', optional: true },
       { ok: st.gt_series_ok, code: st.gt_series_code, input: '#seriesGt', btn: '#btnSeriesGt', hint: '#seriesGtHint', label: 'GT', pill: '#seriesGtPill', optional: true }
@@ -4033,6 +4367,7 @@
         }
       }
     });
+    suggestFreeSeriesCodes();
   }
 
   /** ONLY loader for setupStatusCache (enterApp + invoice detail); trusts full status only. */
@@ -4072,9 +4407,14 @@
       ' aria-label="' + FiscalAdminI18n.t('common.actions') + '">⋯</button>';
   }
 
+  /** ONLY test for an annulled FT/FS/FR/NC/ND/RG/CM: the Agent neither reprints nor emails it. */
+  function isAnnulledForGood(inv) {
+    return inv.document_status === 'A' && (isAdjustableOriginal(inv.document_type) || ['NC', 'ND', 'RG', 'CM'].includes(inv.document_type));
+  }
+
   /** ONLY invoice list row actions (⋯ → reprint). */
-  function invoiceRowActionsHtml(documentId) {
-    return listRowMenuTriggerHtml('data-row-kind="invoice" data-doc-id="' + documentId + '"');
+  function invoiceRowActionsHtml(inv) {
+    return isAnnulledForGood(inv) ? '' : listRowMenuTriggerHtml('data-row-kind="invoice" data-doc-id="' + inv.document_id + '"');
   }
 
   /** ONLY writer for hub revenue metrics (#statGrossNet / cash / non-cash + label/count). */
@@ -4356,7 +4696,22 @@
 
   // ---- order page: one order (currentOrder), one form, one kept draft ----
 
+  /** Issuing from a PF, CM or GR takes one more press; a GR may be unlinked meanwhile. */
+  function renderOrderSource() {
+    const no = (currentOrder && currentOrder.sourceNo) || '';
+    const show = !!no && (!no.startsWith('GR ') || linkedDeliveryNotes().some(n => n.invoice_no === no));
+    $('#orderSource').classList.toggle('hidden', !show);
+    const share = show && currentOrder.sourceShare;
+    $('#orderSource').textContent = show ? FiscalAdminI18n.fmt('order.from_document', { no }) + (share ? ' ' + invoicedShareText(...share) : '') : '';
+  }
+  /** The price is the catalogue's; only an original entered again may have cost something else. */
+  function orderLinePriceHtml(ln, idx) {
+    if (!isRecovering()) return Number(ln.price).toFixed(2);
+    return '<input class="line-input" inputmode="decimal" autocomplete="off" data-select-on-focus value="' + Number(ln.price).toFixed(2) +
+      '" data-price="' + idx + '" aria-label="' + escHtml(FiscalAdminI18n.t('col.unit')) + '" />';
+  }
   function renderOrderLines() {
+    renderOrderSource();
     const lines = currentOrder.lines;
     selectedLine = Math.max(0, Math.min(selectedLine, lines.length - 1));
     $('#orderLines').innerHTML = lines.map((ln, idx) => {
@@ -4366,7 +4721,7 @@
         '<span data-line-discount>' + orderLineDiscountHtml(money.discount) + '</span></td>' +
         '<td><input class="line-input" inputmode="decimal" autocomplete="off" data-select-on-focus value="' + ln.qty + '" data-qty="' + idx +
         '" aria-label="' + escHtml(FiscalAdminI18n.t('col.qty')) + '" /></td>' +
-        '<td>' + Number(ln.price).toFixed(2) + '</td>' +
+        '<td>' + orderLinePriceHtml(ln, idx) + '</td>' +
         '<td>' + fmtVatPercent(ln.vat) + '</td>' +
         '<td data-line-gross>' + money.gross.toFixed(2) + '</td>' +
         '<td><button type="button" class="ghost" data-del-line="' + idx + '" aria-label="' + escHtml(FiscalAdminI18n.t('common.delete')) + '">✕</button></td></tr>';
@@ -4397,8 +4752,9 @@
   /** ONLY way a catalogue product gets onto the order: the same product stays one line. */
   function addProductToCurrentOrder(p, qty) {
     if (!currentOrder) return; // the session ended while the scan was on its way
-    const price = Number(p.unit_price_gross);
+    let price = Number(p.unit_price_gross);
     let idx = currentOrder.lines.findIndex(ln => ln.product_code === p.product_code);
+    if (idx >= 0 && isRecovering()) price = currentOrder.lines[idx].price; // as typed from the original
     if (idx < 0) {
       idx = currentOrder.lines.push({ product_code: p.product_code, name: p.display_name, saft_name: p.saft_name, qty: 0 }) - 1;
     } else if (currentOrder.lines[idx].price !== price) {
@@ -4420,6 +4776,7 @@
 
   /** ONLY reset of the invoice form (buyer, type, payment, transport): every new order starts empty. */
   function resetOrderForm() {
+    syncRecoveryMode();
     ORDER_TEXT_FIELDS.concat('invTendered').forEach(id => { $('#' + id).value = ''; });
     clearTransferPrefill();
     clearTransportAddressInvalid();
@@ -4475,17 +4832,51 @@
     });
   }
 
-  function newBlankOrder() {
+  /** recovery: enter an original again, starting from what is already known of it. */
+  function newBlankOrder(recovery) {
+    const samePile = recovery && isRecovering() ? $('#docType').value : '';
     const rnd = Array.from(crypto.getRandomValues(new Uint8Array(6)), b => b.toString(16).padStart(2, '0')).join('');
     currentOrder = {
       lines: [],
       /** One id per order: a retry after a lost reply must not issue twice. */
-      requestId: 'req-order-' + Date.now() + '-' + rnd
+      requestId: 'req-order-' + Date.now() + '-' + rnd,
+      recovery: recovery || null
     };
     resetOrderForm();
+    if (samePile) setSelectValue($('#docType'), samePile);
     orderEntry.reset();
     renderOrderLines();
     saveOrderDraft();
+  }
+
+  /** The next original of the same pile: same kind and series, another number. */
+  function nextRecovery() {
+    if (!isRecovering()) return null;
+    const { source, type_code, series, date } = currentOrder.recovery;
+    return { source, type_code, series, date };
+  }
+
+  /** ONLY switch of the order page between issuing and recovering. */
+  function syncRecoveryMode() {
+    const on = isRecovering();
+    const title = $('#orderTitle');
+    title.dataset.i18n = on ? 'recover.title' : 'orders.new';
+    title.textContent = FiscalAdminI18n.t(title.dataset.i18n);
+    $('#orderRecoveryFields').classList.toggle('hidden', !on);
+    if (on) orderRecoveryFields.fill(currentOrder.recovery);
+    refreshLocalizedSelects();
+    markActiveNav();
+  }
+
+  /** The two navigation entries of the order page: an unfinished order of the other kind is asked about first. */
+  function openOrderPage(recover) {
+    if (recover && !(setupStatusCache.recovery_series_types || []).length) {
+      toast(FiscalAdminI18n.t('recover.need_series'), 'error');
+      return;
+    }
+    if (!currentOrder) openKeptOrder();
+    showView('order');
+    if (isRecovering() !== recover) replaceOrder(() => newBlankOrder(recover ? { source: 'M' } : null));
   }
 
   /** ONLY opener of the order page's order: the operator's unfinished one, else a new one. */
@@ -4571,12 +4962,20 @@
   }
 
   /** Enter in an order field: false keeps the cursor there. */
+  /** Unit price typed from an original, or 0. */
+  function readOrderPrice(el) {
+    const cents = parseMoneyCents(el.value);
+    return Number.isFinite(cents) && cents > 0 ? cents / 100 : 0;
+  }
+
   function commitOrderField(el) {
     let ok = true;
     if (el.hasAttribute('data-qty')) {
       ok = FiscalUI.parseQuantity(el.value) > 0;
       if (!ok) toast(FiscalAdminI18n.t('errors.bad_quantity'), 'error');
-    } else if (el.id === 'invNif') ok = assertCustomerNifOrToast(el.value);
+    } else if (el.hasAttribute('data-price')) ok = !!readOrderPrice(el);
+    else if ($('#orderRecoveryFields').contains(el)) return false; // several fields in a row
+    else if (el.id === 'invNif') ok = assertCustomerNifOrToast(el.value);
     else if (el.id === 'invTendered') ok = readCashTenderedOrToast($('#invPay'), el, orderCashTenderDue()).ok;
     else if ($('#grFields').contains(el)) return false; // several address fields in a row
     if (!ok) el.select();
@@ -4588,6 +4987,40 @@
     if (document.activeElement === pay) setSelectValue(pay, PAYMENT_METHODS[(pay.selectedIndex + 1) % PAYMENT_METHODS.length]);
     pay.focus();
   }
+
+  const recoveryOptions = {
+    t: FiscalAdminI18n.t, getLocale: () => FiscalAdminI18n.getLocale(),
+    today: () => FiscalUI.ymdInTimezone(new Date(), INVOICE_TZ)
+  };
+  const orderRecoveryFields = FiscalUI.createRecoveryFields($('#orderRecoveryFields'), Object.assign({}, recoveryOptions, {
+    docType: () => $('#docType').value,
+    onChange: () => {
+      if (!isRecovering()) return;
+      currentOrder.recovery = orderRecoveryFields.read();
+      saveOrderDraft();
+    }
+  }));
+  $('#docType').addEventListener('change', () => orderRecoveryFields.sync());
+
+  /** "This is an original entered again" in the note and receipt dialogs. */
+  function createRecoveryToggle(prefix, docType) {
+    const box = $('#' + prefix + 'Recover');
+    const fields = FiscalUI.createRecoveryFields($('#' + prefix + 'RecoverFields'), Object.assign({}, recoveryOptions, { docType, onChange: () => {} }));
+    const show = () => $('#' + prefix + 'RecoverFields').classList.toggle('hidden', !box.checked);
+    box.addEventListener('change', show);
+    return {
+      sync: fields.sync,
+      open: () => {
+        box.checked = false;
+        fields.fill({});
+        show();
+        $('#' + prefix + 'RecoverWrap').classList.toggle('hidden', !canRecoverType(setupStatusCache, docType()));
+      },
+      read: () => box.checked ? fields.read() : undefined
+    };
+  }
+  const adjustRecovery = createRecoveryToggle('adjust', () => adjustKind === 'debit' ? 'ND' : 'NC');
+  const receiptRecovery = createRecoveryToggle('receipt', () => 'RG');
 
   const orderEntry = FiscalUI.createOrderEntry({
     root: $('#view-order'), input: $('#orderScan'), list: $('#orderOptions'), missBox: $('#orderMisses'),
@@ -4633,6 +5066,7 @@
     $('#pSaft').value = '';
     $('#pPrice').value = '';
     $('#pVat').value = DEFAULT_PRODUCT_VAT;
+    void syncProductExemption('');
     setProductBarcodeRows([]);
   }
 
@@ -4642,6 +5076,7 @@
     $('#pSaft').value = p.saft_name || '';
     $('#pPrice').value = p.unit_price_gross || '';
     $('#pVat').value = productVatOrDefault(p.vat_rate);
+    syncProductExemption(p.tax_exemption_code || '').catch(reportError);
     setProductBarcodeRows((p.barcodes || []).map(b => ({ barcode: b.barcode, internal: b.kind === 'INTERNAL', is_primary: b.is_primary })));
   }
 
@@ -4689,12 +5124,14 @@
       saft_name: $('#pSaft').value.trim(),
       unit_price_gross: $('#pPrice').value.trim(),
       vat_rate: $('#pVat').value.trim(),
+      tax_exemption_code: $('#pExempt').value,
       create: productWorkbenchMode !== 'edit',
       barcodes: productBarcodeRows.map(b => ({ barcode: b.barcode, internal: b.internal }))
     };
   }
 
-  /** ONLY lock/unlock for product workbench fields (REMOTE_SYNC is view-only). */
+  /** ONLY lock/unlock for product workbench fields (REMOTE_SYNC is view-only, except the 0% reason,
+   *  which the restaurant system does not have). */
   function setProductFieldsLocked(locked) {
     ['pCode', 'pName', 'pSaft', 'pPrice', 'pVat', 'pBarcode'].forEach(id => {
       const el = $('#' + id);
@@ -4712,14 +5149,16 @@
     if (mode !== 'order') await refreshProducts().catch(() => {});
     const saveBtn = $('#btnSaveProduct');
     const readOnly = mode === 'edit' && product && product.source === 'REMOTE_SYNC';
+    const exemptionOnly = readOnly && product.vat_rate === '0.00';
+    exemptionOnlyProduct = exemptionOnly ? product.product_code : '';
     clearSAFTTextField(PRODUCT_SAFT_FIELDS);
     setProductFieldsLocked(readOnly);
-    saveBtn.classList.toggle('hidden', readOnly);
+    saveBtn.classList.toggle('hidden', readOnly && !exemptionOnly);
     if (mode === 'edit' && product) {
       $('#productPickerTitle').textContent = FiscalAdminI18n.t(readOnly ? 'picker.title.readonly' : 'picker.title.edit');
-      if (!readOnly) saveBtn.textContent = FiscalAdminI18n.t('common.save');
+      saveBtn.textContent = FiscalAdminI18n.t('common.save');
       fillProductFields(product);
-      $('#productFormHint').textContent = FiscalAdminI18n.t(readOnly ? 'picker.hint.readonly' : 'picker.hint.edit');
+      $('#productFormHint').textContent = FiscalAdminI18n.t(exemptionOnly ? 'picker.hint.exemption' : readOnly ? 'picker.hint.readonly' : 'picker.hint.edit');
     } else {
       $('#productPickerTitle').textContent = FiscalAdminI18n.t('products.new');
       saveBtn.textContent = FiscalAdminI18n.t(miss ? 'picker.save_add' : 'common.save');
@@ -4756,8 +5195,15 @@
     focusOrderScan();
   }
 
+  let exemptionOnlyProduct = ''; // code of the restaurant dish whose 0% reason is being set
+
   /** ONLY POST /local/v1/products writer from Admin UI. */
   async function saveProductFromFields() {
+    if (exemptionOnlyProduct) {
+      const row = await j('POST', '/local/v1/products/tax-exemption', { product_code: exemptionOnlyProduct, tax_exemption_code: $('#pExempt').value });
+      await refreshProducts();
+      return row;
+    }
     addTypedBarcode();
     const body = readProductFields();
     if (!body.product_code || !body.display_name || !body.unit_price_gross) {
@@ -4811,7 +5257,9 @@
     }
     tbody.innerHTML = list.map(p =>
       '<tr class="clickable" data-product-code="' + escHtml(p.product_code) + '"><td>' + escHtml(p.product_code) + '</td><td>' + escHtml(p.display_name) + '</td><td class="scanner-only">' + escHtml(productBarcodeSummary(p)) + '</td><td>' + escHtml(p.unit_price_gross) +
-        '</td><td>' + escHtml(fmtVatPercent(p.vat_rate)) + '</td></tr>'
+        '</td><td>' + escHtml(fmtVatPercent(p.vat_rate)) + (p.vat_rate !== '0.00' ? '' : p.tax_exemption_code
+          ? ' · ' + escHtml(p.tax_exemption_code)
+          : ' <span class="badge wait">' + escHtml(FiscalAdminI18n.t('product.exemption_missing')) + '</span>') + '</td></tr>'
     ).join('');
   }
 
@@ -4886,6 +5334,15 @@
     });
   }
 
+  /** ONLY step after a note, receipt or correction is issued: show the new document, not its original.
+   *  It is issued by now, so a failed read is reported and does not look like a failed issue. */
+  async function showIssuedDocument(documentId) {
+    try {
+      await refreshInvoices();
+      await openInvoiceDetail(documentId);
+    } catch (er) { reportError(er); }
+  }
+
   /** ONLY debit-note path for invoice detail drawer (full + partial). */
   async function debitInvoice(documentId, opts) {
     const sid = requireStation();
@@ -4895,7 +5352,8 @@
       request_id: adjustRequestId,
       station_id: sid,
       reason: reason,
-      debit_full: debitFull
+      debit_full: debitFull,
+      recovery: adjustRecovery.read()
     };
     if (!debitFull && opts.lines && opts.lines.length) body.lines = opts.lines;
     const res = await j('POST', '/local/v1/fiscal-documents/' + encodeURIComponent(documentId) + '/debit-notes', body);
@@ -4904,11 +5362,7 @@
     } else if (res.print_job_id) {
       await pollPrintJob(res.print_job_id, FiscalAdminI18n.t('adjust.toast.submitted_nd'));
     }
-    await refreshInvoices();
-    try {
-      const detail = await j('GET', '/local/v1/fiscal-documents/' + encodeURIComponent(documentId));
-      renderInvoiceDetailModal(Object.assign({}, invoiceListCache.find(i => i.document_id === documentId) || {}, detail));
-    } catch (_) { /* ignore */ }
+    await showIssuedDocument(res.document_id);
     return res;
   }
 
@@ -4921,7 +5375,8 @@
       request_id: adjustRequestId,
       station_id: sid,
       reason: reason,
-      credit_full: creditFull
+      credit_full: creditFull,
+      recovery: adjustRecovery.read()
     };
     if (!creditFull && opts.lines && opts.lines.length) body.lines = opts.lines;
     const res = await j('POST', '/local/v1/fiscal-documents/' + encodeURIComponent(documentId) + '/credit-notes', body);
@@ -4930,11 +5385,7 @@
     } else if (res.print_job_id) {
       await pollPrintJob(res.print_job_id, FiscalAdminI18n.t('adjust.toast.submitted_nc'));
     }
-    await refreshInvoices();
-    try {
-      const detail = await j('GET', '/local/v1/fiscal-documents/' + encodeURIComponent(documentId));
-      renderInvoiceDetailModal(Object.assign({}, invoiceListCache.find(i => i.document_id === documentId) || {}, detail));
-    } catch (_) { /* ignore */ }
+    await showIssuedDocument(res.document_id);
     return res;
   }
 
@@ -4946,7 +5397,8 @@
       station_id: sid,
       receive_full: !!opts.receive_full,
       payment_method: opts.payment_method || 'CASH',
-      reason: opts.reason || ''
+      reason: opts.reason || '',
+      recovery: receiptRecovery.read()
     };
     if (!body.receive_full) body.amount = opts.amount;
     const res = await j('POST', '/local/v1/fiscal-documents/' + encodeURIComponent(documentId) + '/receipts', body);
@@ -4955,11 +5407,7 @@
     } else if (res.print_job_id) {
       await pollPrintJob(res.print_job_id, FiscalAdminI18n.t('receipt.toast.submitted'));
     }
-    await refreshInvoices();
-    try {
-      const detail = await j('GET', '/local/v1/fiscal-documents/' + encodeURIComponent(documentId));
-      renderInvoiceDetailModal(Object.assign({}, invoiceListCache.find(i => i.document_id === documentId) || {}, detail));
-    } catch (_) { /* ignore */ }
+    await showIssuedDocument(res.document_id);
     return res;
   }
 
@@ -4985,6 +5433,7 @@
     pay.innerHTML = receiptPaymentOptionsHtml();
     pay.value = 'CASH';
     syncReceiptAmountWrap();
+    receiptRecovery.open();
     $('#receiptModal').classList.remove('hidden');
   }
 
@@ -5049,6 +5498,7 @@
     $('#adjustReason').placeholder = isDebit ? 'Ajuste' : 'Devolucao';
     setAdjustTab(isDebit ? 'partial' : 'full');
     renderAdjustLinesTable(detail);
+    adjustRecovery.open();
     $('#adjustModal').classList.remove('hidden');
   }
 
@@ -5322,7 +5772,7 @@
           '<td class="col-source">' + formatInvoiceOrderCell(inv) + '</td>' +
           '<td class="col-pay">' + formatInvoicePaymentLabel(inv) + '</td>' +
           '<td class="col-money">' + fmtMoney(inv.gross_total) + '</td>' +
-          '<td class="col-actions">' + invoiceRowActionsHtml(inv.document_id) + '</td></tr>'
+          '<td class="col-actions">' + invoiceRowActionsHtml(inv) + '</td></tr>'
       ).join('');
     }
     return list;
@@ -5382,6 +5832,12 @@
       focusOrderQuantity(badQty);
       return;
     }
+    const badPrice = isRecovering() ? currentOrder.lines.findIndex(ln => !(ln.price > 0)) : -1;
+    if (badPrice >= 0) {
+      toast(FiscalAdminI18n.t('recover.bad_price'), 'error');
+      $('#orderLines [data-price="' + badPrice + '"]').focus();
+      return;
+    }
     const sid = requireStation();
     const nif = $('#invNif').value.trim();
     if (!assertCustomerNifOrToast(nif)) return;
@@ -5389,11 +5845,12 @@
     const pay = $('#invPay').value.trim() || 'CASH';
     const docType = ($('#docType').value || DEFAULT_SALE_DOC);
     const isPf = docType === 'PF';
+    const isCm = docType === 'CM';
     const isGr = docType === 'GR';
     const isGt = docType === 'GT';
     let tender = { ok: true, tendered: '' };
     let shipFrom = null, shipTo = null, movementStart = '';
-    if (!isPf && !isGr && !isGt) {
+    if (!isPf && !isCm && !isGr && !isGt) {
       tender = readCashTenderedOrToast($('#invPay'), $('#invTendered'), orderCashTenderDue());
       if (!tender.ok) return;
       if (!confirmLargeChange(tender.tendered)) return;
@@ -5436,7 +5893,7 @@
       }
       // An untouched default (form open + 1 min) expires while the form is filled in: roll it forward.
       if (!movementStartTouched) refreshMovementStartDefaults();
-      movementStart = readMovementStart();
+      movementStart = isRecovering() && !movementStartTouched ? '' : readMovementStart(); // the original's, never now
       if (!movementStart) {
         const d = movementDatePicker.getValue();
         const t = movementTimePicker.getValue();
@@ -5453,7 +5910,7 @@
         toast(FiscalAdminI18n.t('gr.need_movement_start'), 'error');
         return;
       }
-      if (movementStartIsPast(movementStart)) {
+      if (!isRecovering() && movementStartIsPast(movementStart)) {
         toast(FiscalAdminI18n.t('errors.movement_start_past'), 'error');
         movementTimePicker.focus();
         return;
@@ -5493,13 +5950,16 @@
     }
     const lines = currentOrder.lines.map(ln => {
       if (ln.product_code) {
-        return { product_code: ln.product_code, quantity: String(ln.qty) };
+        const line = { product_code: ln.product_code, quantity: String(ln.qty) };
+        if (isRecovering()) line.unit_price_gross = String(ln.price);
+        return line;
       }
       const out = {
         display_name: ln.name,
         saft_name: ln.saft_name || ln.name,
         unit_price_gross: String(ln.price),
         vat_rate_percent: String(ln.vat || '23.00'),
+        tax_exemption_code: ln.exemption || '',
         quantity: String(ln.qty)
       };
       if (ln.before != null && ln.qty === ln.sourceQty) out.line_before_discount = ln.before.toFixed(2);
@@ -5518,7 +5978,9 @@
       expected_total: orderCashTenderDue().toFixed(2),
       lines
     };
+    if (isRecovering()) body.recovery = orderRecoveryFields.read();
     if (currentOrder.proformaId) body.proforma_id = currentOrder.proformaId;
+    if (currentOrder.consultaIds) body.consulta_ids = currentOrder.consultaIds;
     if (docType === 'FT' && linkedDeliveryNotes().length) {
       body.delivery_note_ids = linkedDeliveryNotes().map(n => n.document_id);
     }
@@ -5562,7 +6024,7 @@
       toast(FiscalAdminI18n.fmt('order.recent', { no: res.invoice_no || docType, total: fmtMoney(body.expected_total) }), 'success');
       return;
     }
-    newBlankOrder();
+    newBlankOrder(nextRecovery());
     addRecentInvoice({
       documentId: res.document_id,
       invoiceNo: res.invoice_no || docType,
@@ -5573,7 +6035,7 @@
     });
     orderEntry.unlock(true);
     orderEntry.focus();
-    if (isGt && body.movement_purpose === 'customer') {
+    if (isGt && body.movement_purpose === 'customer' && !body.recovery) {
       toast(FiscalAdminI18n.t('gt.customer_sale_hint'), 'info');
     }
   }
@@ -5629,6 +6091,7 @@
     }
     if (name === 'order') {
       if (!currentOrder) openKeptOrder();
+      markActiveNav();
       renderOrderLines();
       syncGrLinkPicker();
       focusOrderScan();
@@ -5647,6 +6110,8 @@
       initAuditLogPanel();
       await Promise.all([
         refreshSetupStatus({ autoSync: true }).catch(reportError),
+        refreshSeriesList().catch(reportError),
+        refreshBackups().catch(reportError),
         refreshOperatorsPanel().catch(() => {}),
         refreshAuditLog().catch(() => {}),
         loadPrinterStations().catch(() => {}),
@@ -5665,6 +6130,12 @@
     chrome.hidden = name !== 'invoices' && name !== 'order';
   }
 
+  function markActiveNav(view) {
+    const name = view || currentViewName();
+    const shown = name === 'order' && isRecovering() ? 'recover' : name;
+    $$('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.nav === shown));
+  }
+
   /** ONLY view switch: chrome + visibility, then loadViewData. Always returns a Promise. */
   async function showView(name) {
     if (name === 'settings' && !canAccessSettings()) {
@@ -5674,7 +6145,7 @@
     $$('.view').forEach(v => v.classList.add('hidden'));
     const el = $('#view-' + name);
     if (el) el.classList.remove('hidden');
-    $$('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.nav === name));
+    markActiveNav(name);
     if (name === 'settings') {
       document.querySelector('.main').classList.add('settings-page');
     } else {
@@ -5698,7 +6169,7 @@
     return mode === 'retail' || (kept && kept.order.lines.length) ? 'order' : 'invoices';
   }
 
-  async function enterApp() {
+  async function enterApp(loginPin) {
     const op = loggedInOperator || {};
     const displayName = op.display_name || FiscalAdminI18n.t('common.operator');
     $('#operatorName').textContent = displayName;
@@ -5719,6 +6190,10 @@
         reportError(e);
         return;
       }
+      if (e && e.error === 'pin_change_required') {
+        openChangePinModal(loginPin || '');
+        return;
+      }
     }
     await ensureSetupStatus();
     applyMode();
@@ -5727,6 +6202,7 @@
     await showView(landingView());
     revealAppShell();
     focusOrderScan();
+    refreshClockNotice();
     loadPrinterStations().catch(() => {});
     refreshEffectivePrintStation().catch(() => {});
     ensureCustomerCatalog().catch(() => {});
@@ -6051,9 +6527,10 @@
     if (!/^\d{6}$/.test(pin)) { toast(FiscalAdminI18n.t('login.toast.pin_need'), 'error'); return; }
     try {
       loggedInOperator = await j('POST', '/local/v1/setup/login', { operator_id: operatorId, pin });
+      const typed = pin;
       pin = '';
       $$('#pinDots i').forEach(d => d.classList.remove('on'));
-      await enterApp();
+      await enterApp(typed);
     } catch (e) {
       reportError(e);
       pin = '';
@@ -6071,12 +6548,13 @@
     $$('#pinDots i').forEach((d, i) => d.classList.toggle('on', i < pin.length));
     if (pin.length === 6 && /^\d$/.test(k)) setTimeout(() => void tryLogin(), 200);
   }
+  $('#pVat').onchange = () => { syncProductExemption('').catch(reportError); };
   $('#pinPad').addEventListener('click', e => {
     const btn = e.target.closest('button[data-k]');
     if (btn) pressPinKey(btn.dataset.k);
   });
   document.addEventListener('keydown', e => {
-    if (appShellIsOn() || $('#loginExisting').classList.contains('hidden')) return;
+    if (appShellIsOn() || topOpenModalBackdrop() || $('#loginExisting').classList.contains('hidden')) return;
     if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || e.target.tagName === 'INPUT') return;
     const k = e.key === 'Enter' ? 'OK' : e.key;
     if (!/^(\d|OK|Backspace)$/.test(k)) return;
@@ -6101,7 +6579,7 @@
   }
 
   $('#btnChangePin').onclick = () => openChangePinModal();
-  $('#btnChangePinCancel').onclick = () => closeChangePinModal();
+  $('#btnChangePinCancel').onclick = () => cancelChangePin();
   $('#btnChangePinSubmit').onclick = () => withBusy($('#btnChangePinSubmit'), FiscalAdminI18n.t('common.saving'), async () => {
     await submitChangePin();
   });
@@ -6118,7 +6596,11 @@
       return;
     }
     const nav = e.target.closest('[data-nav]');
-    if (nav && !nav.dataset.goto) { showView(nav.dataset.nav); return; }
+    if (nav && !nav.dataset.goto) {
+      if (nav.dataset.nav === 'order' || nav.dataset.nav === 'recover') openOrderPage(nav.dataset.nav === 'recover');
+      else showView(nav.dataset.nav);
+      return;
+    }
     const goto = e.target.closest('[data-goto]');
     if (goto) {
       showView(goto.dataset.goto);
@@ -6149,10 +6631,11 @@
   });
 
   $('#orderLines').addEventListener('input', e => {
-    const inp = e.target.closest('[data-qty]');
+    const inp = e.target.closest('[data-qty], [data-price]');
     if (!inp || !currentOrder) return;
-    const ln = currentOrder.lines[Number(inp.dataset.qty)];
-    ln.qty = FiscalUI.parseQuantity(inp.value) || 0;
+    const ln = currentOrder.lines[Number(inp.dataset.qty || inp.dataset.price)];
+    if (inp.dataset.price) ln.price = readOrderPrice(inp);
+    else ln.qty = FiscalUI.parseQuantity(inp.value) || 0;
     syncOrderLineRow(inp.closest('tr'), ln);
   });
   $('#orderLines').addEventListener('focusin', e => {
@@ -6224,9 +6707,10 @@
     if (!btn._receiptDocId || !detail) return;
     openReceiptModal(detail);
   };
-  /** ONLY "issue FT from an issued PF / GR" builder: a new manual order with the source's original
-   *  lines (quantity, gross unit price, IVA from detail.item_lines), buyer prefilled, doc type FT;
-   *  link = { proformaId } or { deliveryNotes }. */
+  /** ONLY "issue a sale from an issued PF / CM / GR" builder: a new manual order with the source's original
+   *  lines (quantity, gross unit price, IVA from detail.item_lines), buyer prefilled, doc type FT (from a
+   *  CM: the usual FS, or FT with a buyer NIF);
+   *  link = { proformaId }, { consultaIds } or { deliveryNotes }. */
   function startOrderFromDocument(inv, link) {
     closeInvoiceDetail();
     replaceOrder(() => fillOrderFromDocument(inv, link));
@@ -6238,16 +6722,21 @@
       saft_name: ln.saft_name,
       price: Number(ln.unit_price_gross),
       vat: ln.vat_rate_percent,
+      exemption: ln.tax_exemption_code || '',
       qty: Number(ln.quantity),
       sourceQty: Number(ln.quantity),
       before: Number(ln.line_before_discount),
       discount: Number(ln.discount_amount)
     }));
-    Object.assign(currentOrder, link);
+    Object.assign(currentOrder, link, {
+      sourceNo: inv.invoice_no,
+      sourceShare: inv.remaining_to_invoice ? [inv.invoiced_gross_total, inv.remaining_to_invoice] : null
+    });
     const c = inv.customer || {};
     $('#invNif').value = isIdentifiedNif(c.tax_id) ? c.tax_id : '';
     $('#invName').value = c.company_name && c.company_name !== 'Consumidor Final' ? c.company_name : '';
-    setSelectValue($('#docType'), 'FT');
+    if (inv.document_type === 'CM') syncSaleDocTypeSuggestion($('#docType'), $('#invNif'));
+    else setSelectValue($('#docType'), 'FT');
     syncRecipientVatFromNif();
     saveOrderDraft();
     showView('order');
@@ -6255,6 +6744,10 @@
   $('#btnInvoiceDetailIssueFromPf').onclick = () => {
     const inv = $('#btnInvoiceDetailIssueFromPf')._sourceDetail;
     if (inv) startOrderFromDocument(inv, { proformaId: inv.document_id });
+  };
+  $('#btnInvoiceDetailIssueFromCm').onclick = () => {
+    const inv = $('#btnInvoiceDetailIssueFromCm')._sourceDetail;
+    if (inv) startOrderFromDocument(inv, { consultaIds: [inv.document_id] });
   };
   $('#btnInvoiceDetailIssueFromGr').onclick = () => {
     const inv = $('#btnInvoiceDetailIssueFromGr')._sourceDetail;
@@ -6265,18 +6758,23 @@
     }] });
   };
   $('#btnInvoiceDetailAnnulPf').onclick = () => {
-    const docId = $('#btnInvoiceDetailAnnulPf')._pfDocId;
-    if (!docId) return;
+    const inv = $('#btnInvoiceDetailAnnulPf')._annulDetail;
+    if (!inv) return;
+    const docId = inv.document_id;
+    const requestId = 'annul-' + docId + '-' + Date.now(); // one per opened dialog: a second click is a retry
+    const hintKey = isAdjustableOriginal(inv.document_type) ? 'annul.sale_hint' : { NC: 'annul.nc_hint', ND: 'annul.nd_hint', RG: 'annul.rg_hint' }[inv.document_type];
     openConfirmAction({
-      title: FiscalAdminI18n.t('action.annul_pf'),
-      body: '',
+      title: FiscalAdminI18n.t('action.annul_pf') + ' ' + inv.invoice_no,
+      body: hintKey ? FiscalAdminI18n.t(hintKey) + (inv.saft_exported ? ' ' + FiscalAdminI18n.t('annul.saft_exported') : '') : '',
       withReason: true,
-      reasonPlaceholder: 'Cancelado',
+      reasonPlaceholder: isAdjustableOriginal(inv.document_type) ? 'Venda não realizada' : hintKey ? 'Emitido por engano' : 'Cancelado',
+      checkLabel: hintKey ? FiscalAdminI18n.t('annul.original_recovered') : '',
       onConfirm: async (reason) => {
         await withBusy($('#btnInvoiceDetailAnnulPf'), FiscalAdminI18n.t('common.submitting'), async () => {
           await j('POST', '/local/v1/fiscal-documents/' + encodeURIComponent(docId) + '/annul', {
-            request_id: 'annul-pf-' + Date.now(),
-            reason: reason
+            request_id: requestId,
+            reason: reason,
+            original_recovered: !!hintKey // ticked, or the dialog does not confirm
           });
           toast(FiscalAdminI18n.t('action.annul_pf_ok'), 'success');
           closeInvoiceDetail();
@@ -6285,6 +6783,46 @@
       }
     });
   };
+
+  let correctTarget = null; // { inv, requestId }
+  function openCorrectModal(inv) {
+    correctTarget = { inv, requestId: 'correct-' + inv.document_id + '-' + Date.now() };
+    $('#correctNif').value = isIdentifiedNif(inv.customer_tax_id) ? inv.customer_tax_id : '';
+    $('#correctName').value = inv.customer_name === 'Consumidor Final' ? '' : inv.customer_name || '';
+    $('#correctReason').value = '';
+    $('#correctSaftHint').classList.toggle('hidden', !inv.saft_exported);
+    $('#correctModal').classList.remove('hidden');
+    $('#correctNif').focus();
+    $('#correctNif').select();
+  }
+  function closeCorrectModal() {
+    correctTarget = null;
+    $('#correctModal').classList.add('hidden');
+  }
+  async function submitCorrectSale() {
+    if (!correctTarget) return;
+    const { inv, requestId } = correctTarget;
+    const nif = $('#correctNif').value.trim();
+    if (!assertCustomerNifOrToast(nif)) return;
+    const reason = $('#correctReason').value.trim();
+    if (!reason) {
+      toast(FiscalAdminI18n.t('correct.reason_need'), 'error');
+      $('#correctReason').focus();
+      return;
+    }
+    const res = await j('POST', '/local/v1/fiscal-documents/' + encodeURIComponent(inv.document_id) + '/correct', {
+      request_id: requestId, station_id: requireStation(), reason, customer_nif: nif, customer_name: $('#correctName').value.trim()
+    });
+    closeCorrectModal();
+    toast(FiscalAdminI18n.fmt('correct.ok', { old: inv.invoice_no, no: res.invoice_no }), 'success');
+    await showIssuedDocument(res.document_id);
+  }
+  $('#btnInvoiceDetailCorrect').onclick = () => {
+    const inv = $('#btnInvoiceDetailCorrect')._correctDetail;
+    if (inv) openCorrectModal(inv);
+  };
+  $('#btnCorrectCancel').onclick = closeCorrectModal;
+  $('#btnCorrectSubmit').onclick = () => withBusy($('#btnCorrectSubmit'), FiscalAdminI18n.t('common.submitting'), submitCorrectSale);
 
   $('#receiptFull').onchange = () => syncReceiptAmountWrap();
   $('#btnReceiptCancel').onclick = () => closeReceiptModal();
@@ -6331,7 +6869,7 @@
   });
 
   $('#btnIssueInvoice').onclick = startIssue;
-  $('#btnOrderClear').onclick = () => replaceOrder(newBlankOrder);
+  $('#btnOrderClear').onclick = () => replaceOrder(() => newBlankOrder(nextRecovery()));
   ['input', 'change'].forEach(ev => $('#view-order').addEventListener(ev, saveOrderDraft));
   $('#orderRecent').addEventListener('click', e => {
     const btn = e.target.closest('button');
@@ -6491,6 +7029,7 @@
   $('#seriesFs').value = 'FS' + y + 'DEMO01';
   $('#seriesFr').value = 'FR' + y + 'DEMO01';
   $('#seriesRg').value = 'RG' + y + 'DEMO01';
+  $('#seriesCm').value = 'CM' + y + 'DEMO01';
   $('#seriesPf').value = 'PF' + y + 'DEMO01';
   $('#seriesGr').value = 'GR' + y + 'DEMO01';
   if ($('#seriesGt')) $('#seriesGt').value = 'GT' + y + 'DEMO01';
@@ -6590,15 +7129,16 @@
     await saveATCredentialsSettings($('#btnAT'));
   });
 
-  $('#btnSeries').onclick = () => registerSeries($('#btnSeries'), '#series', 'FT', 'FT');
-  $('#btnSeriesFs').onclick = () => registerSeries($('#btnSeriesFs'), '#seriesFs', 'FS', 'FS');
-  $('#btnSeriesFr').onclick = () => registerSeries($('#btnSeriesFr'), '#seriesFr', 'FR', 'FR');
-  $('#btnSeriesNc').onclick = () => registerSeries($('#btnSeriesNc'), '#seriesNc', 'NC', 'NC');
-  $('#btnSeriesNd').onclick = () => registerSeries($('#btnSeriesNd'), '#seriesNd', 'ND', 'ND');
-  $('#btnSeriesRg').onclick = () => registerSeries($('#btnSeriesRg'), '#seriesRg', 'RG', 'RG');
-  $('#btnSeriesPf').onclick = () => registerSeries($('#btnSeriesPf'), '#seriesPf', 'PF', 'PF');
-  $('#btnSeriesGr').onclick = () => registerSeries($('#btnSeriesGr'), '#seriesGr', 'GR', 'GR');
-  $('#btnSeriesGt').onclick = () => registerSeries($('#btnSeriesGt'), '#seriesGt', 'GT', 'GT');
+  $('#btnSeries').onclick = () => registerSeries($('#btnSeries'), '#series', 'FT');
+  $('#btnSeriesFs').onclick = () => registerSeries($('#btnSeriesFs'), '#seriesFs', 'FS');
+  $('#btnSeriesFr').onclick = () => registerSeries($('#btnSeriesFr'), '#seriesFr', 'FR');
+  $('#btnSeriesNc').onclick = () => registerSeries($('#btnSeriesNc'), '#seriesNc', 'NC');
+  $('#btnSeriesNd').onclick = () => registerSeries($('#btnSeriesNd'), '#seriesNd', 'ND');
+  $('#btnSeriesRg').onclick = () => registerSeries($('#btnSeriesRg'), '#seriesRg', 'RG');
+  $('#btnSeriesCm').onclick = () => registerSeries($('#btnSeriesCm'), '#seriesCm', 'CM');
+  $('#btnSeriesPf').onclick = () => registerSeries($('#btnSeriesPf'), '#seriesPf', 'PF');
+  $('#btnSeriesGr').onclick = () => registerSeries($('#btnSeriesGr'), '#seriesGr', 'GR');
+  $('#btnSeriesGt').onclick = () => registerSeries($('#btnSeriesGt'), '#seriesGt', 'GT');
 
   function syncGtPurposeUI() {
     const purpose = ($('#invMovementPurpose') && $('#invMovementPurpose').value) || 'transfer';
@@ -6694,6 +7234,7 @@
   }
   /** ONLY renderer of linked chips + the buyer's collapsible candidate list. */
   function renderGrLinks(buyer, error) {
+    renderOrderSource();
     const linked = linkedDeliveryNotes();
     $('#invGrLinked').innerHTML = linked.map(n =>
       '<span class="gr-link-chip">' + escHtml(n.invoice_no) +
@@ -6737,6 +7278,10 @@
     $('#docType').addEventListener('change', syncGrLinkPicker);
     $('#docType').addEventListener('change', syncGrFieldsVisibility);
     syncGrFieldsVisibility();
+    // A CM is shown before anybody pays.
+    const syncPayRow = () => $('#invPayRow').classList.toggle('hidden', $('#docType').value === 'CM');
+    $('#docType').addEventListener('change', syncPayRow);
+    syncPayRow();
   }
   const PT_POSTAL_RE = /^\d{4}-\d{3}$/;
   /** ONLY reader of a GR/GT load/unload point group (street / city / postal).
@@ -6794,7 +7339,7 @@
   const movementDatePicker = FiscalUI.createDatePicker('#invMovementDate', {
     onChange: function () { movementStartTouched = true; },
     value: FiscalUI.ymdInTimezone(new Date(), INVOICE_TZ),
-    min: FiscalUI.ymdInTimezone(new Date(), INVOICE_TZ),
+    min: () => isRecovering() ? '' : FiscalUI.ymdInTimezone(new Date(), INVOICE_TZ),
     getLocale: function () {
       return (typeof FiscalAdminI18n !== 'undefined' && FiscalAdminI18n.getLocale) ? FiscalAdminI18n.getLocale() : 'zh';
     },
@@ -6838,16 +7383,18 @@
   }
 
   /** ONLY Admin path to POST /local/v1/setup/series/register. */
-  async function registerSeries(btn, inputId, docType, label) {
+  async function registerSeries(btn, inputId, docType, purpose) {
     await withBusy(btn, FiscalAdminI18n.t('common.registering'), async () => {
       const code = ($(inputId).value || '').trim();
       const res = await j('POST', '/local/v1/setup/series/register', {
         series_code: code,
         document_type: docType,
+        purpose: purpose,
         fiscal_year: y
       });
       applySetupStatusFromResponse(res);
-      const shown = res.series_code || code || '';
+      await refreshSeriesList();
+      const shown = res.registered_series_code;
       if (res.idempotent_hit) {
         toast(FiscalAdminI18n.fmt('settings.series.reg_hit', { type: docType, code: shown }), 'success');
       } else {
@@ -6855,6 +7402,100 @@
       }
     });
   }
+
+  let seriesList = [];
+  /** ONLY loader of the series table (settings). Whoever may not register series does not see it. */
+  async function refreshSeriesList() {
+    if (!canManageProvisioning()) return;
+    seriesList = (await j('GET', '/local/v1/setup/series')).series;
+    renderSeriesList();
+  }
+  function seriesCodeTaken(code) {
+    return seriesList.some(s => s.series_code.toLowerCase() === code.trim().toLowerCase());
+  }
+  /** First free code: a closed series keeps its own for good. */
+  function suggestSeriesCode(base) {
+    let n = 1;
+    while (seriesCodeTaken(base + String(n).padStart(2, '0'))) n++;
+    return base + String(n).padStart(2, '0');
+  }
+  /** A type without an active series is offered a code that can still be registered. */
+  function suggestFreeSeriesCodes() {
+    $$('.series-card input').forEach(inp => {
+      const type = inp.closest('.series-card').dataset.series.toUpperCase();
+      if (!inp.readOnly && seriesCodeTaken(inp.value)) inp.value = suggestSeriesCode(type + y + 'N');
+    });
+  }
+  function suggestRecoverySeriesCode() {
+    $('#recoverySeriesCode').value = suggestSeriesCode('R' + $('#recoverySeriesType').value + y);
+  }
+  /** Highest number known to have been issued; a restored database may hold fewer. */
+  function seriesLastNumber(s) {
+    return s.closed_last_number || Math.max(s.last_number, s.issued_last_number || 0);
+  }
+  function seriesStatusHtml(s) {
+    if (s.status === 'ACTIVE') return '<span class="status-pill ok">' + escHtml(FiscalAdminI18n.t('series.active')) + '</span>';
+    if (s.status !== 'CLOSED') return '<span class="status-pill annulled">' + escHtml(FiscalAdminI18n.t('series.stopped')) + '</span><div class="hint">' +
+      escHtml(FiscalAdminI18n.t('series.stopped_hint')) + '</div>';
+    return '<span class="status-pill invoiced">' + escHtml(FiscalAdminI18n.t('series.closed')) + '</span><div class="hint">' +
+      escHtml(formatMdHms(s.closed_at) + ' · ' + s.closed_reason) + '</div>' +
+      (s.at_pending ? '<div class="hint">' + escHtml(FiscalAdminI18n.t('series.at_pending')) + '</div>' : '');
+  }
+  function renderSeriesList() {
+    $('#seriesTbody').innerHTML = seriesList.map((s, i) => '<tr><td>' + escHtml(s.series_code) + '</td><td>' + escHtml(s.document_type) +
+      (s.purpose === 'recovery' ? ' · ' + escHtml(FiscalAdminI18n.t('recover.nav')) : '') + '</td><td>' + seriesLastNumber(s) +
+      '</td><td>' + seriesStatusHtml(s) + '</td><td class="col-actions">' + (s.status !== 'CLOSED' || s.at_pending
+        ? '<button type="button" class="secondary btn-sm" data-close-series="' + i + '">' +
+          escHtml(FiscalAdminI18n.t(s.at_pending ? 'series.tell_at' : 'series.close')) + '</button>' : '') + '</td></tr>').join('') ||
+      '<tr><td colspan="5" class="hint">' + escHtml(FiscalAdminI18n.t('series.none')) + '</td></tr>';
+    suggestFreeSeriesCodes();
+    const type = $('#recoverySeriesType');
+    type.innerHTML = saleDocTypeOptionsHtml(type.value || 'FT', INVOICE_LIST_DOC_TYPE_CATALOG);
+    if (!$('#recoverySeriesCode').value || seriesCodeTaken($('#recoverySeriesCode').value)) suggestRecoverySeriesCode();
+  }
+  $('#recoverySeriesType').onchange = suggestRecoverySeriesCode;
+  $('#btnRecoverySeries').onclick = () => registerSeries($('#btnRecoverySeries'), '#recoverySeriesCode', $('#recoverySeriesType').value, 'recovery');
+  $('#seriesTbody').onclick = e => {
+    const btn = e.target.closest('[data-close-series]');
+    if (btn) openCloseSeriesModal(seriesList[Number(btn.dataset.closeSeries)]);
+  };
+
+  let closingSeries = null;
+  /** Also tells AT again about a series that is already closed here. */
+  function openCloseSeriesModal(s) {
+    closingSeries = s;
+    const closed = s.status === 'CLOSED';
+    $('#closeSeriesTitle').textContent = FiscalAdminI18n.t(closed ? 'series.tell_at' : 'series.close') + ' ' + s.series_code;
+    $('#closeSeriesWarn').textContent = FiscalAdminI18n.fmt(closed ? 'series.tell_at_hint' : 'series.close_warn', { type: s.document_type });
+    $('#closeSeriesReason').value = s.closed_reason || '';
+    $('#closeSeriesReason').readOnly = closed;
+    $('#closeSeriesLast').value = seriesLastNumber(s);
+    $('#closeSeriesLast').readOnly = closed;
+    $('#closeSeriesPin').value = '';
+    const submit = $('#btnCloseSeriesSubmit');
+    submit.dataset.i18n = closed ? 'series.tell_at' : 'series.close_submit';
+    submit.textContent = FiscalAdminI18n.t(submit.dataset.i18n);
+    $('#closeSeriesModal').classList.remove('hidden');
+    $(closed ? '#closeSeriesPin' : '#closeSeriesReason').focus();
+  }
+  function closeCloseSeriesModal() {
+    closingSeries = null;
+    $('#closeSeriesPin').value = '';
+    $('#closeSeriesModal').classList.add('hidden');
+  }
+  $('#btnCloseSeriesCancel').onclick = closeCloseSeriesModal;
+  $('#btnCloseSeriesSubmit').onclick = () => withBusy($('#btnCloseSeriesSubmit'), FiscalAdminI18n.t('common.submitting'), async () => {
+    const last = $('#closeSeriesLast').value.trim();
+    if (!/^\d{1,10}$/.test(last)) throw { error: 'series_last_number_invalid' };
+    const res = await j('POST', '/local/v1/setup/series/close', {
+      series_code: closingSeries.series_code, reason: $('#closeSeriesReason').value.trim(), pin: $('#closeSeriesPin').value.trim(), last_number: Number(last)
+    });
+    closeCloseSeriesModal();
+    if (res.at === 'failed') toast(FiscalAdminI18n.fmt('series.closed_at_failed', { code: res.series.series_code, why: res.at_error }), 'error');
+    else toast(FiscalAdminI18n.fmt(res.at === 'told' ? 'series.closed_ok' : 'series.closed_local', { code: res.series.series_code }), 'success');
+    await Promise.all([refreshSetupStatus(), refreshSeriesList()]);
+  });
+
   $('#btnActCloud').onclick = async () => {
     await withBusy($('#btnActCloud'), FiscalAdminI18n.t('common.processing'), async () => {
       await syncActivateFromCloud();
@@ -7204,7 +7845,10 @@
       case 'adjustConfirmModal': closeAdjustConfirmModal(); break;
       case 'receiptModal': closeReceiptModal(); break;
       case 'confirmActionModal': closeConfirmActionModal(); break;
-      case 'changePinModal': closeChangePinModal(); break;
+      case 'correctModal': closeCorrectModal(); break;
+      case 'closeSeriesModal': closeCloseSeriesModal(); break;
+      case 'restoreModal': closeRestoreModal(); break;
+      case 'changePinModal': cancelChangePin(); break;
       case 'operatorFormModal': closeOperatorFormModal(); break;
       case 'operatorResetPinModal': closeOperatorResetPinModal(); break;
       case 'productPicker': closeProductWorkbench(); break;
@@ -7230,6 +7874,7 @@
     closeListRowMenu();
   });
   $('#btnConfirmActionCancel').onclick = () => closeConfirmActionModal();
+  $('#btnClockNotice').onclick = () => confirmClock().catch(reportError);
   if ($('#confirmActionReason')) {
     $('#confirmActionReason').addEventListener('input', () => syncConfirmActionReasonCount());
   }
@@ -7253,10 +7898,75 @@
     await bootstrapOwnerAndLogin($('#loginBootstrapName').value, $('#loginBootstrapPin').value);
   });
 
+  const BACKUPS_SHOWN = 8;
+  let backups = null, backupsAll = false, restoringBackup = null;
+  async function refreshBackups() {
+    if (!canManageProvisioning()) return;
+    showBackups(await j('GET', '/local/v1/setup/backups'));
+  }
+  function showBackups(b) {
+    backups = b;
+    if (document.activeElement !== $('#backupSecond')) $('#backupSecond').value = b.second_folder;
+    renderBackups();
+  }
+  function renderBackups() {
+    if (!backups) return;
+    const t = FiscalAdminI18n.t;
+    $('#backupLast').textContent = t('backup.last') + ': ' + (backups.last_backup ? formatMdHms(backups.last_backup) : t('backup.never')) +
+      (backups.last_error ? ' · ' + t('db.backup_late') : '');
+    $('#backupFolder').textContent = t('backup.folder') + ': ' + backups.folder;
+    $('#backupSecondHint').textContent = backups.second_error ? t('backup.second_failed') : backups.second_folder ? '' : t('backup.second_missing');
+    const files = backupsAll ? backups.files : backups.files.slice(0, BACKUPS_SHOWN);
+    $('#backupTbody').innerHTML = files.map((f, i) => '<tr><td>' + escHtml(backupTime(f)) + '</td><td>' + escHtml(t('backup.kind.' + (f.kind || 'manual'))) +
+      '</td><td>' + (f.bytes / 1048576).toFixed(1) + ' MB</td><td class="col-actions"><button type="button" class="secondary btn-sm" data-restore="' + i + '">' +
+      escHtml(t('backup.restore')) + '</button></td></tr>').join('') || '<tr><td colspan="4" class="hint">' + escHtml(t('backup.never')) + '</td></tr>';
+    $('#btnBackupAll').classList.toggle('hidden', files.length === backups.files.length);
+    $('#btnBackupAll').textContent = FiscalAdminI18n.fmt('backup.show_all', { n: backups.files.length });
+    $('#backupHistoryTitle').textContent = FiscalAdminI18n.fmt('backup.history', { n: backups.restores });
+    $('#backupHistory').innerHTML = backups.events.map(e => '<li style="white-space:pre-line">' + escHtml(backupTime(e) + ' ' + dbEventText(e)) + '</li>').join('') ||
+      '<li class="hint">' + escHtml(t('backup.history_empty')) + '</li>';
+  }
+  /** With the year: these records are kept for good. */
+  function backupTime(x) {
+    return new Intl.DateTimeFormat('en-GB', { timeZone: INVOICE_TZ, dateStyle: 'short', timeStyle: 'medium' }).format(new Date(x.at));
+  }
+  $('#btnBackupAll').onclick = () => { backupsAll = true; renderBackups(); };
+  $('#btnBackupSecond').onclick = () => withBusy($('#btnBackupSecond'), FiscalAdminI18n.t('common.saving'), async () => {
+    showBackups(await j('PUT', '/local/v1/setup/backup-folder', { folder: $('#backupSecond').value.trim() }));
+    if (backups.second_error) throw { text: FiscalAdminI18n.t('backup.second_failed') };
+    toast(FiscalAdminI18n.t(backups.second_folder ? 'backup.second_ok' : 'backup.second_off'), 'success');
+  });
+  $('#backupTbody').onclick = e => {
+    const btn = e.target.closest('[data-restore]');
+    if (!btn) return;
+    restoringBackup = backups.files[Number(btn.dataset.restore)];
+    $('#restoreTitle').textContent = FiscalAdminI18n.fmt('backup.restore_title', { time: backupTime(restoringBackup) });
+    $('#restoreReason').value = '';
+    $('#restorePin').value = '';
+    $('#restoreModal').classList.remove('hidden');
+    $('#restoreReason').focus();
+  };
+  function closeRestoreModal() {
+    restoringBackup = null;
+    $('#restorePin').value = '';
+    $('#restoreModal').classList.add('hidden');
+  }
+  $('#btnRestoreCancel').onclick = closeRestoreModal;
+  $('#btnRestoreSubmit').onclick = () => withBusy($('#btnRestoreSubmit'), FiscalAdminI18n.t('backup.restarting'), async () => {
+    await j('POST', '/local/v1/setup/restore', { name: restoringBackup.name, reason: $('#restoreReason').value.trim(), pin: $('#restorePin').value.trim() });
+    // The program answers again once the database was replaced and checked.
+    for (let i = 0; i < 90; i++) {
+      await new Promise(done => setTimeout(done, i ? 1000 : 2500));
+      try { if ((await fetch('/local/v1/health', { cache: 'no-store' })).ok) { location.reload(); return; } } catch (_) { /* still down */ }
+    }
+    throw { text: FiscalAdminI18n.t('backup.restart_slow') };
+  });
+
   $('#btnFiscalBackup').onclick = () => withBusy($('#btnFiscalBackup'), FiscalAdminI18n.t('common.backing_up'), async () => {
     const res = await j('POST', '/local/v1/setup/backup', {});
     toast(FiscalAdminI18n.fmt('settings.advanced.backup_toast', { path: res.backup_path || '' }), 'success');
     $('#integrityResult').textContent = FiscalAdminI18n.fmt('settings.advanced.backup_line', { path: res.backup_path || '', bytes: res.bytes || 0 });
+    await refreshBackups();
   });
 
   $('#btnIntegrityVerify').onclick = () => withBusy($('#btnIntegrityVerify'), FiscalAdminI18n.t('common.verifying'), async () => {
@@ -7275,7 +7985,7 @@
         });
     $('#integrityResult').textContent = msg;
     toast(msg, res.ok ? 'success' : 'error');
-    await refreshSetupStatus();
+    await Promise.all([refreshSetupStatus(), refreshBackups(), refreshSeriesList()]);
   });
 
   $('#btnPrepareSwap').onclick = () => {

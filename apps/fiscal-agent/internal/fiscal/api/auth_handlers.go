@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 
+	"farvoo-fiscal-agent/internal/fiscal/refusal"
 	"farvoo-fiscal-agent/internal/fiscal/store"
 )
 
@@ -59,6 +60,21 @@ func handleBootstrapOwner(w http.ResponseWriter, r *http.Request, deps HandlerDe
 	writeJSON(w, http.StatusOK, map[string]any{"operator_id": id})
 }
 
+// writePINErr answers a refused PIN; false: err is something else and nothing was written.
+func writePINErr(w http.ResponseWriter, err error, mismatchCode string) bool {
+	switch {
+	case errors.Is(err, store.ErrIPRateLimited):
+		writeErr(w, http.StatusTooManyRequests, "ip_rate_limited", "too many failed attempts")
+	case errors.Is(err, store.ErrOperatorLocked):
+		writeErr(w, http.StatusTooManyRequests, "operator_locked", "too many failed attempts")
+	case errors.Is(err, store.ErrPINMismatch), errors.Is(err, store.ErrInvalidPIN):
+		writeErr(w, http.StatusUnauthorized, mismatchCode, "invalid pin")
+	default:
+		return false
+	}
+	return true
+}
+
 func handleLogin(w http.ResponseWriter, r *http.Request, deps HandlerDeps) {
 	var body struct {
 		OperatorID string `json:"operator_id"`
@@ -76,12 +92,7 @@ func handleLogin(w http.ResponseWriter, r *http.Request, deps HandlerDeps) {
 	sess, err := deps.Fiscal.LoginOperator(r.Context(), deps.StoreID, opID, body.PIN, store.ClientIPFromRemoteAddr(r.RemoteAddr))
 	if err != nil {
 		switch {
-		case errors.Is(err, store.ErrIPRateLimited):
-			writeErr(w, http.StatusTooManyRequests, "ip_rate_limited", "too many failed attempts")
-		case errors.Is(err, store.ErrOperatorLocked):
-			writeErr(w, http.StatusTooManyRequests, "operator_locked", "too many failed attempts")
-		case errors.Is(err, store.ErrPINMismatch), errors.Is(err, store.ErrInvalidPIN):
-			writeErr(w, http.StatusUnauthorized, "login_failed", "invalid pin")
+		case writePINErr(w, err, "login_failed"):
 		case errors.Is(err, store.ErrNotFound):
 			writeErr(w, http.StatusUnauthorized, "login_failed", "operator not found")
 		default:
@@ -104,6 +115,8 @@ func handleLogin(w http.ResponseWriter, r *http.Request, deps HandlerDeps) {
 		"operator_id":  sess.OperatorID,
 		"display_name": sess.DisplayName,
 		"role":         sess.Role,
+
+		"pin_must_change": sess.PINMustChange,
 	})
 }
 
@@ -144,6 +157,10 @@ func handleChangePIN(w http.ResponseWriter, r *http.Request, deps HandlerDeps) {
 		}
 		if errors.Is(err, store.ErrInvalidPIN) {
 			writeErr(w, http.StatusBadRequest, "invalid_pin", "pin must be 6 digits")
+			return
+		}
+		if refusal.As(err) != nil {
+			writeCoded(w, err)
 			return
 		}
 		writeErr(w, http.StatusInternalServerError, "change_pin_failed", err.Error())

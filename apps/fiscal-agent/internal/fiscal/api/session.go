@@ -38,13 +38,14 @@ const ctxSessionKey ctxKey = 1
 
 // Session holds authenticated operator state.
 type Session struct {
-	ID          string // one login; empty only on cookies issued before renewal existed
-	OperatorID  string
-	Role        string
-	DisplayName string
-	Epoch       int
-	IssuedAt    time.Time
-	LastSeen    time.Time
+	ID            string // one login; empty only on cookies issued before renewal existed
+	OperatorID    string
+	Role          string
+	DisplayName   string
+	Epoch         int
+	IssuedAt      time.Time
+	LastSeen      time.Time
+	PINMustChange bool `json:"-"` // read from the DB on every request, never from the cookie
 }
 
 // SessionManager signs HttpOnly session cookies — ONLY session write path.

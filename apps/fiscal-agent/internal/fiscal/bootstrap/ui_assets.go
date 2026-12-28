@@ -43,6 +43,9 @@ var fiscalUIPrinterStationJS []byte
 //go:embed ui/order-entry.js
 var fiscalUIOrderEntryJS []byte
 
+//go:embed ui/recovery-fields.js
+var fiscalUIRecoveryFieldsJS []byte
+
 //go:embed ui/admin-i18n.js
 var fiscalUIAdminI18nJS []byte
 
@@ -101,6 +104,11 @@ func registerFiscalUIRoutes(mux *http.ServeMux) {
 		w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-cache")
 		_, _ = w.Write(fiscalUIPrinterStationJS)
+	})
+	mux.HandleFunc("GET /fiscal-ui/recovery-fields.js", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-cache")
+		_, _ = w.Write(fiscalUIRecoveryFieldsJS)
 	})
 	mux.HandleFunc("GET /fiscal-ui/order-entry.js", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/javascript; charset=utf-8")

@@ -206,9 +206,9 @@ fiscal_products.product_code ◄── invoice_lines.product_code（历史行靠
 
 | 字段 | 取值 |
 |------|------|
-| `document_type` | `FT` `FS` `FR` `NC` `ND` `RG` `PF` `GR` `GT` |
-| `series.status` | `PENDING` `ACTIVE` `FAILED` `TERMINATED` |
-| `document_status` | 销售票：`SIGNED` `CREDITED_PARTIAL` `CREDITED_FULL` `DEBITED_PARTIAL` `DEBITED_FULL`；**PF / GR**：`N` `A` `F`；**GT**：仅 `N` `A` |
+| `document_type` | `FT` `FS` `FR` `NC` `ND` `RG` `PF` `CM` `GR` `GT` |
+| `series.status` | `PENDING` `ACTIVE` `FAILED`（检查没通过）`SUSPENDED`（恢复备份或少票后停止，只能停用）`CLOSED` |
+| `document_status` | 销售票：`SIGNED` `CREDITED_PARTIAL` `CREDITED_FULL` `DEBITED_PARTIAL` `DEBITED_FULL`；**PF / CM / GR**：`N` `A` `F`；**GT**：仅 `N` `A` |
 | `print_status`（单据） | `NOT_PRINTED` `PENDING` `PROCESSING` `PRINTED` `PRINT_FAILED` `REPRINTED` |
 | `job_status`（任务） | `PENDING` `PROCESSING` `PRINTED` `FAILED_BEFORE_WRITE` `UNKNOWN_AFTER_WRITE` `FAILED` |
 | `print_purpose` | `ORIGINAL` `REPRINT` |
@@ -342,6 +342,7 @@ fiscal_products.product_code ◄── invoice_lines.product_code（历史行靠
 | display_name | TEXT | 是 | Admin 手填 |
 | active | INTEGER | 是 | 默认 1 |
 | pin_hash | TEXT | 否 | 设 PIN → argon2id（**6 位数字**，见 [`fiscal-m3-2-operators.zh.md`](fiscal-m3-2-operators.zh.md) §3.2）；未设则不可登录 |
+| pin_must_change | INTEGER | 是 | 默认 1；PIN 是别人设的，本人改过才为 0（见 operators 文 §3.6） |
 | can_issue_nc | INTEGER | 是 | 默认 0；新建 `admin` 或 `owner` 时默认 1；**按账号**存储，由 `admin` / `owner` 在设置页按人修改 |
 | synced_at | TEXT | 否 | P0 本地创建 **写 NULL**（列保留；不表示云同步） |
 | session_epoch | INTEGER | 是 | 默认 0；吊销会话时 +1；见 [`fiscal-m3-2-operators.zh.md`](fiscal-m3-2-operators.zh.md) §3.7.2 |
@@ -397,6 +398,7 @@ fiscal_products.product_code ◄── invoice_lines.product_code（历史行靠
 | unit_price_gross | TEXT | 是 | 含税售价 |
 | vat_rate | TEXT | 是 | |
 | tax_code | TEXT | 是 | RED / INT / NOR / ISE |
+| tax_exemption_code | TEXT | 否 | 0% 商品的官方免税代码（`vatexemption`）；没有就不能开票。餐厅同步的商品只能改这一项（`SetProductTaxExemption`） |
 | source | TEXT | 是 | REMOTE_SYNC 只读；LOCAL 可改 |
 | remote_item_id | TEXT | 否 | Farvoo 菜品 id |
 | active | INTEGER | 是 | 默认 1 |
@@ -490,6 +492,9 @@ fiscal_products.product_code ◄── invoice_lines.product_code（历史行靠
 | status_reason | TEXT | 否 | PF/GR 作废等原因；→ SAF-T `Reason` |
 | status_changed_at | TEXT | 否 | PF/GR 最近状态变更；→ `WorkStatusDate` / `MovementStatusDate` |
 | valid_until | TEXT | 否 | PF 可选有效期 `YYYY-MM-DD` |
+| replaces_invoice_id | TEXT | 否 | 本票替换的已作废原票；唯一（`idx_invoices_replaces`）；仅 `store.CorrectSale` 写 |
+| supply_date | TEXT | 否 | 原交货/服务日期；空 = 与 `invoice_date` 同日 |
+| previous_consulta_id | TEXT | 否 | CM：同一账单的上一张 CM；仅 `store.IssueCM` 写（迁移 027） |
 | ship_from_detail / _city / _postal_code / _country | TEXT | 否 | GR/GT 装货地（结构化，迁移 017）；签发时应用层必填完整葡萄牙地址 |
 | ship_to_detail / _city / _postal_code / _country | TEXT | 否 | GR/GT 卸货地（同上） |
 | ship_from_address / ship_to_address | TEXT | 否 | **仅 017 前旧单据**的全文地址；新单据不写（读回时作 Detail） |
@@ -598,6 +603,18 @@ MVP 不进 SAF-T `DocumentTotals/Payment`。`tendered` / `change_due` 为收银�
 | created_at | TEXT | 是 | UTC |
 
 **唯一写法：** `store.IssueFT` 事务内 `linkProformaInTx`；读者 `ProformaRefForSale` / `SalesForProforma`。见 [`fiscal-pf.zh.md`](fiscal-pf.zh.md)。
+
+### 6.14c2 `invoice_consulta_references`（CM，迁移 027）
+
+| 列 | 类型 | 必填 | 说明 |
+|----|------|------|------|
+| sale_invoice_id | TEXT FK | 是 | → invoices（FT/FS/FR） |
+| consulta_invoice_id | TEXT FK | 是 | → invoices（CM） |
+| created_at | TEXT | 是 | UTC |
+
+主键：前两列。一张发票可引用多张 CM，一张 CM 可被多张发票引用。
+
+**唯一写法：** 开票事务内 `linkConsultasInTx`；读者 `ConsultasForSale`。见 [`fiscal-consulta-de-mesa.zh.md`](fiscal-consulta-de-mesa.zh.md)。
 
 ### 6.14d `invoice_delivery_references`（GR）
 

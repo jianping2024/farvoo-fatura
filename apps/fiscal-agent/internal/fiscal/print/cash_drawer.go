@@ -59,6 +59,10 @@ func ShouldAppendCashDrawerKick(p *Payload) bool {
 	if p.SourceSystem == domain.SourceFarvoo {
 		return false
 	}
+	// A corrected invoice collects no money; the money of a recovered one is long in the drawer.
+	if p.Compliance.ReplacedInvoiceNo != "" || p.Compliance.RecoveredFrom != "" {
+		return false
+	}
 	dt := strings.ToUpper(strings.TrimSpace(p.DocumentType))
 	if dt != "FT" && dt != "FS" {
 		return false

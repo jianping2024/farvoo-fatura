@@ -31,7 +31,7 @@ type BuildInput struct {
 	CreatedDate string
 	Invoices    []store.SAFTInvoice
 	Payments    []store.SAFTPayment         // RG receipts → Payments table
-	WorkDocs    []store.SAFTWorkingDocument // PF → WorkingDocuments
+	WorkDocs    []store.SAFTWorkingDocument // PF, CM → WorkingDocuments
 	Movements   []store.SAFTStockMovement   // GR/GT → MovementOfGoods
 }
 
@@ -104,12 +104,18 @@ func Build(in BuildInput) (*BuildResult, error) {
 		customers[c.ID] = c
 		for _, ln := range inv.Lines {
 			collectLine(inv.InvoiceNo, inv.DocumentType, inv.SystemEntryDate, ln)
+			if inv.Status == "A" {
+				continue // Portaria 302/2016 4.1.2–4.1.3: annulled documents are listed, not summed
+			}
 			n, _ := compliance.ParseDecimal(ln.LineNet)
 			if lineIsDebit(inv.DocumentType) {
 				totalDebit = totalDebit.Add(n)
 			} else {
 				totalCredit = totalCredit.Add(n)
 			}
+		}
+		if inv.Status == "A" {
+			continue
 		}
 		g, _ := compliance.ParseDecimal(inv.GrossTotal)
 		n, _ := compliance.ParseDecimal(inv.NetTotal)
@@ -132,7 +138,7 @@ func Build(in BuildInput) (*BuildResult, error) {
 		c := saftCustomer(wd.Customer)
 		customers[c.ID] = c
 		for _, ln := range wd.Lines {
-			collectLine(wd.DocumentNumber, "PF", wd.SystemEntryDate, ln)
+			collectLine(wd.DocumentNumber, wd.WorkType, wd.SystemEntryDate, ln)
 		}
 	}
 	writeMasterFiles(&b, customers, products, taxes)
@@ -336,20 +342,38 @@ func writeMasterFiles(b *strings.Builder, customers map[string]customerEntry, pr
 	b.WriteString(`</TaxTable>`)
 }
 
+// source is SourceBilling / SourcePayment: P made here, M entered again from an original made elsewhere
+// (Despacho 8632/2014 2.4.4, 2.5.4).
+func source(r store.RecoveredFrom) string {
+	if r.Source != "" {
+		return "M"
+	}
+	return "P"
+}
+
+// hashControl is the signing key version; a recovered document adds its original: "1-FTM abc/00001".
+func hashControl(keyVersion int, docType string, r store.RecoveredFrom) string {
+	if r.Source == "" {
+		return strconv.Itoa(keyVersion)
+	}
+	return strconv.Itoa(keyVersion) + "-" + r.Mark(docType)
+}
+
 func writeInvoice(b *strings.Builder, inv store.SAFTInvoice) {
 	b.WriteString(`<Invoice>`)
 	writeElem(b, "InvoiceNo", inv.InvoiceNo)
 	writeElem(b, "ATCUD", inv.ATCUD)
-	// Sales documents have no cancel path; NC/ND crediting an original changes only its
-	// business status, the SAF-T InvoiceStatus stays N.
 	b.WriteString(`<DocumentStatus>`)
-	writeElem(b, "InvoiceStatus", "N")
-	writeElem(b, "InvoiceStatusDate", inv.SystemEntryDate)
-	writeElem(b, "SourceID", inv.SourceID)
-	writeElem(b, "SourceBilling", "P")
+	writeElem(b, "InvoiceStatus", inv.Status)
+	writeElem(b, "InvoiceStatusDate", inv.StatusDate)
+	if inv.StatusReason != "" {
+		writeText(b, "Reason", inv.StatusReason, domain.SAFTMaxReason)
+	}
+	writeElem(b, "SourceID", inv.StatusSourceID)
+	writeElem(b, "SourceBilling", source(inv.Recovered))
 	b.WriteString(`</DocumentStatus>`)
 	writeElem(b, "Hash", inv.Hash)
-	fmt.Fprintf(b, `<HashControl>%d</HashControl>`, inv.HashControl)
+	writeElem(b, "HashControl", hashControl(inv.HashControl, inv.DocumentType, inv.Recovered))
 	if len(inv.InvoiceDate) >= 7 {
 		if m, err := strconv.Atoi(inv.InvoiceDate[5:7]); err == nil {
 			fmt.Fprintf(b, `<Period>%d</Period>`, m) // 4.1.4.6: month 1–12
@@ -377,18 +401,9 @@ func writeInvoice(b *strings.Builder, inv store.SAFTInvoice) {
 func writeLine(b *strings.Builder, inv store.SAFTInvoice, ln store.SAFTLine) {
 	b.WriteString(`<Line>`)
 	fmt.Fprintf(b, `<LineNumber>%d</LineNumber>`, ln.LineNumber)
-	if ln.LineNumber == 1 {
-		if on := strings.TrimSpace(inv.OrderOriginatingON); on != "" {
-			b.WriteString(`<OrderReferences>`)
-			writeText(b, "OriginatingON", on, domain.SAFTMaxReference)
-			if od := strings.TrimSpace(inv.OrderDate); od != "" {
-				writeElem(b, "OrderDate", od)
-			}
-			b.WriteString(`</OrderReferences>`)
-		}
-	}
+	writeOrderReferences(b, ln, inv.OrderReferences)
 	writeLineProduct(b, ln)
-	writeElem(b, "TaxPointDate", inv.InvoiceDate)
+	writeElem(b, "TaxPointDate", inv.SupplyDate)
 	if ln.ReferenceOriginalInvoice != "" {
 		b.WriteString(`<References>`)
 		writeText(b, "Reference", ln.ReferenceOriginalInvoice, domain.SAFTMaxReference)
@@ -401,6 +416,21 @@ func writeLine(b *strings.Builder, inv store.SAFTInvoice, ln store.SAFTLine) {
 	writeLineAmount(b, inv.DocumentType, ln)
 	writeLineTax(b, ln)
 	b.WriteString(`</Line>`)
+}
+
+// writeOrderReferences names the source documents once, on the first line.
+func writeOrderReferences(b *strings.Builder, ln store.SAFTLine, refs []store.SAFTOrderReference) {
+	if ln.LineNumber != 1 {
+		return
+	}
+	for _, ref := range refs {
+		b.WriteString(`<OrderReferences>`)
+		writeText(b, "OriginatingON", ref.OriginatingON, domain.SAFTMaxReference)
+		if ref.OrderDate != "" {
+			writeElem(b, "OrderDate", ref.OrderDate)
+		}
+		b.WriteString(`</OrderReferences>`)
+	}
 }
 
 func writeWorkingDocuments(b *strings.Builder, docs []store.SAFTWorkingDocument) {
@@ -438,12 +468,12 @@ func writeWorkDocument(b *strings.Builder, d store.SAFTWorkingDocument) {
 		writeText(b, "Reason", r, domain.SAFTMaxReason)
 	}
 	writeElem(b, "SourceID", d.StatusSourceID)
-	writeElem(b, "SourceBilling", "P")
+	writeElem(b, "SourceBilling", source(d.Recovered))
 	b.WriteString(`</DocumentStatus>`)
 	writeElem(b, "Hash", d.Hash)
-	fmt.Fprintf(b, `<HashControl>%d</HashControl>`, d.HashControl)
+	writeElem(b, "HashControl", hashControl(d.HashControl, d.WorkType, d.Recovered))
 	writeElem(b, "WorkDate", d.WorkDate)
-	writeElem(b, "WorkType", "PF")
+	writeElem(b, "WorkType", d.WorkType)
 	writeElem(b, "SourceID", d.SourceID)
 	writeElem(b, "SystemEntryDate", d.SystemEntryDate)
 	writeElem(b, "CustomerID", saftCustomer(d.Customer).ID)
@@ -461,10 +491,11 @@ func writeWorkDocument(b *strings.Builder, d store.SAFTWorkingDocument) {
 func writeWorkLine(b *strings.Builder, d store.SAFTWorkingDocument, ln store.SAFTLine) {
 	b.WriteString(`<Line>`)
 	fmt.Fprintf(b, `<LineNumber>%d</LineNumber>`, ln.LineNumber)
+	writeOrderReferences(b, ln, d.OrderReferences)
 	writeLineProduct(b, ln)
 	writeElem(b, "TaxPointDate", d.WorkDate)
 	writeText(b, "Description", ln.ProductDescription, domain.SAFTMaxLineDesc)
-	writeLineAmount(b, "PF", ln)
+	writeLineAmount(b, d.WorkType, ln)
 	writeLineTax(b, ln)
 	b.WriteString(`</Line>`)
 }
@@ -506,10 +537,10 @@ func writeStockMovement(b *strings.Builder, m store.SAFTStockMovement) {
 		writeText(b, "Reason", r, domain.SAFTMaxReason)
 	}
 	writeElem(b, "SourceID", m.StatusSourceID)
-	writeElem(b, "SourceBilling", "P")
+	writeElem(b, "SourceBilling", source(m.Recovered))
 	b.WriteString(`</DocumentStatus>`)
 	writeElem(b, "Hash", m.Hash)
-	fmt.Fprintf(b, `<HashControl>%d</HashControl>`, m.HashControl)
+	writeElem(b, "HashControl", hashControl(m.HashControl, m.MovementType, m.Recovered))
 	writeElem(b, "MovementDate", m.MovementDate)
 	mt := strings.TrimSpace(m.MovementType)
 	if mt == "" {
@@ -591,6 +622,9 @@ func writePayments(b *strings.Builder, payments []store.SAFTPayment) {
 	}
 	totalCredit := decimal.Zero
 	for _, p := range payments {
+		if p.Status == "A" {
+			continue
+		}
 		g, _ := compliance.ParseDecimal(p.GrossTotal)
 		totalCredit = totalCredit.Add(g)
 	}
@@ -611,15 +645,18 @@ func writePayment(b *strings.Builder, p store.SAFTPayment) {
 	writeElem(b, "TransactionDate", p.TransactionDate)
 	writeElem(b, "PaymentType", "RG")
 	b.WriteString(`<DocumentStatus>`)
-	writeElem(b, "PaymentStatus", "N")
-	writeElem(b, "PaymentStatusDate", p.SystemEntryDate)
-	writeElem(b, "SourceID", p.SourceID)
-	writeElem(b, "SourcePayment", "P")
+	writeElem(b, "PaymentStatus", p.Status)
+	writeElem(b, "PaymentStatusDate", p.StatusDate)
+	if p.StatusReason != "" {
+		writeText(b, "Reason", p.StatusReason, domain.SAFTMaxReason)
+	}
+	writeElem(b, "SourceID", p.StatusSourceID)
+	writeElem(b, "SourcePayment", source(p.Recovered))
 	b.WriteString(`</DocumentStatus>`)
 	b.WriteString(`<PaymentMethod>`)
 	writeElem(b, "PaymentMechanism", PaymentMechanism(p.PaymentMethod))
 	writeElem(b, "PaymentAmount", p.GrossTotal)
-	writeElem(b, "PaymentDate", p.TransactionDate)
+	writeElem(b, "PaymentDate", p.PaymentDate)
 	b.WriteString(`</PaymentMethod>`)
 	writeElem(b, "SourceID", p.SourceID)
 	writeElem(b, "SystemEntryDate", p.SystemEntryDate)

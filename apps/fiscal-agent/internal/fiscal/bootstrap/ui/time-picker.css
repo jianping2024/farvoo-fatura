@@ -75,13 +75,13 @@
 
 .fiscal-time-picker__col select {
   width: 100%;
-  padding: 0.35rem 0.4rem;
+  /* Keep Admin select chevron; only tighten vertical + left */
+  padding: 0.35rem var(--select-chevron-slot) 0.35rem 0.5rem;
   border: 1px solid var(--fiscal-date-line, #ddd4c4);
   border-radius: 8px;
   font-size: 0.9rem;
   font-weight: 600;
   color: var(--fiscal-date-ink, #14201b);
-  background: #fff;
 }
 
 .fiscal-time-picker__sep {

@@ -96,7 +96,7 @@ func TestListOperatorsRoleOrder(t *testing.T) {
 		if err := db.UpsertOperator(spec.id, storeID, spec.role, spec.name, "local-"+spec.id); err != nil {
 			t.Fatal(err)
 		}
-		if err := db.SetOperatorPIN(storeID, spec.id, "123456"); err != nil {
+		if err := db.SetOperatorPIN(storeID, spec.id, "123456", false); err != nil {
 			t.Fatal(err)
 		}
 	}

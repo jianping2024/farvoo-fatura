@@ -128,6 +128,8 @@ async function main() {
   try {
     const bak = await uatJson('req', 'POST', '/local/v1/setup/backup', '--body', '{}');
     record('backup', !!bak.backup_path && bak.bytes > 0, bak.backup_path);
+    const list = await uatJson('req', 'GET', '/local/v1/setup/backups');
+    record('backup-listed', list.files.some((f) => bak.backup_path.endsWith(f.name)) && list.restores === 0, `${list.files.length} files`);
   } catch (e) {
     record('backup', false, String(e).slice(0, 120));
   }

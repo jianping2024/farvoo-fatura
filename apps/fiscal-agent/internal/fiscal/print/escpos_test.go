@@ -38,7 +38,7 @@ func TestRenderESCPOS_LayoutP0(t *testing.T) {
 			ATCUD:             "CSDF7T5H-3",
 			QR:                QRBlock{Content: "A:517535009*B:999999990*C:PT"},
 			HashControlChars:  "0L2I",
-			CertificationLine: "Processado por programa certificado n. 369/AT",
+			CertificationLine: "Processado por programa certificado n.º 369/AT",
 		},
 	}
 	raw := RenderESCPOS(p)
@@ -48,7 +48,7 @@ func TestRenderESCPOS_LayoutP0(t *testing.T) {
 		"Farvoo Demo Lda",
 		"NIF: PT517535009",
 		"Fatura No.: FT FT2026DEMO01/3",
-		"21/08/2026 18:26",
+		"2026-08-21 18:26",
 		"1ª Via - Original",
 		"MESA: 018",
 		"Cliente: Consumidor Final",
@@ -62,7 +62,7 @@ func TestRenderESCPOS_LayoutP0(t *testing.T) {
 		"Numerário",
 		"Resumo IVA",
 		"0L2I-Processado por programa",
-		"certificado n. 369/AT",
+		"certificado n.º 369/AT",
 		"ATCUD: CSDF7T5H-3",
 	}
 	for _, s := range mustContain {
@@ -86,9 +86,6 @@ func TestRenderESCPOS_LayoutP0(t *testing.T) {
 	if strings.Contains(plain, "FT: ") {
 		t.Fatalf("bad FT: prefix:\n%s", plain)
 	}
-	if strings.Contains(plain, "n.º") || strings.Contains(plain, "n.°") {
-		t.Fatalf("ticket face must not use ordinal º:\n%s", plain)
-	}
 
 	// order: Via → MESA → Cliente; TOTAL → Resumo → cert → ATCUD
 	via := strings.Index(plain, "1ª Via - Original")
@@ -105,7 +102,7 @@ func TestRenderESCPOS_LayoutP0(t *testing.T) {
 		t.Fatalf("block order total=%d resumo=%d cert=%d atcud=%d\n%s", total, resumo, cert, atcud, plain)
 	}
 	// Long cert must print as two lines (prefer split after "programa ").
-	if !strings.Contains(plain, "0L2I-Processado por programa\ncertificado n. 369/AT") {
+	if !strings.Contains(plain, "0L2I-Processado por programa\ncertificado n.º 369/AT") {
 		t.Fatalf("long cert must wrap to 2 lines:\n%s", plain)
 	}
 
@@ -164,16 +161,16 @@ func TestRenderESCPOS_LayoutP0(t *testing.T) {
 
 func TestFormatCertificationFace(t *testing.T) {
 	got := formatCertificationFace("0L2I", "Processado por programa certificado n.º 0/AT")
-	if got != "0L2I-Processado por programa certificado n. 0/AT" {
+	if got != "0L2I-Processado por programa certificado n.º 0/AT" {
 		t.Fatalf("%q", got)
 	}
-	// Exactly receiptWidth → one line; longer → prefer split after "programa ".
-	eqWidth := formatCertificationFaceLines("0L2I", "Processado por programa certificado n. 0/AT", receiptWidth)
+	// Exactly the width → one line; longer → prefer split after "programa ".
+	eqWidth := formatCertificationFaceLines("0L2I", "Processado por programa certificado n.º 0/AT", utf8.RuneCountInString(got))
 	if len(eqWidth) != 1 || eqWidth[0] != got {
 		t.Fatalf("eq-width want 1 line, got %#v", eqWidth)
 	}
-	long := formatCertificationFaceLines("0L2I", "Processado por programa certificado n. 369/AT", receiptWidth)
-	if len(long) != 2 || long[0] != "0L2I-Processado por programa" || long[1] != "certificado n. 369/AT" {
+	long := formatCertificationFaceLines("0L2I", "Processado por programa certificado n.º 369/AT", receiptWidth)
+	if len(long) != 2 || long[0] != "0L2I-Processado por programa" || long[1] != "certificado n.º 369/AT" {
 		t.Fatalf("long wrap %#v", long)
 	}
 	short := formatCertificationFaceLines("AB", "ok", receiptWidth)
@@ -214,7 +211,7 @@ func TestRenderESCPOS_NCOriginalReference(t *testing.T) {
 			OriginalInvoiceNo: "FT FT2026DEMO01/1",
 			CreditReason:      "Devolucao",
 			ATCUD:             "NCVAL-1",
-			CertificationLine: "Processado por programa certificado n. 0/AT",
+			CertificationLine: "Processado por programa certificado n.º 0/AT",
 		},
 	}
 	plain := decodeTicketText(RenderESCPOS(p))
@@ -264,12 +261,12 @@ func TestRenderESCPOS_FaturaNoBoldOnly(t *testing.T) {
 		Totals:   TotalsBlock{NetTotal: "1.00", TaxPayable: "0.00", GrossTotal: "1.00"},
 		Compliance: ComplianceBlock{
 			ATCUD: "X-1", QR: QRBlock{Content: "A:1"}, HashControlChars: "ABCD",
-			CertificationLine: "Processado por programa certificado n. 0/AT",
+			CertificationLine: "Processado por programa certificado n.º 0/AT",
 		},
 	}
 	raw := RenderESCPOS(p)
 	fatura := escposenc.Windows1252("Fatura No.: FT FT2026DEMO01/3")
-	date := escposenc.Windows1252("21/08/2026 18:26")
+	date := escposenc.Windows1252("2026-08-21 18:26")
 	fi := bytes.Index(raw, fatura)
 	di := bytes.Index(raw, date)
 	if fi < 0 || di <= fi {
@@ -344,7 +341,7 @@ func TestRenderESCPOS_EnglishLocale(t *testing.T) {
 		Payments:   []PaymentBlock{{Method: "CASH", Amount: "10.00"}},
 		Compliance: ComplianceBlock{
 			ATCUD: "X-1", QR: QRBlock{Content: "A:1"}, HashControlChars: "ABCD",
-			CertificationLine: "Processado por programa certificado n. 0/AT",
+			CertificationLine: "Processado por programa certificado n.º 0/AT",
 		},
 	}
 	plain := decodeTicketText(RenderESCPOS(p))
@@ -570,4 +567,25 @@ func decodeTicketText(raw []byte) string {
 		}
 	}
 	return b.String()
+}
+
+// Despacho 8632/2014 2.2.9 and 2.2.11: the mention, and the day of the original instead of a time.
+func TestRenderESCPOS_RecoveredDocument(t *testing.T) {
+	SetThermalEncoding("latin")
+	t.Cleanup(func() { SetThermalEncoding("auto") })
+	p := &Payload{DocumentType: "FT", InvoiceNo: "FT R1/1", PrintPurpose: "ORIGINAL", IssuedAt: "2026-02-20",
+		Payments:   []PaymentBlock{{Method: "CASH", Amount: "1.00"}},
+		Compliance: ComplianceBlock{RecoveredFrom: "FTM abc/00001"}}
+	plain := decodeTicketText(RenderESCPOS(p))
+	for _, want := range []string{"documento original - FTM abc/00001", "2026-02-20"} {
+		if !strings.Contains(plain, want) {
+			t.Errorf("ticket misses %q\n%s", want, plain)
+		}
+	}
+	if strings.Contains(plain, "00:00") {
+		t.Error("ticket shows an hour nobody knows")
+	}
+	if ShouldAppendCashDrawerKick(p) {
+		t.Error("a recovered sale opens the drawer")
+	}
 }

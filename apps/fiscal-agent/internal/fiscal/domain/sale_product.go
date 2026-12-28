@@ -12,6 +12,11 @@ const DefaultSaleDocumentType = DocumentFS
 // SaleDocumentTypes are issuable sale invoices in restaurant product (FT + FS + FR).
 var SaleDocumentTypes = []DocumentType{DocumentFT, DocumentFS, DocumentFR}
 
+// IsAnnullableIssuedType reports whether dt goes through store.AnnulIssued: invoices, notes, receipts.
+func IsAnnullableIssuedType(dt DocumentType) bool {
+	return IsSaleDocumentType(dt) || dt == DocumentNC || dt == DocumentND || dt == DocumentRG
+}
+
 // IsSaleDocumentType reports whether dt is an issuable product sale type (manual + Local API).
 func IsSaleDocumentType(dt DocumentType) bool {
 	for _, t := range SaleDocumentTypes {
@@ -27,9 +32,9 @@ func IsAdjustableOriginalDocumentType(dt DocumentType) bool {
 	return IsSaleDocumentType(dt)
 }
 
-// AdminInvoiceListDocumentTypes is the tab order on Admin invoice list (FT/FS/FR/NC/ND/RG/PF/GR/GT).
+// AdminInvoiceListDocumentTypes is the tab order on Admin invoice list (FT/FS/FR/NC/ND/RG/CM/PF/GR/GT).
 var AdminInvoiceListDocumentTypes = []DocumentType{
-	DocumentFT, DocumentFS, DocumentFR, DocumentNC, DocumentND, DocumentRG, DocumentPF, DocumentGR, DocumentGT,
+	DocumentFT, DocumentFS, DocumentFR, DocumentNC, DocumentND, DocumentRG, DocumentCM, DocumentPF, DocumentGR, DocumentGT,
 }
 
 // IsReceiptableOriginalDocumentType reports originals eligible for RG (FT only).
@@ -48,7 +53,7 @@ func ParseInvoiceListDocumentType(s string) (DocumentType, error) {
 			return dt, nil
 		}
 	}
-	return "", fmt.Errorf("document_type must be FT, FS, FR, NC, ND, RG, PF, GR, or GT")
+	return "", fmt.Errorf("document_type must be FT, FS, FR, NC, ND, RG, CM, PF, GR, or GT")
 }
 
 // IsProformaDocumentType reports document_type PF.
@@ -74,6 +79,12 @@ func IsLinkableProformaWorkStatus(s string) bool {
 	default:
 		return false
 	}
+}
+
+// CanInvoiceConsulta is the ONLY rule for issuing a sale here from a CM. A CM of the restaurant is
+// invoiced by the restaurant's own ticket when it is paid; doing it here too would invoice it twice.
+func CanInvoiceConsulta(sourceSystem, status string) bool {
+	return sourceSystem != SourceFarvoo && DocumentStatus(status) != WorkStatusAnnulled
 }
 
 // LinkableDeliveryNoteStatuses is the ONLY set of GR statuses an FT may reference

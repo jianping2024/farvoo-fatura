@@ -257,7 +257,7 @@ async function main() {
       `status=${origAfter.document_status} debited=${origAfter.debited_gross_total}`);
 
     const ndAbove = await uatJson('req', 'POST', `/local/v1/fiscal-documents/${ft.document_id}/debit-notes`, '--body', JSON.stringify({
-      request_id: 'm6p-nd-above', operator_id: 'op-demo-cashier', reason: 'Ajuste acima',
+      request_id: 'm6p-nd-above', operator_id: 'op-demo-cashier', reason: 'Ajuste acima', confirm_over_original: true,
       debit_full: false, lines: [{ original_line_number: 1, line_gross: '25.00' }],
     }));
     const aboveOrig = await uatJson('req', 'GET', `/local/v1/fiscal-documents/${ft.document_id}`);

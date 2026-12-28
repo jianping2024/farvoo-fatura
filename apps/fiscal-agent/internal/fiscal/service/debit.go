@@ -52,6 +52,9 @@ func (s *FiscalService) IssueDebitNote(ctx context.Context, req domain.DebitNote
 		}
 	}
 
+	if req.Recovery, err = s.checkRecovery(req.StoreID, req.OperatorID, req.Recovery); err != nil {
+		return nil, err
+	}
 	sig, err := s.ensureSigner()
 	if err != nil {
 		return nil, err
@@ -77,7 +80,9 @@ func (s *FiscalService) IssueDebitNote(ctx context.Context, req domain.DebitNote
 		Reason:              reason,
 		DebitFull:           req.DebitFull,
 		Lines:               lines,
+		ConfirmOverOriginal: req.ConfirmOverOriginal,
 		InvoiceLocale:       s.invoiceLocale(),
+		Recovery:            req.Recovery,
 	})
 	if errors.Is(err, store.ErrConflict) {
 		return nil, coded(ErrCodeIdempotencyConflict, err.Error())
@@ -91,8 +96,8 @@ func (s *FiscalService) IssueDebitNote(ctx context.Context, req domain.DebitNote
 	if errors.Is(err, store.ErrDebitAmountExceeded) {
 		return nil, coded(ErrCodeDebitAmountExceeded, "debit amount must be positive")
 	}
-	if errors.Is(err, store.ErrNDSeriesMissing) {
-		return nil, coded(ErrCodeSeriesMissing, "no ACTIVE ND series with validation_code")
+	if errors.Is(err, store.ErrSeriesMissing) {
+		return nil, coded(ErrCodeSeriesMissing, err.Error())
 	}
 	if errors.Is(err, store.ErrClockRollback) {
 		return nil, coded(ErrCodeClockRollback, "system clock is earlier than last issued document")
@@ -101,10 +106,6 @@ func (s *FiscalService) IssueDebitNote(ctx context.Context, req domain.DebitNote
 		return nil, failedAs("issue_failed", err)
 	}
 
-	return &domain.IssueResult{
-		DocumentID: rec.DocumentID, InvoiceNo: rec.InvoiceNo, ATCUD: rec.ATCUD,
-		DocumentType: rec.DocumentType, DocumentStatus: rec.DocumentStatus,
-		PrintJobID: rec.PrintJobID, PrintStatus: rec.PrintStatus,
-		IssuedAt: rec.IssuedAt, IdempotentHit: rec.IdempotentHit,
-	}, nil
+	s.auditRecovery(rec, req.OperatorID, req.Recovery)
+	return issueResult(rec), nil
 }

@@ -13,12 +13,13 @@ const (
 	DocumentND DocumentType = "ND"
 	DocumentRG DocumentType = "RG"
 	DocumentPF DocumentType = "PF"
+	DocumentCM DocumentType = "CM" // consulta de mesa
 	DocumentGR DocumentType = "GR"
 	DocumentGT DocumentType = "GT"
 )
 
 // DocumentStatus is the lifecycle of a signed fiscal document (no DRAFT in DB).
-// For document_type=PF or GR, invoices.document_status stores N / A / F (SAF-T work/movement status).
+// For document_type=PF, CM or GR, invoices.document_status stores N / A / F (SAF-T work/movement status).
 // For document_type=GT, only N / A (no F — GT does not link to FT).
 type DocumentStatus string
 
@@ -29,10 +30,10 @@ const (
 	DocumentDebitedPartial  DocumentStatus = "DEBITED_PARTIAL"
 	DocumentDebitedFull     DocumentStatus = "DEBITED_FULL"
 
-	// PF / GR / GT status — work/movement status letters.
+	// PF / CM / GR / GT status — work/movement status letters.
 	WorkStatusNormal   DocumentStatus = "N"
 	WorkStatusAnnulled DocumentStatus = "A"
-	WorkStatusInvoiced DocumentStatus = "F" // PF/GR only
+	WorkStatusInvoiced DocumentStatus = "F" // PF/CM/GR only
 )
 
 // GT movement_purpose values (P0).
@@ -65,6 +66,10 @@ const (
 // the cash drawer itself when the payment is confirmed.
 const SourceFarvoo = "farvoo"
 
+// ScopeTableSession is SaleSnapshot.ScopeType of a restaurant CM; ScopeID is the table session (one
+// meal), which survives a change of table.
+const ScopeTableSession = "table_session"
+
 // SaleSnapshot is the only business input Fiscal Core accepts for issuance.
 type SaleSnapshot struct {
 	SourceSystem   string            `json:"source_system"`
@@ -87,6 +92,8 @@ type SaleLine struct {
 	Quantity       string `json:"quantity"`
 	UnitPriceGross string `json:"unit_price_gross"` // list price, before discount
 	VATRate        string `json:"vat_rate"`
+	// Required at 0%: a code of the official table (vatexemption); the wording follows from it.
+	TaxExemptionCode string `json:"tax_exemption_code,omitempty"`
 	ProductType    string `json:"product_type"`
 	UnitOfMeasure  string `json:"unit_of_measure"`
 
@@ -134,6 +141,7 @@ type CreditNoteRequest struct {
 	Reason              string
 	CreditFull          bool
 	Lines               []CreditLineRequest
+	Recovery            *Recovery // set: the document was first issued elsewhere
 }
 
 // DebitNoteRequest wraps ND issuance input.
@@ -148,6 +156,8 @@ type DebitNoteRequest struct {
 	Reason              string
 	DebitFull           bool
 	Lines               []CreditLineRequest
+	ConfirmOverOriginal bool // the operator checked a debit higher than the invoice
+	Recovery            *Recovery // set: the document was first issued elsewhere
 }
 
 // ReceiptRequest wraps RG (recibo) issuance against an FT.
@@ -163,6 +173,7 @@ type ReceiptRequest struct {
 	ReceiveFull         bool
 	PaymentMethod       string
 	Reason              string
+	Recovery            *Recovery // set: the document was first issued elsewhere
 }
 
 // IssueRequest wraps a sale snapshot with idempotency keys.
@@ -176,6 +187,10 @@ type IssueRequest struct {
 	Snapshot            SaleSnapshot
 	ProformaID          string   // optional; sale → PF soft link (max 1)
 	DeliveryNoteIDs     []string // optional; FT → 1..N GR soft links
+	ConfirmReinvoice    bool     // the operator checked that a linked GR was already invoiced
+	ConsultaIDs         []string // optional; sale → CMs picked by hand
+	TableSessionIDs     []string // optional; restaurant meals the ticket pays for
+	Recovery            *Recovery // set: the document was first issued elsewhere
 }
 
 // ProformaRequest wraps PF (pró-forma) issuance.
@@ -188,10 +203,43 @@ type ProformaRequest struct {
 	FiscalTerminalLabel string
 	Snapshot            SaleSnapshot
 	ValidUntil          string // optional YYYY-MM-DD
+	Recovery            *Recovery // set: the document was first issued elsewhere
 }
 
-// AnnulProformaRequest wraps PF annulment (N→A only).
-type AnnulProformaRequest struct {
+// AnnulRequest annuls an issued FT, FS, FR, NC, ND or RG.
+type AnnulRequest struct {
+	StoreID           string
+	RequestID         string
+	DocumentID        string
+	OperatorID        string
+	Reason            string
+	OriginalRecovered bool // the customer does not have the original
+}
+
+// CorrectSaleRequest annuls an FT, FS or FR and issues it again to the right buyer.
+type CorrectSaleRequest struct {
+	AnnulRequest
+	CustomerNIF         string
+	CustomerName        string
+	StationID           string
+	FiscalTerminalID    string
+	FiscalTerminalLabel string
+}
+
+// ConsultaRequest wraps CM (consulta de mesa) issuance.
+type ConsultaRequest struct {
+	StoreID             string
+	RequestID           string
+	OperatorID          string
+	StationID           string
+	FiscalTerminalID    string
+	FiscalTerminalLabel string
+	Snapshot            SaleSnapshot
+	Recovery            *Recovery // set: the document was first issued elsewhere
+}
+
+// AnnulWorkingDocRequest wraps PF and CM annulment (N→A only).
+type AnnulWorkingDocRequest struct {
 	StoreID             string
 	RequestID           string
 	DocumentID          string
@@ -212,7 +260,7 @@ type DeliveryNoteRequest struct {
 	ShipTo               Address // unload point; zero → customer address
 	MovementStartAt      string  // local wall YYYY-MM-DDTHH:MM:SS or RFC3339
 	RecipientIsVATPayer  bool
-	ATDocCodeID          string // from TransportClient; required before store write
+	Recovery            *Recovery // set: the document was first issued elsewhere
 }
 
 // AnnulDeliveryNoteRequest wraps GR annulment (N→A only).
@@ -238,6 +286,7 @@ type TransportNoteRequest struct {
 	ShipTo              Address // unload point; zero → customer address
 	MovementStartAt     string
 	RecipientIsVATPayer bool
+	Recovery            *Recovery // set: the document was first issued elsewhere
 }
 
 // AnnulTransportNoteRequest wraps GT annulment (N→A only).

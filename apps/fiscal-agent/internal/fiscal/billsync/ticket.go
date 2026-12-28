@@ -17,11 +17,15 @@ import (
 const (
 	// ContractVersion is the only ticket format accepted.
 	ContractVersion = 2
+	// maxTableSessions bounds one ticket: a merged party is a handful of tables.
+	maxTableSessions = 100
 	// ScopeTicket is invoices.scope_type of a ticket sale; scope_id is the ticket_id.
 	ScopeTicket = "ticket"
 )
 
-// Ticket is one finished restaurant collection (contract v2): one ticket, at most one invoice.
+// Ticket is one finished restaurant collection (contract v2): one ticket, at most one invoice. With
+// document_type CM it is a bill shown before payment instead (consulta de mesa): same dishes and
+// totals, no payment.
 // The restaurant owns every amount; this side proves them and refuses, it never corrects.
 type Ticket struct {
 	ContractVersion     int           `json:"contract_version"`
@@ -30,7 +34,7 @@ type Ticket struct {
 	SourceSystem        string        `json:"source_system"`
 	SourceSaleID        string        `json:"source_sale_id"`
 	TableDisplayName    string        `json:"table_display_name"`
-	DocumentType        string        `json:"document_type"` // FT | FS; domain.ApplyFSLimit may turn FS into FT
+	DocumentType        string        `json:"document_type"` // FT | FS | CM; domain.ApplyFSLimit may turn FS into FT
 	CustomerNIF         string        `json:"customer_nif"`
 	CustomerName        string        `json:"customer_name"`
 	Lines               []TicketLine  `json:"lines"`
@@ -39,7 +43,13 @@ type Ticket struct {
 	GrossTotal          string        `json:"gross_total"` // paid
 	PaymentMethod       string        `json:"payment_method"`
 	PaymentLines        []PaymentLine `json:"payment_lines"`
+	// Meals (table sessions) this is about, the current one first, then those merged into it. A CM
+	// belongs to the first; a sale names every CM of all of them. Optional on a sale.
+	TableSessionIDs []string `json:"table_session_ids"`
 }
+
+// IsConsulta reports a bill shown before payment.
+func (t Ticket) IsConsulta() bool { return t.DocumentType == string(domain.DocumentCM) }
 
 // TicketLine is one dish. ItemCode and VATRate arrive null while the dish is not set up yet.
 type TicketLine struct {
@@ -88,6 +98,14 @@ func ParseJob(payload json.RawMessage) (Job, error) {
 	if t.SourceSystem != domain.SourceFarvoo {
 		return Job{}, ingestErr(CodeValidationFailed, "source_system must be "+domain.SourceFarvoo)
 	}
+	for i, id := range t.TableSessionIDs {
+		if t.TableSessionIDs[i] = strings.TrimSpace(id); t.TableSessionIDs[i] == "" {
+			return Job{}, ingestErr(CodeValidationFailed, fmt.Sprintf("table_session_ids[%d] is empty", i))
+		}
+	}
+	if len(t.TableSessionIDs) > maxTableSessions {
+		return Job{}, ingestErr(CodeValidationFailed, fmt.Sprintf("table_session_ids has more than %d entries", maxTableSessions))
+	}
 	return Job{Ticket: t}, nil
 }
 
@@ -101,6 +119,9 @@ type TicketSale struct {
 // Sale is the ONLY ticket → sale step: checks every amount, then maps without changing any.
 func (t Ticket) Sale() (TicketSale, error) {
 	docType, err := domain.ParseBillSyncDocumentType(t.DocumentType)
+	if t.IsConsulta() {
+		docType, err = domain.DocumentCM, nil
+	}
 	if err != nil {
 		return TicketSale{}, ingestErr(CodeValidationFailed, err.Error())
 	}
@@ -114,9 +135,15 @@ func (t Ticket) Sale() (TicketSale, error) {
 	if err != nil {
 		return TicketSale{}, ingestErr(CodeValidationFailed, err.Error())
 	}
-	payments, err := t.payments(paid)
-	if err != nil {
-		return TicketSale{}, ingestErr(CodeValidationFailed, err.Error())
+	var payments []domain.PaymentInput
+	if !t.IsConsulta() {
+		if payments, err = t.payments(paid); err != nil {
+			return TicketSale{}, ingestErr(CodeValidationFailed, err.Error())
+		}
+	} else if len(t.PaymentLines) > 0 || t.PaymentMethod != "" {
+		return TicketSale{}, ingestErr(CodeValidationFailed, "a CM is not paid: no payment_method or payment_lines")
+	} else if len(t.TableSessionIDs) == 0 {
+		return TicketSale{}, ingestErr(CodeValidationFailed, "a CM needs table_session_ids")
 	}
 	products, err := t.products()
 	if err != nil {
@@ -127,6 +154,9 @@ func (t Ticket) Sale() (TicketSale, error) {
 		SourceSystem: domain.SourceFarvoo, SourceSaleID: t.SourceSaleID,
 		ScopeType: ScopeTicket, ScopeID: t.TicketID, FiscalPurpose: "sale",
 		Payments: payments, DisplayMeta: map[string]string{},
+	}
+	if t.IsConsulta() {
+		sale.ScopeType, sale.ScopeID, sale.FiscalPurpose = domain.ScopeTableSession, t.TableSessionIDs[0], "consulta"
 	}
 	if table := strings.TrimSpace(t.TableDisplayName); table != "" {
 		sale.DisplayMeta["table_display_name"] = table

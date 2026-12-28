@@ -177,14 +177,29 @@ async function main() {
 
   try {
     const ftOver = await issueDoc('FT', 'sale-ft-over');
-    const ndOver = await uatJson('req', 'POST', `/local/v1/fiscal-documents/${ftOver.document_id}/debit-notes`, '--body', JSON.stringify({
+    const over = (extra) => uatJson('req', 'POST', `/local/v1/fiscal-documents/${ftOver.document_id}/debit-notes`, '--body', JSON.stringify({
       request_id: 'm6-nd-over', operator_id: 'op-demo-cashier', reason: 'Above original',
-      debit_full: false, lines: [{ original_line_number: 1, line_gross: '20.00' }],
+      debit_full: false, lines: [{ original_line_number: 1, line_gross: '20.00' }], ...extra,
     }));
+    let asked = '';
+    try { await over(); } catch (e) { asked = String(e.message || e); }
+    record('nd-above-original-asks-first', asked.includes('debit_over_original'));
+    const ndOver = await over({ confirm_over_original: true });
     const origOver = await uatJson('req', 'GET', `/local/v1/fiscal-documents/${ftOver.document_id}`);
     record('nd-allows-above-original',
       ndOver.document_type === 'ND' && origOver.debited_gross_total === '20.00' && origOver.document_status === 'DEBITED_PARTIAL',
       `debited=${origOver.debited_gross_total}`);
+
+    const annul = (id, requestId, extra) => uatJson('req', 'POST', `/local/v1/fiscal-documents/${id}/annul`, '--body', JSON.stringify({
+      request_id: requestId, reason: 'Emitido por engano', ...extra,
+    }));
+    let kept = '';
+    try { await annul(ndOver.document_id, 'm6-nd-annul'); } catch (e) { kept = String(e.message || e); }
+    record('nd-annul-needs-the-original-back', kept.includes('original_not_recovered'));
+    const ndA = await annul(ndOver.document_id, 'm6-nd-annul', { original_recovered: true });
+    const freed = await uatJson('req', 'GET', `/local/v1/fiscal-documents/${ftOver.document_id}`);
+    record('nd-annul-restores-the-invoice', ndA.document_status === 'A' && freed.document_status === 'SIGNED'
+      && freed.debited_gross_total === '0.00' && freed.can_annul === true, `${freed.document_status} ${freed.debited_gross_total}`);
   } catch (e) {
     record('nd-allows-above-original', false, String(e));
   }

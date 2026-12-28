@@ -23,6 +23,8 @@ const (
 	seriesCodConsultOK       = 2000
 	seriesCodConsultEmpty    = 2002
 	seriesCodAlreadyRegister = 4001
+	seriesCodAnnulled        = 2003
+	seriesCodFinished        = 2004
 )
 
 var (
@@ -126,12 +128,16 @@ func (s *SOAPClient) RegisterSeries(ctx context.Context, req RegisterRequest) (*
 	if err != nil {
 		lisbon = time.UTC
 	}
+	kind := "N"
+	if req.Recovery {
+		kind = "R"
+	}
 	body := fmt.Sprintf(`<at:registarSerie xmlns:at="http://at.gov.pt/">`+
-		`<serie>%s</serie><tipoSerie>N</tipoSerie><classeDoc>%s</classeDoc><tipoDoc>%s</tipoDoc>`+
+		`<serie>%s</serie><tipoSerie>%s</tipoSerie><classeDoc>%s</classeDoc><tipoDoc>%s</tipoDoc>`+
 		`<numInicialSeq>1</numInicialSeq><dataInicioPrevUtiliz>%s</dataInicioPrevUtiliz>`+
 		`<numCertSWFatur>%d</numCertSWFatur><meioProcessamento>PI</meioProcessamento>`+
 		`</at:registarSerie>`,
-		xmlEscape(req.SeriesCode), class, docType, s.now().In(lisbon).Format("2006-01-02"), req.SoftwareCertNumber)
+		xmlEscape(req.SeriesCode), kind, class, docType, s.now().In(lisbon).Format("2006-01-02"), req.SoftwareCertNumber)
 
 	resp, err := s.call(ctx, req.Username, req.Password, body)
 	if err != nil {
@@ -159,13 +165,46 @@ func (s *SOAPClient) RegisterSeries(ctx context.Context, req RegisterRequest) (*
 		if err != nil {
 			return nil, err
 		}
-		if code := found.activeCode(req.SeriesCode, docType); code != "" {
+		if code := found.activeCode(req.SeriesCode, docType); code != "" && found.kindOf(req.SeriesCode, docType) == kind {
 			return &RegisterResult{ValidationCode: code, RawMessage: "already registered at AT (recovered): " + resp.Result.Msg}, nil
 		}
 		return nil, resp.Result.err()
 	default:
 		return nil, resp.Result.err()
 	}
+}
+
+// CloseSeries tells AT that a series ends: anularSerie when nothing was issued in it (AT takes that on
+// the day of registration and the next), finalizarSerie with the last number otherwise. A series that is
+// no longer active at AT is already closed.
+func (s *SOAPClient) CloseSeries(ctx context.Context, req CloseRequest) error {
+	docType := strings.ToUpper(strings.TrimSpace(req.DocumentType))
+	class, err := SeriesDocClass(docType)
+	if err != nil {
+		return err
+	}
+	op, okCode := "finalizarSerie", seriesCodFinished
+	tail := fmt.Sprintf(`<seqUltimoDocEmitido>%d</seqUltimoDocEmitido><justificacao>%s</justificacao>`, req.LastNumber, xmlEscape(req.Reason))
+	if req.LastNumber == 0 {
+		op, okCode = "anularSerie", seriesCodAnnulled
+		tail = `<motivo>ER</motivo><declaracaoNaoEmissao>true</declaracaoNaoEmissao>`
+	}
+	body := fmt.Sprintf(`<at:%s xmlns:at="http://at.gov.pt/"><serie>%s</serie><classeDoc>%s</classeDoc><tipoDoc>%s</tipoDoc>`+
+		`<codValidacaoSerie>%s</codValidacaoSerie>%s</at:%s>`,
+		op, xmlEscape(req.SeriesCode), class, docType, xmlEscape(req.ValidationCode), tail, op)
+	resp, err := s.call(ctx, req.Username, req.Password, body)
+	if err != nil {
+		return err
+	}
+	if resp.Result.Cod == okCode {
+		return nil
+	}
+	refused := resp.Result.err()
+	found, err := s.consult(ctx, req.Username, req.Password, req.SeriesCode, docType)
+	if err == nil && found.closed(req.SeriesCode, docType) {
+		return nil
+	}
+	return refused
 }
 
 // ConsultSeries returns the ACTIVE validation code for seriesCode (any document type).
@@ -218,6 +257,7 @@ func (s *SOAPClient) call(ctx context.Context, username, password, body string) 
 
 type seriesInfo struct {
 	Serie             string `xml:"serie"`
+	TipoSerie         string `xml:"tipoSerie"`
 	TipoDoc           string `xml:"tipoDoc"`
 	CodValidacaoSerie string `xml:"codValidacaoSerie"`
 	Estado            string `xml:"estado"`
@@ -262,6 +302,29 @@ func (r *seriesResp) activeCode(serie, docType string) string {
 		}
 	}
 	return ""
+}
+
+func (r *seriesResp) find(serie, docType string) *seriesInfo {
+	for i := range r.Info {
+		if strings.EqualFold(strings.TrimSpace(r.Info[i].Serie), serie) && strings.EqualFold(strings.TrimSpace(r.Info[i].TipoDoc), docType) {
+			return &r.Info[i]
+		}
+	}
+	return nil
+}
+
+// kindOf is tipoSerie of the series, N when AT does not say.
+func (r *seriesResp) kindOf(serie, docType string) string {
+	if in := r.find(serie, docType); in != nil && strings.TrimSpace(in.TipoSerie) != "" {
+		return strings.ToUpper(strings.TrimSpace(in.TipoSerie))
+	}
+	return "N"
+}
+
+// closed reports whether AT holds the series as finished (F) or annulled (N).
+func (r *seriesResp) closed(serie, docType string) bool {
+	in := r.find(serie, docType)
+	return in != nil && (strings.TrimSpace(in.Estado) == "F" || strings.TrimSpace(in.Estado) == "N")
 }
 
 func parseSeriesEnvelope(status int, raw []byte) (*seriesResp, error) {
