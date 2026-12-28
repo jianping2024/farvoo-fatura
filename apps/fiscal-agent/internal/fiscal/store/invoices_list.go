@@ -78,10 +78,8 @@ type InvoiceDetail struct {
 	ReceivedGrossTotal       string                `json:"received_gross_total,omitempty"`
 	SettledAtIssueTotal      string                `json:"settled_at_issue_total,omitempty"`
 	RemainingReceivableTotal string                `json:"remaining_receivable_total,omitempty"`
-	ProformaID               string                `json:"proforma_id,omitempty"`
-	ProformaInvoiceNo        string                `json:"proforma_invoice_no,omitempty"`
+	SourceInvoiceNos         []string              `json:"source_invoice_nos,omitempty"` // PF, CM and GR of a sale
 	SourceSystem             string                `json:"source_system,omitempty"`
-	LinkedConsultaNos        []string              `json:"linked_consulta_invoice_nos,omitempty"`
 	PreviousConsultaNo       string                `json:"previous_consulta_invoice_no,omitempty"`
 	ValidUntil               string                `json:"valid_until,omitempty"`
 	StatusReason             string                `json:"status_reason,omitempty"`
@@ -95,7 +93,6 @@ type InvoiceDetail struct {
 	ATDocCodeID              string                `json:"at_doc_code_id,omitempty"`
 	RecipientIsVATPayer      *bool                 `json:"recipient_is_vat_payer,omitempty"`
 	MovementPurpose          string                `json:"movement_purpose,omitempty"`
-	LinkedDeliveryInvoiceNos []string              `json:"linked_delivery_invoice_nos,omitempty"`
 	Customer                 *domain.CustomerInput `json:"customer,omitempty"`
 	BuyerIsBusiness          bool                  `json:"buyer_is_business,omitempty"`
 	BuyerDetailsMissing      []string              `json:"buyer_details_missing,omitempty"` // see domain.BuyerDetailsMissing

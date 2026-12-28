@@ -60,10 +60,11 @@ func TestExemptionReasonAndReplacedDocumentOnFace(t *testing.T) {
 		in.Lines[0].VATRate, in.Lines[0].TaxExemptionCode = "0.00", "M15"
 		in.Lines[0].TaxExemptionReason = "Regime da margem de lucro – Objetos de coleção e antiguidades"
 		in.ReplacedInvoiceNo, in.SupplyDate = "FT A/9", "2026-12-20"
+		in.SourceDocumentNos = []string{"PF A/1", "GR A/2"}
 		in.Payments = []domain.PaymentInput{{Method: "CASH", Amount: "10.00"}}
 	})
 	flat := strings.Join(strings.Fields(face), " ")
-	for _, want := range []string{"M15 Regime da margem de lucro – Objetos de coleção e antiguidades", "Substitui (anulado): FT A/9", "Data dos bens/serviços: 2026-12-20"} {
+	for _, want := range []string{"M15 Regime da margem de lucro – Objetos de coleção e antiguidades", "Substitui (anulado): FT A/9", "Documento de origem: PF A/1", "Documento de origem: GR A/2", "Data dos bens/serviços: 2026-12-20"} {
 		if !strings.Contains(flat, want) {
 			t.Errorf("missing %q in\n%s", want, face)
 		}
@@ -76,8 +77,8 @@ func TestExemptionReasonAndReplacedDocumentOnFace(t *testing.T) {
 	if ShouldAppendCashDrawerKick(p) {
 		t.Error("a corrected invoice collects nothing, the drawer must stay shut")
 	}
-	if _, face = faceOf(t, "FT", "pt", nil); strings.Contains(face, "Substitui") || strings.Contains(face, "Data dos bens") {
-		t.Error("ordinary invoice mentions a replaced one")
+	if _, face = faceOf(t, "FT", "pt", nil); strings.Contains(face, "Substitui") || strings.Contains(face, "origem") || strings.Contains(face, "Data dos bens") {
+		t.Error("ordinary invoice mentions a replaced or source document")
 	}
 }
 

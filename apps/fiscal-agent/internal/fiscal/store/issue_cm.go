@@ -143,26 +143,3 @@ func linkConsultasInTx(tx *sql.Tx, p IssueParams, saleID, statusAt string) error
 	}
 	return nil
 }
-
-// ConsultaRef is one CM a sale names.
-type ConsultaRef struct{ InvoiceNo, Date string }
-
-// ConsultasForSale is the ONLY reader for the CMs of a sale, oldest first.
-func (d *DB) ConsultasForSale(saleID string) ([]ConsultaRef, error) {
-	rows, err := d.SQL.Query(`SELECT `+quotedNo("c")+`, c.invoice_date FROM invoice_consulta_references r
-		JOIN invoices c ON c.id = r.consulta_invoice_id
-		WHERE r.sale_invoice_id = ? ORDER BY c.system_entry_date, c.sequence_number`, saleID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []ConsultaRef
-	for rows.Next() {
-		var ref ConsultaRef
-		if err := rows.Scan(&ref.InvoiceNo, &ref.Date); err != nil {
-			return nil, err
-		}
-		out = append(out, ref)
-	}
-	return out, rows.Err()
-}

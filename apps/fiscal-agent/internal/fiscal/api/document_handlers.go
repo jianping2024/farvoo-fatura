@@ -152,12 +152,8 @@ func handleGetFiscalDocument(w http.ResponseWriter, r *http.Request, deps Handle
 		out["settled_at_issue_total"] = detail.SettledAtIssueTotal
 		out["remaining_receivable_total"] = detail.RemainingReceivableTotal
 	}
-	if detail.ProformaID != "" {
-		out["proforma_id"] = detail.ProformaID
-		out["proforma_invoice_no"] = detail.ProformaInvoiceNo
-	}
-	if len(detail.LinkedConsultaNos) > 0 {
-		out["linked_consulta_invoice_nos"] = detail.LinkedConsultaNos
+	if len(detail.SourceInvoiceNos) > 0 {
+		out["source_invoice_nos"] = detail.SourceInvoiceNos
 	}
 	if detail.DocumentType == domain.DocumentPF || detail.DocumentType == domain.DocumentCM {
 		out["source_system"] = detail.SourceSystem
@@ -238,9 +234,6 @@ func handleGetFiscalDocument(w http.ResponseWriter, r *http.Request, deps Handle
 	}
 	if detail.CanIssueSaleFrom {
 		out["can_issue_sale_from"] = true
-	}
-	if len(detail.LinkedDeliveryInvoiceNos) > 0 {
-		out["linked_delivery_invoice_nos"] = detail.LinkedDeliveryInvoiceNos
 	}
 	writeJSON(w, http.StatusOK, out)
 }

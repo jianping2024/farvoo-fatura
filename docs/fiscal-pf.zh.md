@@ -147,7 +147,7 @@
 ### 6.4 读取
 
 - `GET /local/v1/fiscal-documents/{id}`：PF 返回 `work_status`（= `document_status`）、`valid_until`、已关联真票列表（可空）。  
-- 真票详情：若有引用，返回 `proforma_id` / `proforma_invoice_no`。  
+- 真票详情：若有引用，返回 `source_invoice_nos`（来源 PF、CM、GR 的单号）。  
 - 列表：支持 `document_type=PF` 筛选；营收汇总 **排除** PF。
 
 ## 7. 库表

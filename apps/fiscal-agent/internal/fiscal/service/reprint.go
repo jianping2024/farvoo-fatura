@@ -209,27 +209,12 @@ func (s *FiscalService) GetInvoiceDetail(documentID string) (*store.InvoiceDetai
 		}
 	}
 	if domain.IsSaleDocumentType(d.DocumentType) {
-		ref, err := s.db.ProformaRefForSale(documentID)
+		sources, err := s.db.SourceDocumentsForSale(documentID)
 		if err != nil {
 			return d, err
 		}
-		if ref != nil {
-			d.ProformaID = ref.ProformaInvoiceID
-			d.ProformaInvoiceNo = ref.ProformaInvoiceNo
-		}
-		consultas, err := s.db.ConsultasForSale(documentID)
-		if err != nil {
-			return d, err
-		}
-		for _, cm := range consultas {
-			d.LinkedConsultaNos = append(d.LinkedConsultaNos, cm.InvoiceNo)
-		}
-		if d.DocumentType == domain.DocumentFT {
-			nos, err := s.db.DeliveryRefsForSale(documentID)
-			if err != nil {
-				return d, err
-			}
-			d.LinkedDeliveryInvoiceNos = nos
+		for _, src := range sources {
+			d.SourceInvoiceNos = append(d.SourceInvoiceNos, src.InvoiceNo)
 		}
 	}
 	return d, nil

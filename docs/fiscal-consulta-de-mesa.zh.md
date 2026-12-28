@@ -43,7 +43,7 @@
 | POST | `/local/v1/fiscal-documents/{id}/reprints` | 重打 |
 | POST | `/local/v1/fiscal-documents/{id}/annul` | `request_id`、`reason` |
 
-详情返回 `can_issue_sale_from`、`previous_consulta_invoice_no`、`linked_consulta_invoice_nos`、`linked_sale_invoice_nos`。错误码：`consulta_not_allowed`、`series_missing`、`note_permission_required`。
+详情返回 `can_issue_sale_from`、`previous_consulta_invoice_no`、`source_invoice_nos`（发票的来源单号）、`linked_sale_invoice_nos`。错误码：`consulta_not_allowed`、`series_missing`、`note_permission_required`。
 
 ## 5. 还没做
 

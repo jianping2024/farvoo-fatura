@@ -45,6 +45,7 @@ type BuildInput struct {
 	CreditReason              string
 	ReplacedInvoiceNo         string // annulled document this one replaces
 	SupplyDate                string // YYYY-MM-DD of the goods or services when not IssuedAt's day
+	SourceDocumentNos         []string // PF and GR the sale was made from
 	InvoiceLocale             string // en | pt from locale.InvoiceLocaleFromUI; empty → pt
 	ShipFromAddress           string // GR/GT
 	ShipToAddress             string
@@ -170,6 +171,7 @@ func BuildPayload(in BuildInput) (*Payload, string, error) {
 			CreditReason:      strings.TrimSpace(in.CreditReason),
 			ReplacedInvoiceNo: strings.TrimSpace(in.ReplacedInvoiceNo),
 			SupplyDate:        strings.TrimSpace(in.SupplyDate),
+			SourceDocumentNos: in.SourceDocumentNos,
 			RecoveredFrom:     in.RecoveredFrom,
 		},
 		Transport: TransportBlock{

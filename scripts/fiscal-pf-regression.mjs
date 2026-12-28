@@ -203,7 +203,7 @@ async function main() {
     const fs3 = await issueSale('FS', '80.00', 'pf-03-fs', pf3.document_id);
     const pf3d = await uatJson('req', 'GET', `/local/v1/fiscal-documents/${pf3.document_id}`);
     const fs3d = await uatJson('req', 'GET', `/local/v1/fiscal-documents/${fs3.document_id}`);
-    record('PF-03 FS link + F', fs3.document_type === 'FS' && pf3d.document_status === 'F' && fs3d.proforma_id === pf3.document_id, `${fs3.document_type}/${pf3d.document_status}/ref=${fs3d.proforma_id}`);
+    record('PF-03 FS link + F', fs3.document_type === 'FS' && pf3d.document_status === 'F' && (fs3d.source_invoice_nos || []).join() === pf3.invoice_no, `${fs3.document_type}/${pf3d.document_status}/ref=${fs3d.proforma_id}`);
 
     // PF-04 less than the PF is fine, more is not
     const pf4 = await issuePF('800.00', 'pf-04');

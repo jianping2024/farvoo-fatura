@@ -589,24 +589,3 @@ func (d *DB) LoadDeliveryExtra(deliveryID string) (*DeliveryExtra, error) {
 		LinkedSaleNumbers:   nos,
 	}, nil
 }
-
-// DeliveryRefsForSale returns GR invoice numbers linked to an FT.
-func (d *DB) DeliveryRefsForSale(saleInvoiceID string) ([]string, error) {
-	rows, err := d.SQL.Query(`SELECT g.invoice_no FROM invoice_delivery_references r
-		JOIN invoices g ON g.id = r.delivery_invoice_id
-		WHERE r.sale_invoice_id = ?
-		ORDER BY r.created_at`, saleInvoiceID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var nos []string
-	for rows.Next() {
-		var no string
-		if err := rows.Scan(&no); err != nil {
-			return nil, err
-		}
-		nos = append(nos, no)
-	}
-	return nos, rows.Err()
-}
