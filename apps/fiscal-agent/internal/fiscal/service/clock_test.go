@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"farvoo-fiscal-agent/internal/fiscal/billsync"
 	"farvoo-fiscal-agent/internal/fiscal/domain"
 	"farvoo-fiscal-agent/internal/fiscal/refusal"
 )
@@ -87,6 +88,9 @@ func TestRestaurantBillWaitsForTheClock(t *testing.T) {
 	_, err := svc.ProcessBillSyncJob(context.Background(), job)
 	if err == nil || !strings.Contains(err.Error(), "confirm it in the invoicing program") {
 		t.Fatalf("got %v", err)
+	}
+	if ie := billsync.AsIngestError(err); ie == nil || ie.Code != refusal.ClockUnverified {
+		t.Fatalf("the restaurant must be told it is the clock: %v", err)
 	}
 	if err := svc.ConfirmClock("op-demo-cashier"); err != nil {
 		t.Fatal(err)

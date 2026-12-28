@@ -59,4 +59,4 @@
 
 ## 6. 错误码
 
-`unsupported_contract`、`validation_failed`、`empty_item_code`、`invalid_vat_rate`、`item_code_conflict`、`saft_text_invalid`、`station_required`、`operator_required`、`persist_failed`，以及开票本身的错误码（如系列未激活）。
+`unsupported_contract`、`validation_failed`、`empty_item_code`、`invalid_vat_rate`、`item_code_conflict`、`saft_text_invalid`、`station_required`、`operator_required`、`persist_failed`、`clock_unverified`（主机日期或时间待核对，店员可以自己处理，所以原样返回，不并入 `validation_failed`）、`clock_rollback`、`series_missing`，以及开票本身的错误码（如系列未激活）。

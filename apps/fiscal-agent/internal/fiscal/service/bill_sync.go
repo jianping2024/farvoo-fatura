@@ -213,6 +213,9 @@ func mapBillSyncErr(err error) error {
 		return billsync.NewIngestError(billSyncCode(ce.Code), ce.Msg)
 	}
 	if re := refusal.As(err); re != nil {
+		if re.Code == refusal.ClockUnverified { // staff can fix this one: the restaurant names it
+			return billsync.NewIngestError(re.Code, re.Error())
+		}
 		return billsync.NewIngestError(billsync.CodeValidationFailed, re.Error())
 	}
 	var te *domain.SAFTTextError

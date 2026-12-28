@@ -1,6 +1,6 @@
 # CM：预结单（Consulta de mesa）
 
-> **状态：发票端已实现（feat/consulta-mesa-2a，未合并）；餐厅端尚未接入（2B）**  
+> **状态：发票端已实现（feat/consulta-mesa-2a，未合并）；餐厅端已接入（feat/consulta-mesa-2b，两个仓库，未合并；每店开关 `consulta_via_fiscal`，默认关闭）**  
 > **权威：是**（CM 的签发、重打、关联、作废与票据字段）  
 > **对应实现：** `service.IssueConsultaMesa`、`store.IssueCM` / `AnnulCM` / `linkConsultasInTx`（`store/issue_cm.go`）、与 PF 共用的 `store/issue_working_doc.go`、迁移 `027_consulta_de_mesa.sql`  
 > **依据：** Despacho 8632/2014：1.1（预结单必须由认证程序签名）、1.2（写明单据性质和「Este documento não serve de fatura」）、1.3（来源单据写进 `OrderReferences`）、1.10（未签名不得打印）；Portaria 302/2016 表 4.3（`WorkType=CM`）
@@ -47,7 +47,7 @@
 
 ## 5. 还没做
 
-- 餐厅端仍打印未签名的结账单；改走 CM 属于 2B。
+- 没有打开 `consulta_via_fiscal` 的店仍打印未签名的结账单；全部切换并删掉开关属于 2C。
 - 发票端旧的未签名账单打印（`apps/fiscal-agent/escpos.go`）仍保留；停用属于 2C。
 - 手工新建没有「桌号」输入框（接口支持 `table_display_name`）。
 
