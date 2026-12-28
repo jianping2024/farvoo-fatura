@@ -141,6 +141,7 @@ type CreditNoteRequest struct {
 	Reason              string
 	CreditFull          bool
 	Lines               []CreditLineRequest
+	Recovery            *Recovery // set: the document was first issued elsewhere
 }
 
 // DebitNoteRequest wraps ND issuance input.
@@ -156,6 +157,7 @@ type DebitNoteRequest struct {
 	DebitFull           bool
 	Lines               []CreditLineRequest
 	ConfirmOverOriginal bool // the operator checked a debit higher than the invoice
+	Recovery            *Recovery // set: the document was first issued elsewhere
 }
 
 // ReceiptRequest wraps RG (recibo) issuance against an FT.
@@ -171,6 +173,7 @@ type ReceiptRequest struct {
 	ReceiveFull         bool
 	PaymentMethod       string
 	Reason              string
+	Recovery            *Recovery // set: the document was first issued elsewhere
 }
 
 // IssueRequest wraps a sale snapshot with idempotency keys.
@@ -187,6 +190,7 @@ type IssueRequest struct {
 	ConfirmReinvoice    bool     // the operator checked that a linked GR was already invoiced
 	ConsultaIDs         []string // optional; sale → CMs picked by hand
 	TableSessionIDs     []string // optional; restaurant meals the ticket pays for
+	Recovery            *Recovery // set: the document was first issued elsewhere
 }
 
 // ProformaRequest wraps PF (pró-forma) issuance.
@@ -199,6 +203,7 @@ type ProformaRequest struct {
 	FiscalTerminalLabel string
 	Snapshot            SaleSnapshot
 	ValidUntil          string // optional YYYY-MM-DD
+	Recovery            *Recovery // set: the document was first issued elsewhere
 }
 
 // AnnulRequest annuls an issued FT, FS, FR, NC, ND or RG.
@@ -230,6 +235,7 @@ type ConsultaRequest struct {
 	FiscalTerminalID    string
 	FiscalTerminalLabel string
 	Snapshot            SaleSnapshot
+	Recovery            *Recovery // set: the document was first issued elsewhere
 }
 
 // AnnulWorkingDocRequest wraps PF and CM annulment (N→A only).
@@ -254,7 +260,7 @@ type DeliveryNoteRequest struct {
 	ShipTo               Address // unload point; zero → customer address
 	MovementStartAt      string  // local wall YYYY-MM-DDTHH:MM:SS or RFC3339
 	RecipientIsVATPayer  bool
-	ATDocCodeID          string // from TransportClient; required before store write
+	Recovery            *Recovery // set: the document was first issued elsewhere
 }
 
 // AnnulDeliveryNoteRequest wraps GR annulment (N→A only).
@@ -280,6 +286,7 @@ type TransportNoteRequest struct {
 	ShipTo              Address // unload point; zero → customer address
 	MovementStartAt     string
 	RecipientIsVATPayer bool
+	Recovery            *Recovery // set: the document was first issued elsewhere
 }
 
 // AnnulTransportNoteRequest wraps GT annulment (N→A only).

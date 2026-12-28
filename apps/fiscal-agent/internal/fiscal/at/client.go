@@ -23,6 +23,7 @@ type RegisterRequest struct {
 	SeriesCode         string // serie identifier without type prefix handling — full series_code
 	DocumentType       string // FT
 	FiscalYear         int
+	Recovery           bool // tipoSerie R: numbers only recovered documents
 	SoftwareCertNumber int
 }
 
@@ -32,8 +33,18 @@ type RegisterResult struct {
 	RawMessage     string
 }
 
+// CloseRequest is input for CloseSeries.
+type CloseRequest struct {
+	Username, Password       string
+	SeriesCode, DocumentType string
+	ValidationCode           string
+	LastNumber               int64 // 0: nothing was issued in it
+	Reason                   string
+}
+
 // Client is the ONLY AT series client surface.
 type Client interface {
+	CloseSeries(ctx context.Context, req CloseRequest) error
 	RegisterSeries(ctx context.Context, req RegisterRequest) (*RegisterResult, error)
 	ConsultSeries(ctx context.Context, username, password, seriesCode string) (*RegisterResult, error)
 }
@@ -78,4 +89,14 @@ func (m *MockClient) RegisterSeries(ctx context.Context, req RegisterRequest) (*
 
 func (m *MockClient) ConsultSeries(ctx context.Context, username, password, seriesCode string) (*RegisterResult, error) {
 	return m.RegisterSeries(ctx, RegisterRequest{Username: username, Password: password, SeriesCode: seriesCode})
+}
+
+func (m *MockClient) CloseSeries(_ context.Context, req CloseRequest) error {
+	if m.Fail {
+		return fmt.Errorf("at: mock failure")
+	}
+	if req.Username == "" || req.Password == "" || req.ValidationCode == "" {
+		return fmt.Errorf("at: credentials and validation code required")
+	}
+	return nil
 }

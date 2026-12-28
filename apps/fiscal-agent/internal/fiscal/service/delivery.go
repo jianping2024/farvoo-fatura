@@ -67,6 +67,9 @@ func (s *FiscalService) IssueDeliveryNote(ctx context.Context, req domain.Delive
 	if err != nil {
 		return nil, err
 	}
+	if req.Recovery, err = s.checkRecovery(req.StoreID, req.OperatorID, req.Recovery); err != nil {
+		return nil, err
+	}
 	moveAt = normalizeMovementStart(moveAt)
 
 	s.transportMu.Lock()
@@ -84,6 +87,7 @@ func (s *FiscalService) IssueDeliveryNote(ctx context.Context, req domain.Delive
 		ShipTo:              shipTo,
 		MovementStartAt:     moveAt,
 		RecipientIsVATPayer: req.RecipientIsVATPayer,
+		Recovery:            req.Recovery,
 	}
 	// Retry of an issued request: return it, even after its start time, and never tell AT twice.
 	if rec, hit, err := s.db.IssuedGR(params); errors.Is(err, store.ErrConflict) {
@@ -91,36 +95,38 @@ func (s *FiscalService) IssueDeliveryNote(ctx context.Context, req domain.Delive
 	} else if err != nil {
 		return nil, err
 	} else if hit {
-		return issueResultFromRecord(rec), nil
+		return issueResult(rec), nil
 	}
-	if err := assertMovementStartNotPast(moveAt); err != nil {
-		return nil, err
+	var comm *transportComm // nil: AT is not told
+	if req.Recovery != nil {
+		params.ATDocCodeID = req.Recovery.ATDocCode
+	} else {
+		if err := assertMovementStartNotPast(moveAt); err != nil {
+			return nil, err
+		}
+		if comm, err = s.communicateTransport(ctx, req.StoreID, "GR", req.Snapshot, shipFrom, shipTo, moveAt); err != nil {
+			return nil, err
+		}
+		params.ATDocCodeID, params.ExpectedSeq = comm.atRes.ATDocCodeID, comm.prep.Seq
 	}
-	comm, err := s.communicateTransport(ctx, req.StoreID, "GR", req.Snapshot, shipFrom, shipTo, moveAt)
-	if err != nil {
-		return nil, err
-	}
-
-	params.ATDocCodeID, params.ExpectedSeq = comm.atRes.ATDocCodeID, comm.prep.Seq
 	rec, err := s.db.IssueGR(ctx, sig, params)
 	if errors.Is(err, store.ErrConflict) {
 		return nil, coded(ErrCodeIdempotencyConflict, err.Error())
 	}
-	if errors.Is(err, store.ErrGRSeriesMissing) {
-		return nil, coded(ErrCodeSeriesMissing, "no ACTIVE GR series with validation_code")
+	if errors.Is(err, store.ErrSeriesMissing) {
+		return nil, coded(ErrCodeSeriesMissing, err.Error())
 	}
 	if errors.Is(err, store.ErrClockRollback) {
 		return nil, coded(ErrCodeClockRollback, "system clock is earlier than last issued document")
 	}
-	if err != nil {
+	if err != nil && comm != nil {
 		return nil, s.transportCommitFailed(req.OperatorID, comm, err)
 	}
-	return &domain.IssueResult{
-		DocumentID: rec.DocumentID, InvoiceNo: rec.InvoiceNo, ATCUD: rec.ATCUD,
-		DocumentType: rec.DocumentType, DocumentStatus: rec.DocumentStatus,
-		PrintJobID: rec.PrintJobID, PrintStatus: rec.PrintStatus,
-		IssuedAt: rec.IssuedAt, IdempotentHit: rec.IdempotentHit,
-	}, nil
+	if err != nil {
+		return nil, failedAs("issue_failed", err)
+	}
+	s.auditRecovery(rec, req.OperatorID, req.Recovery)
+	return issueResult(rec), nil
 }
 
 func validateGRCustomer(c domain.CustomerInput, vatPayer bool) error {
@@ -198,6 +204,7 @@ func (s *FiscalService) IssueManualDeliveryNote(ctx context.Context, in catalog.
 		ShipTo:              in.ShipTo,
 		MovementStartAt:     in.MovementStartAt,
 		RecipientIsVATPayer: vat,
+		Recovery:            in.Recovery,
 	})
 }
 

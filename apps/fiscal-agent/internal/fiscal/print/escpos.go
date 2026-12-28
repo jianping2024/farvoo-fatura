@@ -32,9 +32,9 @@ const (
 
 // Current targets: top ×½ of v0.4.40; bottom ×⅔ of v0.4.40 (integer dot math).
 const (
-	receiptTopGapDots        byte = receiptTopGapDotsV040 / 2              // 7 — ESC J only; NOT ESC d
-	receiptBottomFeedTotal        = receiptBottomFeedTotalV040 * 2 / 3    // 56
-	cutFeedDots              byte = receiptBottomFeedTotal - escposLineDots // 26 — GS V 66 n (writeQR LF fixed 30)
+	receiptTopGapDots      byte = receiptTopGapDotsV040 / 2               // 7 — ESC J only; NOT ESC d
+	receiptBottomFeedTotal      = receiptBottomFeedTotalV040 * 2 / 3      // 56
+	cutFeedDots            byte = receiptBottomFeedTotal - escposLineDots // 26 — GS V 66 n (writeQR LF fixed 30)
 )
 
 // escFeedDots emits ESC J n — feed n dots (buffer empty → feed only). Do NOT use ESC d (0x64): that feeds n lines.
@@ -250,6 +250,9 @@ func RenderESCPOSWithTemplate(p *Payload, tpl *TemplateConfig) []byte {
 				w(dt)
 			}
 			w(formatViaLine(L, p.PrintPurpose))
+			if p.Compliance.RecoveredFrom != "" {
+				w(domain.RecoveredCopyText(p.Compliance.RecoveredFrom))
+			}
 			if orig := strings.TrimSpace(p.Compliance.OriginalInvoiceNo); orig != "" {
 				prefix := L.OriginalDocPrefix
 				if isConsulta(p.DocumentType) {
@@ -608,10 +611,13 @@ func formatIssuedAt(raw string) string {
 		time.RFC3339,
 		"2006-01-02T15:04:05",
 		"2006-01-02 15:04:05",
-		"2006-01-02",
+		time.DateOnly,
 	}
 	for _, layout := range layouts {
 		if t, err := time.Parse(layout, s); err == nil {
+			if layout == time.DateOnly { // recovered: the original's day, its hour is not known
+				return t.Format(time.DateOnly)
+			}
 			return t.Format("2006-01-02 15:04") // AAAA-MM-DD: Despacho 8632/2014
 		}
 	}

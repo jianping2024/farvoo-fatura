@@ -21,9 +21,6 @@ import (
 	"github.com/google/uuid"
 )
 
-// ErrGRSeriesMissing indicates no ACTIVE GR series with validation_code.
-var ErrGRSeriesMissing = errors.New("store: GR series missing")
-
 // ErrDeliveryNotAllowed indicates GR cannot be linked or annulled in this state.
 var ErrDeliveryNotAllowed = errors.New("store: delivery note not allowed")
 
@@ -41,8 +38,9 @@ type IssueGRParams struct {
 	ShipTo              domain.Address // unload point
 	MovementStartAt     string
 	RecipientIsVATPayer bool
-	ATDocCodeID         string // required; from TransportClient
-	ExpectedSeq         int64  // number communicated to AT (PrepareTransport); 0 = unchecked (tests)
+	ATDocCodeID         string           // required; from TransportClient
+	ExpectedSeq         int64            // number communicated to AT (PrepareTransport); 0 = unchecked (tests)
+	Recovery            *domain.Recovery // set: the document was first issued elsewhere
 	NowUTC              time.Time
 }
 
@@ -59,7 +57,7 @@ func (d *DB) IssueGR(ctx context.Context, signer Signer, p IssueGRParams) (*Issu
 	if shipFrom.IsZero() || shipTo.IsZero() || moveAt == "" {
 		return nil, refusal.New(refusal.TransportDataInvalid, "store: ship_from, ship_to, and movement_start_at required")
 	}
-	if atCode == "" {
+	if atCode == "" && p.Recovery == nil {
 		return nil, fmt.Errorf("store: at_transport_doc_code required")
 	}
 	cust, err := normalizeGRCustomer(p.Snapshot.Customer, p.RecipientIsVATPayer)
@@ -84,45 +82,13 @@ func (d *DB) IssueGR(ctx context.Context, signer Signer, p IssueGRParams) (*Issu
 		return rec, nil
 	}
 
-	var tz, nif, legalName, businessName, addr, city, postal, taxRegion string
-	cert := software.CertificateNumber
-	err = tx.QueryRow(`SELECT timezone, tax_registration_number, legal_name, COALESCE(business_name,''),
-		address_detail, city, postal_code, tax_country_region
-		FROM taxpayer_settings WHERE store_id = ?`, p.StoreID).
-		Scan(&tz, &nif, &legalName, &businessName, &addr, &city, &postal, &taxRegion)
+	h, err := d.openDocument(tx, p.StoreID, "GR", p.NowUTC, p.Recovery)
 	if err != nil {
-		return nil, fmt.Errorf("store: taxpayer_settings: %w", err)
-	}
-	loc, err := time.LoadLocation(tz)
-	if err != nil {
-		loc = time.FixedZone("Europe/Lisbon", 0)
-	}
-	localNow := p.NowUTC.In(loc)
-	invoiceDate := localNow.Format("2006-01-02")
-	systemEntry := localNow.Format("2006-01-02T15:04:05")
-	if err := d.assertClock(tx, p.StoreID, "GR", localNow); err != nil {
 		return nil, err
 	}
-
-	var seriesID, seriesCode, validationCode, lastHash string
-	var lastNumber int64
-	err = tx.QueryRow(`SELECT id, series_code, validation_code, last_number, last_hash
-		FROM series WHERE store_id = ? AND document_type = 'GR' AND status = 'ACTIVE'
-		ORDER BY fiscal_year DESC LIMIT 1`, p.StoreID).
-		Scan(&seriesID, &seriesCode, &validationCode, &lastNumber, &lastHash)
-	if err != nil {
-		return nil, ErrGRSeriesMissing
+	if p.ExpectedSeq != 0 && h.seq != p.ExpectedSeq {
+		return nil, fmt.Errorf("%w: AT got %d, next is %d", ErrTransportSeqMoved, p.ExpectedSeq, h.seq)
 	}
-	if validationCode == "" {
-		return nil, ErrGRSeriesMissing
-	}
-
-	seq := lastNumber + 1
-	if p.ExpectedSeq != 0 && seq != p.ExpectedSeq {
-		return nil, fmt.Errorf("%w: AT got %d, next is %d", ErrTransportSeqMoved, p.ExpectedSeq, seq)
-	}
-	invoiceNo := compliance.FormatInvoiceNo("GR", seriesCode, seq)
-	atcud := compliance.FormatATCUD(validationCode, seq)
 
 	lines, total, err := buildLines(p.Snapshot.Lines)
 	if err != nil {
@@ -132,8 +98,7 @@ func (d *DB) IssueGR(ctx context.Context, signer Signer, p IssueGRParams) (*Issu
 	netStr := compliance.Money2(total.Net)
 	taxStr := compliance.Money2(total.Tax)
 
-	signPayload := compliance.BuildSignPayload(invoiceDate, systemEntry, invoiceNo, grossStr, lastHash)
-	hashB64, hashControl, keyVersion, err := signer.Sign(signPayload)
+	hashB64, hashControl, keyVersion, err := signer.Sign(h.signPayload(grossStr))
 	if err != nil {
 		return nil, fmt.Errorf("store: sign: %w", err)
 	}
@@ -147,19 +112,19 @@ func (d *DB) IssueGR(ctx context.Context, signer Signer, p IssueGRParams) (*Issu
 		qrTaxID = "999999990"
 	}
 	qr, err := compliance.BuildQR(compliance.QRInput{
-		IssuerNIF:              nif,
+		IssuerNIF:              h.issuer.nif,
 		CustomerTaxID:          qrTaxID,
 		CustomerCountry:        cust.Country,
 		DocumentType:           "GR",
 		DocumentStatus:         "N",
-		InvoiceDate:            localNow,
-		InvoiceNo:              invoiceNo,
-		ATCUD:                  atcud,
+		InvoiceDate:            h.day,
+		InvoiceNo:              h.invoiceNo,
+		ATCUD:                  h.atcud,
 		Buckets:                total.Buckets,
 		TaxPayable:             taxStr,
 		GrossTotal:             grossStr,
 		HashBase64:             hashB64,
-		SoftwareCertificateNum: cert,
+		SoftwareCertificateNum: software.CertificateNumber,
 	})
 	if err != nil {
 		return nil, err
@@ -178,14 +143,15 @@ func (d *DB) IssueGR(ctx context.Context, signer Signer, p IssueGRParams) (*Issu
 		DocumentID:                docID,
 		DocumentType:              "GR",
 		PrintPurpose:              string(domain.PrintOriginal),
-		InvoiceNo:                 invoiceNo,
-		IssuedAt:                  systemEntry,
+		InvoiceNo:                 h.invoiceNo,
+		IssuedAt:                  h.printedAt(),
+		RecoveredFrom:             h.recoveredFrom(),
 		TableDisplayName:          tableName,
-		LegalName:                 legalName,
-		BusinessName:              businessName,
-		TaxRegistrationNumber:     nif,
-		Address:                   fmt.Sprintf("%s, %s %s", addr, postal, city),
-		SoftwareCertificateNumber: cert,
+		LegalName:                 h.issuer.legalName,
+		BusinessName:              h.issuer.businessName,
+		TaxRegistrationNumber:     h.issuer.nif,
+		Address:                   h.issuer.address(),
+		SoftwareCertificateNumber: software.CertificateNumber,
 		CustomerTaxID:             cust.TaxID,
 		CustomerName:              cust.CompanyName,
 		CustomerCountry:           cust.Country,
@@ -195,7 +161,7 @@ func (d *DB) IssueGR(ctx context.Context, signer Signer, p IssueGRParams) (*Issu
 		TaxPayable:                taxStr,
 		GrossTotal:                grossStr,
 		Payments:                  nil,
-		ATCUD:                     atcud,
+		ATCUD:                     h.atcud,
 		QRContent:                 qr,
 		Hash:                      hashB64,
 		HashControl:               hashControl,
@@ -207,11 +173,6 @@ func (d *DB) IssueGR(ctx context.Context, signer Signer, p IssueGRParams) (*Issu
 		RecipientIsVATPayer:       p.RecipientIsVATPayer,
 	})
 	if err != nil {
-		return nil, err
-	}
-
-	if _, err := tx.Exec(`UPDATE series SET last_number = ?, last_hash = ?, updated_at = ? WHERE id = ?`,
-		seq, hashB64, nowRFC, seriesID); err != nil {
 		return nil, err
 	}
 
@@ -229,18 +190,18 @@ func (d *DB) IssueGR(ctx context.Context, signer Signer, p IssueGRParams) (*Issu
 	}
 
 	args := []any{
-		docID, p.StoreID, seriesID, seriesCode, seq, invoiceNo,
-		atcud, hashB64, hashControl, keyVersion, lastHash, qr,
-		invoiceDate, systemEntry,
+		docID, p.StoreID, h.series.ID, h.series.Code, h.seq, h.invoiceNo,
+		h.atcud, hashB64, hashControl, keyVersion, h.series.lastHash, qr,
+		h.invoiceDate, h.systemEntry,
 		grossStr, netStr, taxStr, custID, p.OperatorID,
-		cert, nullStr(sourceSystem), nullStr(p.Snapshot.SourceSaleID),
+		software.CertificateNumber, nullStr(sourceSystem), nullStr(p.Snapshot.SourceSaleID),
 		nullStr(p.Snapshot.ScopeType), nullStr(p.Snapshot.ScopeID),
 		"delivery_note", displayMetaJSON(p.Snapshot.DisplayMeta), nowRFC, termID, termLabel,
-		systemEntry,
+		h.systemEntry,
 	}
 	args = append(args, shipAddressArgs(shipFrom)...)
 	args = append(args, shipAddressArgs(shipTo)...)
-	args = append(args, moveAt, atCode, vatFlag)
+	args = append(args, moveAt, nullStr(atCode), vatFlag)
 	_, err = tx.Exec(`INSERT INTO invoices (
 		id, store_id, document_type, series_id, series_code, sequence_number, invoice_no,
 		atcud, hash, hash_control, signing_key_version, previous_hash, qr_content,
@@ -257,8 +218,11 @@ func (d *DB) IssueGR(ctx context.Context, signer Signer, p IssueGRParams) (*Issu
 	if err != nil {
 		return nil, fmt.Errorf("store: insert GR invoice: %w", err)
 	}
+	if err := h.commit(tx, docID, hashB64, nowRFC); err != nil {
+		return nil, err
+	}
 
-	if err := insertSaleLines(tx, docID, taxRegion, lines); err != nil {
+	if err := insertSaleLines(tx, docID, h.issuer.taxRegion, lines); err != nil {
 		return nil, err
 	}
 
@@ -297,8 +261,8 @@ func (d *DB) IssueGR(ctx context.Context, signer Signer, p IssueGRParams) (*Issu
 
 	return &IssueRecord{
 		DocumentID:     docID,
-		InvoiceNo:      invoiceNo,
-		ATCUD:          atcud,
+		InvoiceNo:      h.invoiceNo,
+		ATCUD:          h.atcud,
 		DocumentType:   domain.DocumentGR,
 		DocumentStatus: domain.WorkStatusNormal,
 		PrintJobID:     printJobID,
@@ -352,7 +316,7 @@ func grPayloadHash(p IssueGRParams) string {
 		MovementStartAt     string              `json:"movement_start_at"`
 		RecipientIsVATPayer bool                `json:"recipient_is_vat_payer"`
 	}{p.Snapshot, p.ShipFrom.Normalize(), p.ShipTo.Normalize(), p.MovementStartAt, p.RecipientIsVATPayer}
-	return hashJSON(body)
+	return recoveryHash(hashJSON(body), p.Recovery)
 }
 
 func grBusinessKey(storeID string, snap domain.SaleSnapshot) string {

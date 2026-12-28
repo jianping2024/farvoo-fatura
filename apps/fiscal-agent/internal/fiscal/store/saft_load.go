@@ -75,6 +75,7 @@ type SAFTInvoice struct {
 	StatusSourceID            string
 	SupplyDate                string               // TaxPointDate
 	OrderReferences           []SAFTOrderReference // PF; CMs; the annulled document this one replaces
+	Recovered                 RecoveredFrom
 }
 
 // LoadSAFTInvoicesForPeriod is the ONLY reader for SAF-T source documents in a month.
@@ -83,9 +84,9 @@ func (d *DB) LoadSAFTInvoicesForPeriod(storeID, startDate, endDate string) ([]SA
 		i.hash, IFNULL(i.previous_hash,''), i.hash_control, i.gross_total, i.net_total, i.tax_payable,
 		o.saft_user_code, i.software_certificate_number,
 		`+saftSaleStatusSelect+`, COALESCE(i.supply_date, i.invoice_date),
-		COALESCE(old.invoice_no,''), COALESCE(old.invoice_date,''),
+		COALESCE(`+quotedNo("old")+`,''), COALESCE(old.invoice_date,''),
 		cs.customer_tax_id, cs.company_name, cs.address_detail, cs.city, cs.postal_code, cs.country,
-		cs.account_id, cs.self_billing_indicator
+		cs.account_id, cs.self_billing_indicator, `+recoveredFromSelect+`
 		FROM invoices i
 		JOIN invoice_customer_snapshots cs ON cs.invoice_id = i.id
 		JOIN operators o ON o.id = i.source_id
@@ -113,6 +114,7 @@ func (d *DB) LoadSAFTInvoicesForPeriod(storeID, startDate, endDate string) ([]SA
 			&inv.Customer.CustomerTaxID, &inv.Customer.CompanyName, &inv.Customer.AddressDetail,
 			&inv.Customer.City, &inv.Customer.PostalCode, &inv.Customer.Country,
 			&inv.Customer.AccountID, &inv.Customer.SelfBillingIndicator,
+			&inv.Recovered.Source, &inv.Recovered.No,
 		); err != nil {
 			return nil, err
 		}
@@ -234,6 +236,7 @@ type SAFTPayment struct {
 	StatusReason        string
 	StatusSourceID      string
 	PaymentDate         string // day the money came in; earlier than TransactionDate on a corrected receipt
+	Recovered           RecoveredFrom
 }
 
 // SAFTWorkingDocument is one PF or CM for SAF-T WorkingDocuments.
@@ -257,6 +260,7 @@ type SAFTWorkingDocument struct {
 	Customer        SAFTCustomer
 	Lines           []SAFTLine
 	OrderReferences []SAFTOrderReference // CM: the CM it came from
+	Recovered       RecoveredFrom
 }
 
 // SAFTStockMovement is one GR/GT for SAF-T MovementOfGoods.
@@ -283,6 +287,7 @@ type SAFTStockMovement struct {
 	ATDocCodeID        string
 	Customer           SAFTCustomer
 	Lines              []SAFTLine
+	Recovered          RecoveredFrom
 }
 
 // LoadSAFTWorkingDocumentsForPeriod is the ONLY reader for SAF-T WorkingDocuments (PF, CM) in a month.
@@ -290,9 +295,9 @@ func (d *DB) LoadSAFTWorkingDocumentsForPeriod(storeID, startDate, endDate strin
 	rows, err := d.SQL.Query(`SELECT i.id, i.invoice_no, i.atcud, i.document_type, i.invoice_date, i.system_entry_date,
 		i.document_status, COALESCE(NULLIF(i.status_changed_at,''), i.system_entry_date),
 		COALESCE(i.status_reason,''), so.saft_user_code, i.hash, i.hash_control, o.saft_user_code,
-		i.gross_total, i.net_total, i.tax_payable, COALESCE(prev.invoice_no,''), COALESCE(prev.invoice_date,''),
+		i.gross_total, i.net_total, i.tax_payable, COALESCE(`+quotedNo("prev")+`,''), COALESCE(prev.invoice_date,''),
 		cs.customer_tax_id, cs.company_name, cs.address_detail, cs.city, cs.postal_code, cs.country,
-		cs.account_id, cs.self_billing_indicator
+		cs.account_id, cs.self_billing_indicator, `+recoveredFromSelect+`
 		FROM invoices i
 		JOIN invoice_customer_snapshots cs ON cs.invoice_id = i.id
 		JOIN operators o ON o.id = i.source_id
@@ -317,6 +322,7 @@ func (d *DB) LoadSAFTWorkingDocumentsForPeriod(storeID, startDate, endDate strin
 			&w.Customer.CustomerTaxID, &w.Customer.CompanyName, &w.Customer.AddressDetail,
 			&w.Customer.City, &w.Customer.PostalCode, &w.Customer.Country,
 			&w.Customer.AccountID, &w.Customer.SelfBillingIndicator,
+			&w.Recovered.Source, &w.Recovered.No,
 		); err != nil {
 			return nil, err
 		}
@@ -348,7 +354,7 @@ func (d *DB) LoadSAFTStockMovementsForPeriod(storeID, startDate, endDate string)
 		`+shipAddressSelect("ship_from")+`, `+shipAddressSelect("ship_to")+`,
 		COALESCE(i.movement_start_at,''), COALESCE(i.at_transport_doc_code,''),
 		cs.customer_tax_id, cs.company_name, cs.address_detail, cs.city, cs.postal_code, cs.country,
-		cs.account_id, cs.self_billing_indicator
+		cs.account_id, cs.self_billing_indicator, `+recoveredFromSelect+`
 		FROM invoices i
 		JOIN invoice_customer_snapshots cs ON cs.invoice_id = i.id
 		JOIN operators o ON o.id = i.source_id
@@ -376,7 +382,7 @@ func (d *DB) LoadSAFTStockMovementsForPeriod(storeID, startDate, endDate string)
 			&m.MovementStartAt, &m.ATDocCodeID,
 			&m.Customer.CustomerTaxID, &m.Customer.CompanyName, &m.Customer.AddressDetail,
 			&m.Customer.City, &m.Customer.PostalCode, &m.Customer.Country,
-			&m.Customer.AccountID, &m.Customer.SelfBillingIndicator,
+			&m.Customer.AccountID, &m.Customer.SelfBillingIndicator, &m.Recovered.Source, &m.Recovered.No,
 		)
 		if err := rows.Scan(dest...); err != nil {
 			return nil, err
@@ -405,7 +411,7 @@ func (d *DB) LoadSAFTPaymentsForPeriod(storeID, startDate, endDate string) ([]SA
 		cs.customer_tax_id, cs.company_name, cs.address_detail, cs.city, cs.postal_code, cs.country,
 		cs.account_id, cs.self_billing_indicator,
 		r.original_invoice_no,
-		oi.invoice_date, `+saftSaleStatusSelect+`, COALESCE(i.supply_date, i.invoice_date)
+		oi.invoice_date, `+saftSaleStatusSelect+`, COALESCE(i.supply_date, i.invoice_date), `+recoveredFromSelect+`
 		FROM invoices i
 		JOIN invoice_customer_snapshots cs ON cs.invoice_id = i.id
 		JOIN operators o ON o.id = i.source_id
@@ -430,6 +436,7 @@ func (d *DB) LoadSAFTPaymentsForPeriod(storeID, startDate, endDate string) ([]SA
 			&p.Customer.AccountID, &p.Customer.SelfBillingIndicator,
 			&p.OriginalInvoiceNo, &p.OriginalInvoiceDate,
 			&p.Status, &p.StatusDate, &p.StatusReason, &p.StatusSourceID, &p.PaymentDate,
+			&p.Recovered.Source, &p.Recovered.No,
 		); err != nil {
 			return nil, err
 		}

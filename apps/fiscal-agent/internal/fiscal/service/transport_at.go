@@ -76,16 +76,6 @@ type transportComm struct {
 	atRes *at.TransportResult
 }
 
-// issueResultFromRecord maps a store record (fresh or idempotent) to the API result.
-func issueResultFromRecord(rec *store.IssueRecord) *domain.IssueResult {
-	return &domain.IssueResult{
-		DocumentID: rec.DocumentID, InvoiceNo: rec.InvoiceNo, ATCUD: rec.ATCUD,
-		DocumentType: rec.DocumentType, DocumentStatus: rec.DocumentStatus,
-		PrintJobID: rec.PrintJobID, PrintStatus: rec.PrintStatus,
-		IssuedAt: rec.IssuedAt, IdempotentHit: rec.IdempotentHit,
-	}
-}
-
 // normalizeMovementStart yields Lisbon wall time "YYYY-MM-DDTHH:MM:SS" (AT xsd:dateTime):
 // pads "YYYY-MM-DDTHH:MM" and converts RFC3339 (DeliveryNoteRequest allows both).
 func normalizeMovementStart(s string) string {
@@ -171,8 +161,8 @@ func mapTransportRegisterError(err error) error {
 func (s *FiscalService) communicateTransport(ctx context.Context, storeID, docType string,
 	snap domain.SaleSnapshot, shipFrom, shipTo domain.Address, moveAt string) (*transportComm, error) {
 	prep, err := s.db.PrepareTransport(storeID, docType, snap)
-	if errors.Is(err, store.ErrGRSeriesMissing) || errors.Is(err, store.ErrGTSeriesMissing) {
-		return nil, coded(ErrCodeSeriesMissing, "no ACTIVE "+docType+" series with validation_code")
+	if errors.Is(err, store.ErrSeriesMissing) {
+		return nil, coded(ErrCodeSeriesMissing, err.Error())
 	}
 	if errors.Is(err, store.ErrClockRollback) {
 		return nil, coded(ErrCodeClockRollback, err.Error())
@@ -334,13 +324,15 @@ func (s *FiscalService) annulMovement(ctx context.Context, docType, storeID, req
 	if m.DocumentStatus != string(domain.WorkStatusNormal) {
 		return nil, coded(ErrCodeAnnulNotAllowed, docType+" cannot be annulled")
 	}
-	moveAt := normalizeMovementStart(m.MovementStart)
-	if err := assertMovementStartNotPast(moveAt); err != nil {
-		return nil, err
-	}
-	m.MovementStart = moveAt
-	if err := s.communicateAnnul(ctx, storeID, m); err != nil {
-		return nil, err
+	if !m.Recovered { // AT never heard of a recovered document's number
+		moveAt := normalizeMovementStart(m.MovementStart)
+		if err := assertMovementStartNotPast(moveAt); err != nil {
+			return nil, err
+		}
+		m.MovementStart = moveAt
+		if err := s.communicateAnnul(ctx, storeID, m); err != nil {
+			return nil, err
+		}
 	}
 
 	rec, err := s.annulMovementLocal(ctx, docType, storeID, requestID, operatorID, documentID, reason)

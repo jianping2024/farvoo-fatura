@@ -16,9 +16,6 @@ import (
 	"github.com/google/uuid"
 )
 
-// ErrPFSeriesMissing indicates no ACTIVE PF series with validation_code.
-var ErrPFSeriesMissing = errors.New("store: PF series missing")
-
 // ErrProformaNotAllowed indicates PF cannot be linked or annulled in this state.
 var ErrProformaNotAllowed = errors.New("store: proforma not allowed")
 
@@ -35,8 +32,8 @@ func (d *DB) IssuePF(_ context.Context, signer Signer, p IssueWorkingDocParams) 
 		}
 	}
 	w := workingDoc{
-		docType: domain.DocumentPF, seriesMissing: ErrPFSeriesMissing, purpose: "proforma",
-		payloadHash: pfPayloadHash(p.Snapshot, p.ValidUntil), businessKey: pfBusinessKey(p.StoreID, p.Snapshot),
+		docType: domain.DocumentPF, purpose: "proforma",
+		payloadHash: recoveryHash(pfPayloadHash(p.Snapshot, p.ValidUntil), p.Recovery), businessKey: pfBusinessKey(p.StoreID, p.Snapshot),
 	}
 	tx, err := d.SQL.Begin()
 	if err != nil {
@@ -127,7 +124,7 @@ type ProformaRef struct {
 // ProformaRefForSale is the ONLY reader for a sale invoice's linked PF (at most one).
 func (d *DB) ProformaRefForSale(saleInvoiceID string) (*ProformaRef, error) {
 	var ref ProformaRef
-	err := d.SQL.QueryRow(`SELECT r.sale_invoice_id, s.invoice_no, r.proforma_invoice_id, p.invoice_no, p.invoice_date
+	err := d.SQL.QueryRow(`SELECT r.sale_invoice_id, s.invoice_no, r.proforma_invoice_id, `+quotedNo("p")+`, p.invoice_date
 		FROM invoice_proforma_references r
 		JOIN invoices s ON s.id = r.sale_invoice_id
 		JOIN invoices p ON p.id = r.proforma_invoice_id

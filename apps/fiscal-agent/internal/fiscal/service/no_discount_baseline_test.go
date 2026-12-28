@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"farvoo-fiscal-agent/internal/fiscal/at"
 	"farvoo-fiscal-agent/internal/fiscal/billsync"
 	"farvoo-fiscal-agent/internal/fiscal/catalog"
 	"farvoo-fiscal-agent/internal/fiscal/domain"
@@ -142,6 +143,11 @@ func jobOf(t *testing.T, tk billsync.Ticket) billsync.CloudJob {
 // seedService opens a demo store with ACTIVE FT/FS/FR/NC/ND series.
 func seedService(t *testing.T) (*store.DB, *service.FiscalService) {
 	t.Helper()
+	return seedServiceAT(t, nil)
+}
+
+func seedServiceAT(t *testing.T, series at.Client) (*store.DB, *service.FiscalService) {
+	t.Helper()
 	dir := t.TempDir()
 	db, err := store.Open(filepath.Join(dir, "fiscal.db"))
 	if err != nil {
@@ -171,7 +177,7 @@ func seedService(t *testing.T) (*store.DB, *service.FiscalService) {
 	if err := db.SetLocalDefaultStation("store-demo-001", "st-uat"); err != nil {
 		t.Fatal(err)
 	}
-	return db, service.New(db, sig, nil, dir, "store-demo-001")
+	return db, service.New(db, sig, series, dir, "store-demo-001")
 }
 
 var qrVolatile = regexp.MustCompile(`\*(F|Q):[^*]*`)

@@ -38,17 +38,21 @@ func (s *FiscalService) IssueConsultaMesa(ctx context.Context, req domain.Consul
 	if err != nil {
 		return nil, err
 	}
+	if req.Recovery, err = s.checkRecovery(req.StoreID, req.OperatorID, req.Recovery); err != nil {
+		return nil, err
+	}
 	rec, err := s.db.IssueCM(ctx, sig, store.IssueWorkingDocParams{
 		StoreID: req.StoreID, RequestID: req.RequestID, Snapshot: req.Snapshot, OperatorID: req.OperatorID, StationID: req.StationID,
-		FiscalTerminalID: req.FiscalTerminalID, FiscalTerminalLabel: req.FiscalTerminalLabel, InvoiceLocale: s.invoiceLocale(),
+		FiscalTerminalID: req.FiscalTerminalID, FiscalTerminalLabel: req.FiscalTerminalLabel, InvoiceLocale: s.invoiceLocale(), Recovery: req.Recovery,
 	})
 	switch {
 	case err == nil:
+		s.auditRecovery(rec, req.OperatorID, req.Recovery)
 		return issueResult(rec), nil
 	case errors.Is(err, store.ErrConflict):
 		return nil, coded(ErrCodeIdempotencyConflict, err.Error())
-	case errors.Is(err, store.ErrCMSeriesMissing):
-		return nil, coded(ErrCodeSeriesMissing, "no ACTIVE CM series with validation_code")
+	case errors.Is(err, store.ErrSeriesMissing):
+		return nil, coded(ErrCodeSeriesMissing, err.Error())
 	case errors.Is(err, store.ErrClockRollback):
 		return nil, coded(ErrCodeClockRollback, "system clock is earlier than last issued document")
 	}
@@ -66,7 +70,7 @@ func (s *FiscalService) IssueManualConsulta(ctx context.Context, in catalog.Manu
 	}
 	return s.IssueConsultaMesa(ctx, domain.ConsultaRequest{
 		StoreID: s.storeID, RequestID: in.RequestID, OperatorID: operatorID, StationID: stationID,
-		FiscalTerminalID: fiscalTerminalID, FiscalTerminalLabel: fiscalTerminalLabel, Snapshot: snap,
+		FiscalTerminalID: fiscalTerminalID, FiscalTerminalLabel: fiscalTerminalLabel, Snapshot: snap, Recovery: in.Recovery,
 	})
 }
 

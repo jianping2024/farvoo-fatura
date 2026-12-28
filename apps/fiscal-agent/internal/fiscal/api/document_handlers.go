@@ -123,6 +123,10 @@ func handleGetFiscalDocument(w http.ResponseWriter, r *http.Request, deps Handle
 		"issued_at":          detail.IssuedAt.UTC().Format(time.RFC3339),
 		"hash":               detail.Hash,
 	}
+	if detail.RecoveredFrom != "" {
+		out["recovered_from"] = detail.RecoveredFrom
+		out["issued_at"], out["recovered_at"] = detail.InvoiceDate, out["issued_at"]
+	}
 	if store.IsCreditableOriginalDocumentType(detail.DocumentType) {
 		if detail.CreditedGrossTotal != "" {
 			out["credited_gross_total"] = detail.CreditedGrossTotal
@@ -287,6 +291,7 @@ func handleCreditNote(w http.ResponseWriter, r *http.Request, deps HandlerDeps) 
 		Reason     string                     `json:"reason"`
 		CreditFull *bool                      `json:"credit_full"`
 		Lines      []domain.CreditLineRequest `json:"lines"`
+		Recovery   *domain.Recovery           `json:"recovery"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeErr(w, http.StatusBadRequest, "bad_json", err.Error())
@@ -317,6 +322,7 @@ func handleCreditNote(w http.ResponseWriter, r *http.Request, deps HandlerDeps) 
 		Reason:              body.Reason,
 		CreditFull:          creditFull,
 		Lines:               body.Lines,
+		Recovery:            body.Recovery,
 	})
 	if err != nil {
 		writeCoded(w, err)
@@ -349,6 +355,7 @@ func handleDebitNote(w http.ResponseWriter, r *http.Request, deps HandlerDeps) {
 		DebitFull  *bool                      `json:"debit_full"`
 		Lines      []domain.CreditLineRequest `json:"lines"`
 		OverOK     bool                       `json:"confirm_over_original"`
+		Recovery   *domain.Recovery           `json:"recovery"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeErr(w, http.StatusBadRequest, "bad_json", err.Error())
@@ -380,6 +387,7 @@ func handleDebitNote(w http.ResponseWriter, r *http.Request, deps HandlerDeps) {
 		DebitFull:           debitFull,
 		Lines:               body.Lines,
 		ConfirmOverOriginal: body.OverOK,
+		Recovery:            body.Recovery,
 	})
 	if err != nil {
 		writeCoded(w, err)
@@ -405,13 +413,14 @@ func handleReceipt(w http.ResponseWriter, r *http.Request, deps HandlerDeps) {
 	}
 	documentID := r.PathValue("documentId")
 	var body struct {
-		RequestID     string `json:"request_id"`
-		OperatorID    string `json:"operator_id"`
-		StationID     string `json:"station_id"`
-		Amount        string `json:"amount"`
-		ReceiveFull   *bool  `json:"receive_full"`
-		PaymentMethod string `json:"payment_method"`
-		Reason        string `json:"reason"`
+		RequestID     string           `json:"request_id"`
+		OperatorID    string           `json:"operator_id"`
+		StationID     string           `json:"station_id"`
+		Amount        string           `json:"amount"`
+		ReceiveFull   *bool            `json:"receive_full"`
+		PaymentMethod string           `json:"payment_method"`
+		Reason        string           `json:"reason"`
+		Recovery      *domain.Recovery `json:"recovery"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeErr(w, http.StatusBadRequest, "bad_json", err.Error())
@@ -443,6 +452,7 @@ func handleReceipt(w http.ResponseWriter, r *http.Request, deps HandlerDeps) {
 		ReceiveFull:         receiveFull,
 		PaymentMethod:       body.PaymentMethod,
 		Reason:              body.Reason,
+		Recovery:            body.Recovery,
 	})
 	if err != nil {
 		writeCoded(w, err)

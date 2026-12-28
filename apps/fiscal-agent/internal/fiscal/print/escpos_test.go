@@ -568,3 +568,24 @@ func decodeTicketText(raw []byte) string {
 	}
 	return b.String()
 }
+
+// Despacho 8632/2014 2.2.9 and 2.2.11: the mention, and the day of the original instead of a time.
+func TestRenderESCPOS_RecoveredDocument(t *testing.T) {
+	SetThermalEncoding("latin")
+	t.Cleanup(func() { SetThermalEncoding("auto") })
+	p := &Payload{DocumentType: "FT", InvoiceNo: "FT R1/1", PrintPurpose: "ORIGINAL", IssuedAt: "2026-02-20",
+		Payments:   []PaymentBlock{{Method: "CASH", Amount: "1.00"}},
+		Compliance: ComplianceBlock{RecoveredFrom: "FTM abc/00001"}}
+	plain := decodeTicketText(RenderESCPOS(p))
+	for _, want := range []string{"documento original - FTM abc/00001", "2026-02-20"} {
+		if !strings.Contains(plain, want) {
+			t.Errorf("ticket misses %q\n%s", want, plain)
+		}
+	}
+	if strings.Contains(plain, "00:00") {
+		t.Error("ticket shows an hour nobody knows")
+	}
+	if ShouldAppendCashDrawerKick(p) {
+		t.Error("a recovered sale opens the drawer")
+	}
+}

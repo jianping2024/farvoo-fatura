@@ -6,10 +6,8 @@ import (
 	"fmt"
 	"log"
 	"os"
-	"strconv"
 	"strings"
 	"sync"
-	"time"
 
 	"farvoo-fiscal-agent/internal/fiscal/at"
 	"farvoo-fiscal-agent/internal/fiscal/billsync"
@@ -19,7 +17,6 @@ import (
 	"farvoo-fiscal-agent/internal/fiscal/locale"
 	"farvoo-fiscal-agent/internal/fiscal/protect"
 	"farvoo-fiscal-agent/internal/fiscal/signer"
-	"farvoo-fiscal-agent/internal/fiscal/software"
 	"farvoo-fiscal-agent/internal/fiscal/store"
 
 	"farvoo-fiscal-agent/internal/fiscal/refusal"
@@ -239,93 +236,6 @@ func (s *FiscalService) UpsertATCredentials(storeID, username, password string) 
 		return err
 	}
 	return s.db.UpsertATCredentials(storeID, username, ct, meta)
-}
-
-// SeriesRegisterResult is returned by RegisterSeries (ONLY series registration entry).
-type SeriesRegisterResult struct {
-	IdempotentHit bool
-	SeriesCode    string
-	DocumentType  string
-}
-
-// RegisterSeries calls AT (or mock) and persists ACTIVE series — ONLY series registration entry.
-// Same ACTIVE series_code → idempotent (no AT). Different ACTIVE code for same document_type → reject.
-func (s *FiscalService) RegisterSeries(ctx context.Context, storeID, seriesCode, docType string, fiscalYear int) (*SeriesRegisterResult, error) {
-	if storeID == "" {
-		storeID = s.storeID
-	}
-	docType = strings.ToUpper(strings.TrimSpace(docType))
-	if docType == "" {
-		docType = "FT"
-	}
-	if fiscalYear == 0 {
-		fiscalYear = time.Now().Year()
-	}
-	seriesCode = strings.TrimSpace(seriesCode)
-	if seriesCode == "" {
-		seriesCode = fmt.Sprintf("%s%dDEMO01", docType, fiscalYear)
-	}
-
-	st, err := s.db.GetSetupStatus(storeID)
-	if err != nil {
-		return nil, err
-	}
-	if !st.TaxpayerOK {
-		return nil, coded(ErrCodeTaxpayerMissing, "configure taxpayer first")
-	}
-
-	hasSame, err := s.db.ActiveSeriesHasCode(storeID, docType, seriesCode)
-	if err != nil {
-		return nil, err
-	}
-	if hasSame {
-		return &SeriesRegisterResult{IdempotentHit: true, SeriesCode: seriesCode, DocumentType: docType}, nil
-	}
-
-	existingCode, err := s.db.ActiveSeriesCodeForDocType(storeID, docType)
-	if err == nil && !strings.EqualFold(existingCode, seriesCode) {
-		return nil, coded(ErrCodeSeriesAlreadyActive,
-			fmt.Sprintf("%s series already active (%s); refuse registering %s", docType, existingCode, seriesCode))
-	}
-	if err != nil && !errors.Is(err, store.ErrNotFound) {
-		return nil, err
-	}
-
-	// Before AT: a code bound locally to another type cannot be stored (UNIQUE store+series_code),
-	// so registering it at AT would leave an orphan series there.
-	if boundType, err := s.db.SeriesDocTypeForCode(storeID, seriesCode); err == nil && boundType != docType {
-		return nil, coded(ErrCodeSeriesCodeTaken,
-			fmt.Sprintf("series code %s is already used by %s; choose another code for %s", seriesCode, boundType, docType))
-	} else if err != nil && !errors.Is(err, store.ErrNotFound) {
-		return nil, err
-	}
-
-	cred, err := s.db.GetATCredentials(storeID)
-	if errors.Is(err, store.ErrNotFound) {
-		return nil, coded(ErrCodeATCredsMissing, "configure AT credentials first")
-	}
-	if err != nil {
-		return nil, err
-	}
-	pass, err := protect.Open(s.dataDir, cred.PasswordCiphertext, cred.WrapMeta)
-	if err != nil {
-		return nil, err
-	}
-	certN, _ := strconv.Atoi(software.CertificateNumber)
-
-	res, err := s.at.RegisterSeries(ctx, at.RegisterRequest{
-		Username: cred.Username, Password: string(pass),
-		SeriesCode: seriesCode, DocumentType: docType, FiscalYear: fiscalYear, SoftwareCertNumber: certN,
-	})
-	if err != nil {
-		_ = s.db.MarkATCredentialsError(storeID, err.Error())
-		return nil, mapSeriesRegisterError(err)
-	}
-	if err := s.db.UpsertActiveSeries(storeID, docType, seriesCode, res.ValidationCode, fiscalYear); err != nil {
-		return nil, err
-	}
-	_ = s.db.MarkATCredentialsOK(storeID)
-	return &SeriesRegisterResult{IdempotentHit: false, SeriesCode: seriesCode, DocumentType: docType}, nil
 }
 
 // ActivateFiscal provisions device key + wraps product PEM — ONLY local-PEM activation entry (UAT).
@@ -588,12 +498,13 @@ func (s *FiscalService) IssueDocument(ctx context.Context, req domain.IssueReque
 	if err != nil {
 		return nil, err
 	}
-	ok, err := s.db.HasActiveSeries(req.StoreID, string(docType))
-	if err != nil {
+	if req.Recovery, err = s.checkRecovery(req.StoreID, req.OperatorID, req.Recovery); err != nil {
 		return nil, err
 	}
-	if !ok {
-		return nil, coded(ErrCodeSeriesMissing, fmt.Sprintf("no ACTIVE %s series with validation_code", docType))
+	if _, err := s.db.ActiveSeries(req.StoreID, string(docType), store.SeriesPurpose(req.Recovery)); errors.Is(err, store.ErrSeriesMissing) {
+		return nil, coded(ErrCodeSeriesMissing, err.Error())
+	} else if err != nil {
+		return nil, err
 	}
 	sig, err := s.ensureSigner()
 	if err != nil {
@@ -604,7 +515,7 @@ func (s *FiscalService) IssueDocument(ctx context.Context, req domain.IssueReque
 		Snapshot: req.Snapshot, OperatorID: req.OperatorID, StationID: req.StationID,
 		FiscalTerminalID: req.FiscalTerminalID, FiscalTerminalLabel: req.FiscalTerminalLabel,
 		InvoiceLocale: s.invoiceLocale(), ProformaID: req.ProformaID, DeliveryNoteIDs: req.DeliveryNoteIDs, ConfirmReinvoice: req.ConfirmReinvoice,
-		ConsultaIDs: req.ConsultaIDs, TableSessionIDs: req.TableSessionIDs,
+		ConsultaIDs: req.ConsultaIDs, TableSessionIDs: req.TableSessionIDs, Recovery: req.Recovery,
 	})
 	if errors.Is(err, store.ErrNotFound) {
 		return nil, coded(ErrCodeNotFound, "linked document not found")
@@ -624,6 +535,7 @@ func (s *FiscalService) IssueDocument(ctx context.Context, req domain.IssueReque
 	if err != nil {
 		return nil, err
 	}
+	s.auditRecovery(rec, req.OperatorID, req.Recovery)
 	return issueResult(rec), nil
 }
 

@@ -51,6 +51,7 @@ type ManualIssueInput struct {
 	MovementStartAt     string
 	RecipientIsVATPayer *bool  // GR/GT customer; nil → default true
 	MovementPurpose     string // GT: transfer | customer
+	Recovery            *domain.Recovery // set: entered again from the original
 }
 
 // CurrentPrice is a catalogue line's price as it would be invoiced now.
@@ -102,6 +103,9 @@ func BuildManualSaleSnapshot(db *store.DB, in ManualIssueInput) (domain.SaleSnap
 			display = row.DisplayName
 			saft = row.SaftName
 			price = row.UnitPriceGross
+			if own := strings.TrimSpace(ln.UnitPriceGross); in.Recovery != nil && own != "" {
+				price = own // what the original charged, not today's price
+			}
 			vatPercent = row.VATRate
 			exemption = row.TaxExemptionCode
 			prices = append(prices, CurrentPrice{ProductCode: row.ProductCode, UnitPriceGross: price, VATRatePercent: vatPercent})

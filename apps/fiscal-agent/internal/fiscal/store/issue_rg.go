@@ -25,9 +25,6 @@ var ErrReceiptNotAllowed = errors.New("store: receipt not allowed")
 // ErrReceiptAmountExceeded indicates RG amount exceeds remaining receivable.
 var ErrReceiptAmountExceeded = errors.New("store: receipt amount exceeded")
 
-// ErrRGSeriesMissing indicates no ACTIVE RG series with validation_code.
-var ErrRGSeriesMissing = errors.New("store: RG series missing")
-
 // IssueRGParams is input for IssueRG (validated by service.IssueReceipt).
 type IssueRGParams struct {
 	StoreID             string
@@ -42,6 +39,7 @@ type IssueRGParams struct {
 	PaymentMethod       string
 	Reason              string
 	InvoiceLocale       string
+	Recovery            *domain.Recovery // set: the document was first issued elsewhere
 	NowUTC              time.Time
 
 	replaces replacedDocument // set only by CorrectSale
@@ -129,45 +127,12 @@ func (d *DB) issueReceiptInTx(tx *sql.Tx, signer Signer, p IssueRGParams, payMet
 	netStr := grossStr // receipt: no VAT re-charge; tax already on FT
 	taxStr := "0.00"
 
-	var tz, nif, legalName, businessName, addr, city, postal, taxRegion string
-	cert := software.CertificateNumber
-	err = tx.QueryRow(`SELECT timezone, tax_registration_number, legal_name, COALESCE(business_name,''),
-		address_detail, city, postal_code, tax_country_region
-		FROM taxpayer_settings WHERE store_id = ?`, p.StoreID).
-		Scan(&tz, &nif, &legalName, &businessName, &addr, &city, &postal, &taxRegion)
+	h, err := d.openDocument(tx, p.StoreID, "RG", p.NowUTC, p.Recovery)
 	if err != nil {
-		return nil, fmt.Errorf("store: taxpayer_settings: %w", err)
-	}
-	loc, err := time.LoadLocation(tz)
-	if err != nil {
-		loc = time.FixedZone("Europe/Lisbon", 0)
-	}
-	localNow := p.NowUTC.In(loc)
-	invoiceDate := localNow.Format("2006-01-02")
-	systemEntry := localNow.Format("2006-01-02T15:04:05")
-	if err := d.assertClock(tx, p.StoreID, "RG", localNow); err != nil {
 		return nil, err
 	}
 
-	var seriesID, seriesCode, validationCode, lastHash string
-	var lastNumber int64
-	err = tx.QueryRow(`SELECT id, series_code, validation_code, last_number, last_hash
-		FROM series WHERE store_id = ? AND document_type = 'RG' AND status = 'ACTIVE'
-		ORDER BY fiscal_year DESC LIMIT 1`, p.StoreID).
-		Scan(&seriesID, &seriesCode, &validationCode, &lastNumber, &lastHash)
-	if err != nil {
-		return nil, ErrRGSeriesMissing
-	}
-	if validationCode == "" {
-		return nil, ErrRGSeriesMissing
-	}
-
-	seq := lastNumber + 1
-	invoiceNo := compliance.FormatInvoiceNo("RG", seriesCode, seq)
-	atcud := compliance.FormatATCUD(validationCode, seq)
-
-	signPayload := compliance.BuildSignPayload(invoiceDate, systemEntry, invoiceNo, grossStr, lastHash)
-	hashB64, hashControl, keyVersion, err := signer.Sign(signPayload)
+	hashB64, hashControl, keyVersion, err := signer.Sign(h.signPayload(grossStr))
 	if err != nil {
 		return nil, fmt.Errorf("store: sign: %w", err)
 	}
@@ -181,19 +146,19 @@ func (d *DB) issueReceiptInTx(tx *sql.Tx, signer Signer, p IssueRGParams, payMet
 		Rate: "0.00", TaxBase: netStr, TaxAmount: taxStr,
 	}}
 	qr, err := compliance.BuildQR(compliance.QRInput{
-		IssuerNIF:              nif,
+		IssuerNIF:              h.issuer.nif,
 		CustomerTaxID:          cust.TaxID,
 		CustomerCountry:        cust.Country,
 		DocumentType:           "RG",
 		DocumentStatus:         "N",
-		InvoiceDate:            localNow,
-		InvoiceNo:              invoiceNo,
-		ATCUD:                  atcud,
+		InvoiceDate:            h.day,
+		InvoiceNo:              h.invoiceNo,
+		ATCUD:                  h.atcud,
 		Buckets:                buckets,
 		TaxPayable:             taxStr,
 		GrossTotal:             grossStr,
 		HashBase64:             hashB64,
-		SoftwareCertificateNum: cert,
+		SoftwareCertificateNum: software.CertificateNumber,
 	})
 	if err != nil {
 		return nil, err
@@ -215,14 +180,15 @@ func (d *DB) issueReceiptInTx(tx *sql.Tx, signer Signer, p IssueRGParams, payMet
 		DocumentID:                docID,
 		DocumentType:              "RG",
 		PrintPurpose:              string(domain.PrintOriginal),
-		InvoiceNo:                 invoiceNo,
-		IssuedAt:                  systemEntry,
+		InvoiceNo:                 h.invoiceNo,
+		IssuedAt:                  h.printedAt(),
+		RecoveredFrom:             h.recoveredFrom(),
 		TableDisplayName:          tableName,
-		LegalName:                 legalName,
-		BusinessName:              businessName,
-		TaxRegistrationNumber:     nif,
-		Address:                   fmt.Sprintf("%s, %s %s", addr, postal, city),
-		SoftwareCertificateNumber: cert,
+		LegalName:                 h.issuer.legalName,
+		BusinessName:              h.issuer.businessName,
+		TaxRegistrationNumber:     h.issuer.nif,
+		Address:                   h.issuer.address(),
+		SoftwareCertificateNumber: software.CertificateNumber,
 		CustomerTaxID:             cust.TaxID,
 		CustomerName:              cust.CompanyName,
 		CustomerCountry:           cust.Country,
@@ -232,7 +198,7 @@ func (d *DB) issueReceiptInTx(tx *sql.Tx, signer Signer, p IssueRGParams, payMet
 		TaxPayable:                taxStr,
 		GrossTotal:                grossStr,
 		Payments:                  []domain.PaymentInput{{Method: payMethod, Amount: grossStr}},
-		ATCUD:                     atcud,
+		ATCUD:                     h.atcud,
 		QRContent:                 qr,
 		Hash:                      hashB64,
 		HashControl:               hashControl,
@@ -242,11 +208,6 @@ func (d *DB) issueReceiptInTx(tx *sql.Tx, signer Signer, p IssueRGParams, payMet
 		ReplacedInvoiceNo:         p.replaces.InvoiceNo,
 	})
 	if err != nil {
-		return nil, err
-	}
-
-	if _, err := tx.Exec(`UPDATE series SET last_number = ?, last_hash = ?, updated_at = ? WHERE id = ?`,
-		seq, hashB64, nowRFC, seriesID); err != nil {
 		return nil, err
 	}
 
@@ -269,18 +230,21 @@ func (d *DB) issueReceiptInTx(tx *sql.Tx, signer Signer, p IssueRGParams, payMet
 		fiscal_terminal_id, fiscal_terminal_label, replaces_invoice_id, supply_date
 	) VALUES (?, ?, 'RG', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'SIGNED', 'PENDING',
 		?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, NULL, ?, '0.00', '0.00', ?, ?, ?, ?, ?)`,
-		docID, p.StoreID, seriesID, seriesCode, seq, invoiceNo,
-		atcud, hashB64, hashControl, keyVersion, lastHash, qr,
-		invoiceDate, systemEntry,
+		docID, p.StoreID, h.series.ID, h.series.Code, h.seq, h.invoiceNo,
+		h.atcud, hashB64, hashControl, keyVersion, h.series.lastHash, qr,
+		h.invoiceDate, h.systemEntry,
 		grossStr, netStr, taxStr, p.OperatorID,
-		cert, nullStr(sourceSystem), nullStr(orig.SourceSaleID),
+		software.CertificateNumber, nullStr(sourceSystem), nullStr(orig.SourceSaleID),
 		nullStr(orig.ScopeType), nullStr(orig.ScopeID),
 		"receipt", nullStr(orig.DisplayMetaJSON), nowRFC, termID, termLabel, nullStr(p.replaces.ID), nullStr(p.replaces.Date))
 	if err != nil {
 		return nil, fmt.Errorf("store: insert RG invoice: %w", err)
 	}
+	if err := h.commit(tx, docID, hashB64, nowRFC); err != nil {
+		return nil, err
+	}
 
-	if _, err := insertInvoiceLine(tx, docID, taxRegion, line); err != nil {
+	if _, err := insertInvoiceLine(tx, docID, h.issuer.taxRegion, line); err != nil {
 		return nil, err
 	}
 
@@ -333,8 +297,8 @@ func (d *DB) issueReceiptInTx(tx *sql.Tx, signer Signer, p IssueRGParams, payMet
 
 	return &IssueRecord{
 		DocumentID:     docID,
-		InvoiceNo:      invoiceNo,
-		ATCUD:          atcud,
+		InvoiceNo:      h.invoiceNo,
+		ATCUD:          h.atcud,
 		DocumentType:   domain.DocumentRG,
 		DocumentStatus: domain.DocumentSigned,
 		PrintJobID:     printJobID,
@@ -380,7 +344,7 @@ func receiptPayloadHash(p IssueRGParams, payMethod, reason string) string {
 		PaymentMethod:     payMethod,
 		Reason:            reason,
 	}
-	return hashJSON(body)
+	return recoveryHash(hashJSON(body), p.Recovery)
 }
 
 // receiptBusinessKey: receipts are told apart by request_id only, because receiving the same amount

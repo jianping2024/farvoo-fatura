@@ -112,8 +112,8 @@ func annulErr(err error) error {
 		return coded(ErrCodeAnnulHasNotes, err.Error())
 	case errors.Is(err, store.ErrCreditReinvoiced):
 		return coded(ErrCodeAnnulReinvoiced, err.Error())
-	case errors.Is(err, store.ErrRGSeriesMissing):
-		return coded(ErrCodeSeriesMissing, "no ACTIVE RG series with validation_code")
+	case errors.Is(err, store.ErrSeriesMissing):
+		return coded(ErrCodeSeriesMissing, err.Error())
 	case errors.Is(err, store.ErrClockRollback):
 		return coded(ErrCodeClockRollback, "system clock is earlier than last issued document")
 	}

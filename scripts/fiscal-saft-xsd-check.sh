@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Validate a SAF-T(PT) export covering every section (FT, NC, PF, CM, GR, GT, RG, 0% exempt line) and a
-# database export with annulled and corrected documents
+# database export with annulled and corrected documents, and one with every type recovered from an original
 # against the official AT schema apps/fiscal-agent/internal/fiscal/saft/testdata/SAFTPT1.04_01.xsd.
 #
 # The schema is XSD 1.1 (xs:assert), which xmllint cannot evaluate, so validation uses the
@@ -34,12 +34,15 @@ corrected="$tmp/saft-annulled-corrected.xml"
 (cd "$AGENT" && SAFT_XSD_FIXTURE_OUT="$corrected" go test ./internal/fiscal/service/ -run '^TestSAFTWithAnnulledAndCorrected$' -count=1 >/dev/null)
 notes="$tmp/saft-annulled-notes.xml"
 (cd "$AGENT" && SAFT_XSD_FIXTURE_OUT="$notes" go test ./internal/fiscal/service/ -run '^TestSAFTWithAnnulledNotesAndReceipt$' -count=1 >/dev/null)
+recovered="$tmp/saft-recovered.xml"
+(cd "$AGENT" && SAFT_XSD_FIXTURE_OUT="$recovered" go test ./internal/fiscal/service/ -run '^TestRecoverEveryDocumentType$' -count=1 >/dev/null)
+[[ -s "$recovered" ]] || { echo "fiscal-saft-xsd-check: recovered export not written" >&2; exit 1; }
 [[ -s "$notes" ]] || { echo "fiscal-saft-xsd-check: annulled notes export not written" >&2; exit 1; }
 [[ -s "$corrected" ]] || { echo "fiscal-saft-xsd-check: annulled/corrected export not written" >&2; exit 1; }
 [[ -s "$fixture" ]] || { echo "fiscal-saft-xsd-check: fixture not written" >&2; exit 1; }
 
 # shellcheck disable=SC2086
-"$VENV/bin/python" -I - "$XSD" "$fixture" "$corrected" "$notes" ${SAFT_XSD_CHECK_FILES:-} <<'PY'
+"$VENV/bin/python" -I - "$XSD" "$fixture" "$corrected" "$notes" "$recovered" ${SAFT_XSD_CHECK_FILES:-} <<'PY'
 import sys
 import xmlschema
 

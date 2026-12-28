@@ -19,6 +19,7 @@ type BuildInput struct {
 	PrintPurpose              string
 	InvoiceNo                 string
 	IssuedAt                  string
+	RecoveredFrom             string // the original of a recovered document (domain.RecoveredMark)
 	TableDisplayName          string
 	SourceSystem              string // sale documents only
 	LegalName                 string
@@ -167,6 +168,7 @@ func BuildPayload(in BuildInput) (*Payload, string, error) {
 			CreditReason:      strings.TrimSpace(in.CreditReason),
 			ReplacedInvoiceNo: strings.TrimSpace(in.ReplacedInvoiceNo),
 			SupplyDate:        strings.TrimSpace(in.SupplyDate),
+			RecoveredFrom:     in.RecoveredFrom,
 		},
 		Transport: TransportBlock{
 			ShipFromAddress:     strings.TrimSpace(in.ShipFromAddress),

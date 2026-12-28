@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"farvoo-fiscal-agent/internal/fiscal/domain"
 	"farvoo-fiscal-agent/internal/fiscal/ptnif"
 
 	"github.com/google/uuid"
@@ -209,11 +210,12 @@ type InvoiceEmailSnapshot struct {
 // GetInvoiceEmailSnapshot loads the immutable snapshot for one invoice.
 func (d *DB) GetInvoiceEmailSnapshot(invoiceID string) (*InvoiceEmailSnapshot, error) {
 	var s InvoiceEmailSnapshot
+	var recovered RecoveredFrom
 	err := d.SQL.QueryRow(`SELECT
 		i.id, i.store_id, i.document_type, i.invoice_no, i.atcud,
 		i.invoice_date, i.system_entry_date, i.document_status, COALESCE(i.status_reason,''),
 		i.hash, i.hash_control, i.qr_content, i.software_certificate_number,
-		i.net_total, i.tax_payable, i.gross_total,
+		`+recoveredFromSelect+`, i.net_total, i.tax_payable, i.gross_total,
 		COALESCE(cs.customer_tax_id,'999999990'), COALESCE(cs.company_name,'Consumidor Final'),
 		COALESCE(cs.address_detail,'Desconhecido'), COALESCE(cs.city,'Desconhecido'),
 		COALESCE(cs.postal_code,'Desconhecido'), COALESCE(cs.country,'PT')
@@ -223,6 +225,7 @@ func (d *DB) GetInvoiceEmailSnapshot(invoiceID string) (*InvoiceEmailSnapshot, e
 		&s.DocumentID, &s.StoreID, &s.DocumentType, &s.InvoiceNo, &s.ATCUD,
 		&s.InvoiceDate, &s.SystemEntryDate, &s.DocumentStatus, &s.StatusReason,
 		&s.Hash, &s.HashControl, &s.QRContent, &s.SoftwareCertificateNumber,
+		&recovered.Source, &recovered.No,
 		&s.NetTotal, &s.TaxPayable, &s.GrossTotal,
 		&s.CustomerTaxID, &s.CustomerName, &s.CustomerAddress,
 		&s.CustomerCity, &s.CustomerPostalCode, &s.CustomerCountry,
@@ -291,13 +294,18 @@ func (d *DB) GetInvoiceEmailSnapshot(invoiceID string) (*InvoiceEmailSnapshot, e
 	}
 	// A corrected invoice names the annulled one and the day of the supply (Ofício-Circulado 25131/2026).
 	var supplyDate string
-	err = d.SQL.QueryRow(`SELECT old.invoice_no, i.supply_date FROM invoices i JOIN invoices old ON old.id = i.replaces_invoice_id
+	err = d.SQL.QueryRow(`SELECT `+quotedNo("old")+`, i.supply_date FROM invoices i JOIN invoices old ON old.id = i.replaces_invoice_id
 		WHERE i.id = ? AND i.document_type <> 'RG'`, invoiceID).Scan(&origNo, &supplyDate)
 	if err == nil {
 		s.OriginalInvoiceNo = origNo
 		s.CreditReason = "Substitui documento anulado. Data dos bens/serviços: " + supplyDate
 	} else if !errors.Is(err, sql.ErrNoRows) {
 		return nil, err
+	}
+	// The PDF prints this text where paper has its own line (Despacho 8632/2014 2.2.9, 2.2.11).
+	if recovered.Source != "" {
+		text := domain.RecoveredCopyText(recovered.Mark(s.DocumentType))
+		s.CreditReason = strings.Trim(text+". "+s.CreditReason, ". ")
 	}
 
 	return &s, nil

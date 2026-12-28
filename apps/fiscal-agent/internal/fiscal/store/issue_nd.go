@@ -24,9 +24,6 @@ var ErrDebitNotAllowed = errors.New("store: debit not allowed")
 // ErrDebitAmountExceeded indicates debit line_gross is missing or not positive (not an original-gross cap).
 var ErrDebitAmountExceeded = errors.New("store: debit amount invalid")
 
-// ErrNDSeriesMissing indicates no ACTIVE ND series with validation_code.
-var ErrNDSeriesMissing = errors.New("store: ND series missing")
-
 // IssueNDParams is input for IssueND (validated by service.IssueDebitNote).
 type IssueNDParams struct {
 	StoreID             string
@@ -41,6 +38,7 @@ type IssueNDParams struct {
 	Lines               []CreditLineInput
 	ConfirmOverOriginal bool // debits above the invoice total are legal, but usually a typing mistake
 	InvoiceLocale       string
+	Recovery            *domain.Recovery // set: the document was first issued elsewhere
 	NowUTC              time.Time
 }
 
@@ -100,48 +98,15 @@ func (d *DB) IssueND(ctx context.Context, signer Signer, p IssueNDParams) (*Issu
 		return nil, refusal.New(refusal.DebitOverOriginal, "store: debits of %s would exceed the invoice total %s", compliance.Money2(debited.Add(total.Gross)), orig.GrossTotal)
 	}
 
-	var tz, nif, legalName, businessName, addr, city, postal, taxRegion string
-	cert := software.CertificateNumber
-	err = tx.QueryRow(`SELECT timezone, tax_registration_number, legal_name, COALESCE(business_name,''),
-		address_detail, city, postal_code, tax_country_region
-		FROM taxpayer_settings WHERE store_id = ?`, p.StoreID).
-		Scan(&tz, &nif, &legalName, &businessName, &addr, &city, &postal, &taxRegion)
+	h, err := d.openDocument(tx, p.StoreID, "ND", p.NowUTC, p.Recovery)
 	if err != nil {
-		return nil, fmt.Errorf("store: taxpayer_settings: %w", err)
-	}
-	loc, err := time.LoadLocation(tz)
-	if err != nil {
-		loc = time.FixedZone("Europe/Lisbon", 0)
-	}
-	localNow := p.NowUTC.In(loc)
-	invoiceDate := localNow.Format("2006-01-02")
-	systemEntry := localNow.Format("2006-01-02T15:04:05")
-	if err := d.assertClock(tx, p.StoreID, "ND", localNow); err != nil {
 		return nil, err
 	}
-
-	var seriesID, seriesCode, validationCode, lastHash string
-	var lastNumber int64
-	err = tx.QueryRow(`SELECT id, series_code, validation_code, last_number, last_hash
-		FROM series WHERE store_id = ? AND document_type = 'ND' AND status = 'ACTIVE'
-		ORDER BY fiscal_year DESC LIMIT 1`, p.StoreID).
-		Scan(&seriesID, &seriesCode, &validationCode, &lastNumber, &lastHash)
-	if err != nil {
-		return nil, ErrNDSeriesMissing
-	}
-	if validationCode == "" {
-		return nil, ErrNDSeriesMissing
-	}
-
-	seq := lastNumber + 1
-	invoiceNo := compliance.FormatInvoiceNo("ND", seriesCode, seq)
-	atcud := compliance.FormatATCUD(validationCode, seq)
 	grossStr := compliance.Money2(total.Gross)
 	netStr := compliance.Money2(total.Net)
 	taxStr := compliance.Money2(total.Tax)
 
-	signPayload := compliance.BuildSignPayload(invoiceDate, systemEntry, invoiceNo, grossStr, lastHash)
-	hashB64, hashControl, keyVersion, err := signer.Sign(signPayload)
+	hashB64, hashControl, keyVersion, err := signer.Sign(h.signPayload(grossStr))
 	if err != nil {
 		return nil, fmt.Errorf("store: sign: %w", err)
 	}
@@ -152,19 +117,19 @@ func (d *DB) IssueND(ctx context.Context, signer Signer, p IssueNDParams) (*Issu
 	}
 
 	qr, err := compliance.BuildQR(compliance.QRInput{
-		IssuerNIF:              nif,
+		IssuerNIF:              h.issuer.nif,
 		CustomerTaxID:          cust.TaxID,
 		CustomerCountry:        cust.Country,
 		DocumentType:           "ND",
 		DocumentStatus:         "N",
-		InvoiceDate:            localNow,
-		InvoiceNo:              invoiceNo,
-		ATCUD:                  atcud,
+		InvoiceDate:            h.day,
+		InvoiceNo:              h.invoiceNo,
+		ATCUD:                  h.atcud,
 		Buckets:                total.Buckets,
 		TaxPayable:             taxStr,
 		GrossTotal:             grossStr,
 		HashBase64:             hashB64,
-		SoftwareCertificateNum: cert,
+		SoftwareCertificateNum: software.CertificateNumber,
 	})
 	if err != nil {
 		return nil, err
@@ -188,14 +153,15 @@ func (d *DB) IssueND(ctx context.Context, signer Signer, p IssueNDParams) (*Issu
 		DocumentID:                docID,
 		DocumentType:              "ND",
 		PrintPurpose:              string(domain.PrintOriginal),
-		InvoiceNo:                 invoiceNo,
-		IssuedAt:                  systemEntry,
+		InvoiceNo:                 h.invoiceNo,
+		IssuedAt:                  h.printedAt(),
+		RecoveredFrom:             h.recoveredFrom(),
 		TableDisplayName:          tableName,
-		LegalName:                 legalName,
-		BusinessName:              businessName,
-		TaxRegistrationNumber:     nif,
-		Address:                   fmt.Sprintf("%s, %s %s", addr, postal, city),
-		SoftwareCertificateNumber: cert,
+		LegalName:                 h.issuer.legalName,
+		BusinessName:              h.issuer.businessName,
+		TaxRegistrationNumber:     h.issuer.nif,
+		Address:                   h.issuer.address(),
+		SoftwareCertificateNumber: software.CertificateNumber,
 		CustomerTaxID:             cust.TaxID,
 		CustomerName:              cust.CompanyName,
 		CustomerCountry:           cust.Country,
@@ -205,7 +171,7 @@ func (d *DB) IssueND(ctx context.Context, signer Signer, p IssueNDParams) (*Issu
 		TaxPayable:                taxStr,
 		GrossTotal:                grossStr,
 		Payments:                  []domain.PaymentInput{{Method: payMethod, Amount: grossStr}},
-		ATCUD:                     atcud,
+		ATCUD:                     h.atcud,
 		QRContent:                 qr,
 		Hash:                      hashB64,
 		HashControl:               hashControl,
@@ -214,11 +180,6 @@ func (d *DB) IssueND(ctx context.Context, signer Signer, p IssueNDParams) (*Issu
 		InvoiceLocale:             p.InvoiceLocale,
 	})
 	if err != nil {
-		return nil, err
-	}
-
-	if _, err := tx.Exec(`UPDATE series SET last_number = ?, last_hash = ?, updated_at = ? WHERE id = ?`,
-		seq, hashB64, nowRFC, seriesID); err != nil {
 		return nil, err
 	}
 
@@ -242,19 +203,22 @@ func (d *DB) IssueND(ctx context.Context, signer Signer, p IssueNDParams) (*Issu
 		fiscal_terminal_id, fiscal_terminal_label
 	) VALUES (?, ?, 'ND', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'SIGNED', 'PENDING',
 		?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, NULL, ?, '0.00', ?, ?, ?)`,
-		docID, p.StoreID, seriesID, seriesCode, seq, invoiceNo,
-		atcud, hashB64, hashControl, keyVersion, lastHash, qr,
-		invoiceDate, systemEntry,
+		docID, p.StoreID, h.series.ID, h.series.Code, h.seq, h.invoiceNo,
+		h.atcud, hashB64, hashControl, keyVersion, h.series.lastHash, qr,
+		h.invoiceDate, h.systemEntry,
 		grossStr, netStr, taxStr, p.OperatorID,
-		cert, nullStr(sourceSystem), nullStr(orig.SourceSaleID),
+		software.CertificateNumber, nullStr(sourceSystem), nullStr(orig.SourceSaleID),
 		nullStr(orig.ScopeType), nullStr(orig.ScopeID),
 		fiscalPurpose, nullStr(orig.DisplayMetaJSON), nowRFC, termID, termLabel)
 	if err != nil {
 		return nil, fmt.Errorf("store: insert ND invoice: %w", err)
 	}
+	if err := h.commit(tx, docID, hashB64, nowRFC); err != nil {
+		return nil, err
+	}
 
 	for _, ln := range ndLines {
-		lineID, err := insertInvoiceLine(tx, docID, taxRegion, ln.preparedLine)
+		lineID, err := insertInvoiceLine(tx, docID, h.issuer.taxRegion, ln.preparedLine)
 		if err != nil {
 			return nil, err
 		}
@@ -312,8 +276,8 @@ func (d *DB) IssueND(ctx context.Context, signer Signer, p IssueNDParams) (*Issu
 
 	return &IssueRecord{
 		DocumentID:     docID,
-		InvoiceNo:      invoiceNo,
-		ATCUD:          atcud,
+		InvoiceNo:      h.invoiceNo,
+		ATCUD:          h.atcud,
 		DocumentType:   domain.DocumentND,
 		DocumentStatus: domain.DocumentSigned,
 		PrintJobID:     printJobID,
@@ -365,5 +329,5 @@ func debitPayloadHash(p IssueNDParams) string {
 			})
 		}
 	}
-	return hashJSON(body)
+	return recoveryHash(hashJSON(body), p.Recovery)
 }

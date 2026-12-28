@@ -48,6 +48,9 @@ func (s *FiscalService) IssueProforma(ctx context.Context, req domain.ProformaRe
 	if err != nil {
 		return nil, err
 	}
+	if req.Recovery, err = s.checkRecovery(req.StoreID, req.OperatorID, req.Recovery); err != nil {
+		return nil, err
+	}
 	rec, err := s.db.IssuePF(ctx, sig, store.IssueWorkingDocParams{
 		StoreID:             req.StoreID,
 		RequestID:           req.RequestID,
@@ -58,12 +61,13 @@ func (s *FiscalService) IssueProforma(ctx context.Context, req domain.ProformaRe
 		FiscalTerminalLabel: req.FiscalTerminalLabel,
 		InvoiceLocale:       s.invoiceLocale(),
 		ValidUntil:          validUntil,
+		Recovery:            req.Recovery,
 	})
 	if errors.Is(err, store.ErrConflict) {
 		return nil, coded(ErrCodeIdempotencyConflict, err.Error())
 	}
-	if errors.Is(err, store.ErrPFSeriesMissing) {
-		return nil, coded(ErrCodeSeriesMissing, "no ACTIVE PF series with validation_code")
+	if errors.Is(err, store.ErrSeriesMissing) {
+		return nil, coded(ErrCodeSeriesMissing, err.Error())
 	}
 	if errors.Is(err, store.ErrClockRollback) {
 		return nil, coded(ErrCodeClockRollback, "system clock is earlier than last issued document")
@@ -71,6 +75,7 @@ func (s *FiscalService) IssueProforma(ctx context.Context, req domain.ProformaRe
 	if err != nil {
 		return nil, failedAs("issue_failed", err)
 	}
+	s.auditRecovery(rec, req.OperatorID, req.Recovery)
 	return issueResult(rec), nil
 }
 
@@ -98,6 +103,7 @@ func (s *FiscalService) IssueManualProforma(ctx context.Context, in catalog.Manu
 		FiscalTerminalLabel: fiscalTerminalLabel,
 		Snapshot:            snap,
 		ValidUntil:          in.ValidUntil,
+		Recovery:            in.Recovery,
 	})
 }
 

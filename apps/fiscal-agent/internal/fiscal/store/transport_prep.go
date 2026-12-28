@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"time"
 
-	"farvoo-fiscal-agent/internal/fiscal/compliance"
 	"farvoo-fiscal-agent/internal/fiscal/domain"
 )
 
@@ -40,43 +39,19 @@ type TransportPrepLine struct {
 // of docType (GR|GT) and issuer/line data. Callers must serialize PrepareTransport →
 // AT → IssueGR/IssueGT (ExpectedSeq) so the number cannot move in between.
 func (d *DB) PrepareTransport(storeID, docType string, snap domain.SaleSnapshot) (*TransportPrep, error) {
-	missing := ErrGRSeriesMissing
-	if docType == "GT" {
-		missing = ErrGTSeriesMissing
-	} else if docType != "GR" {
+	if docType != "GR" && docType != "GT" {
 		return nil, fmt.Errorf("store: transport doc type %q", docType)
 	}
-	var p TransportPrep
-	var taxRegion, tz string
-	err := d.SQL.QueryRow(`SELECT tax_registration_number, legal_name, address_detail, city, postal_code, tax_country_region, timezone
-		FROM taxpayer_settings WHERE store_id = ?`, storeID).
-		Scan(&p.IssuerNIF, &p.IssuerName, &p.IssuerAddr, &p.IssuerCity, &p.IssuerPost, &taxRegion, &tz)
-	if err != nil {
-		return nil, fmt.Errorf("store: taxpayer_settings: %w", err)
-	}
-	loc, err := time.LoadLocation(tz)
-	if err != nil {
-		loc = time.FixedZone("Europe/Lisbon", 0)
-	}
 	// Before AT is told: a document refused afterwards would stay known to AT only.
-	if err := d.assertClock(d.SQL, storeID, docType, time.Now().In(loc)); err != nil {
-		return nil, err
-	}
-	var seriesCode, validationCode string
-	var lastNumber int64
-	err = d.SQL.QueryRow(`SELECT series_code, validation_code, last_number
-		FROM series WHERE store_id = ? AND document_type = ? AND status = 'ACTIVE'
-		ORDER BY fiscal_year DESC LIMIT 1`, storeID, docType).
-		Scan(&seriesCode, &validationCode, &lastNumber)
-	if errors.Is(err, sql.ErrNoRows) || (err == nil && validationCode == "") {
-		return nil, missing
-	}
+	h, err := d.openDocument(d.SQL, storeID, docType, time.Now(), nil)
 	if err != nil {
 		return nil, err
 	}
-	p.Seq = lastNumber + 1
-	p.InvoiceNo = compliance.FormatInvoiceNo(docType, seriesCode, p.Seq)
-	p.ATCUD = compliance.FormatATCUD(validationCode, p.Seq)
+	p := TransportPrep{
+		Seq: h.seq, InvoiceNo: h.invoiceNo, ATCUD: h.atcud,
+		IssuerNIF: h.issuer.nif, IssuerName: h.issuer.legalName, IssuerAddr: h.issuer.addressDetail,
+		IssuerCity: h.issuer.city, IssuerPost: h.issuer.postalCode,
+	}
 
 	lines, _, err := buildLines(snap.Lines)
 	if err != nil {
@@ -126,6 +101,7 @@ type CommunicatedMovement struct {
 	InvoiceNo      string
 	ATCUD          string
 	MovementStart  string
+	Recovered      bool // AT knows the original, not this document
 	Customer       domain.CustomerInput
 	ShipFrom       domain.Address
 	ShipTo         domain.Address
@@ -143,7 +119,7 @@ func (d *DB) LoadCommunicatedMovement(storeID, documentID string) (*Communicated
 	var m CommunicatedMovement
 	var from, to shipAddressCols
 	var moveAt sql.NullString
-	dest := []any{&m.DocumentType, &m.DocumentStatus, &m.InvoiceNo, &m.ATCUD, &moveAt}
+	dest := []any{&m.DocumentType, &m.DocumentStatus, &m.InvoiceNo, &m.ATCUD, &moveAt, &m.Recovered}
 	dest = append(dest, from.dest()...)
 	dest = append(dest, to.dest()...)
 	dest = append(dest,
@@ -151,7 +127,7 @@ func (d *DB) LoadCommunicatedMovement(storeID, documentID string) (*Communicated
 		&m.Customer.City, &m.Customer.PostalCode, &m.Customer.Country,
 		&m.IssuerNIF, &m.IssuerName, &m.IssuerAddr, &m.IssuerCity, &m.IssuerPost,
 	)
-	err := d.SQL.QueryRow(`SELECT i.document_type, i.document_status, i.invoice_no, i.atcud, i.movement_start_at, `+
+	err := d.SQL.QueryRow(`SELECT i.document_type, i.document_status, i.invoice_no, i.atcud, i.movement_start_at, i.recovered_source IS NOT NULL, `+
 		shipAddressSelect("i.ship_from")+`, `+shipAddressSelect("i.ship_to")+`,
 		COALESCE(cs.customer_tax_id,''), COALESCE(cs.company_name,''), COALESCE(cs.address_detail,''),
 		COALESCE(cs.city,''), COALESCE(cs.postal_code,''), COALESCE(cs.country,''),

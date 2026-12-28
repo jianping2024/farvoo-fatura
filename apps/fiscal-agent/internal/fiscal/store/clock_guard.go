@@ -124,12 +124,12 @@ func (d *DB) clockState(q rowQuerier, storeID string, now time.Time) (ClockState
 }
 
 // assertClock is the ONLY clock gate before a document is numbered, communicated to AT or annulled. now
-// is in the store's timezone. docType is empty when no number is taken (annulment).
-func (d *DB) assertClock(q rowQuerier, storeID, docType string, now time.Time) error {
-	if docType != "" {
+// is in the store's timezone. seriesID is empty when the document's day is not today: an annulment, a
+// recovered document.
+func (d *DB) assertClock(q rowQuerier, storeID, seriesID string, now time.Time) error {
+	if seriesID != "" {
 		var lastDay string
-		if err := q.QueryRow(`SELECT COALESCE(MAX(i.invoice_date), '') FROM invoices i JOIN series s ON s.id = i.series_id
-			WHERE s.store_id = ? AND s.document_type = ? AND s.status = 'ACTIVE'`, storeID, docType).Scan(&lastDay); err != nil {
+		if err := q.QueryRow(`SELECT COALESCE(MAX(invoice_date), '') FROM invoices WHERE series_id = ?`, seriesID).Scan(&lastDay); err != nil {
 			return fmt.Errorf("store: last day of series: %w", err)
 		}
 		if today := now.Format(time.DateOnly); today < lastDay {

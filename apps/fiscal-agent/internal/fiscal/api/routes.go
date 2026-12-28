@@ -135,6 +135,12 @@ func registerFiscalRoutes(mux *http.ServeMux, deps HandlerDeps) {
 	mux.HandleFunc("POST /local/v1/setup/series/register", g(func(w http.ResponseWriter, r *http.Request) {
 		handleRegisterSeries(w, r, deps)
 	}))
+	mux.HandleFunc("GET /local/v1/setup/series", g(func(w http.ResponseWriter, r *http.Request) {
+		handleListSeries(w, r, deps)
+	}))
+	mux.HandleFunc("POST /local/v1/setup/series/close", g(func(w http.ResponseWriter, r *http.Request) {
+		handleCloseSeries(w, r, deps)
+	}))
 	mux.HandleFunc("POST /local/v1/setup/activate", g(func(w http.ResponseWriter, r *http.Request) {
 		handleActivate(w, r, deps)
 	}))
@@ -577,6 +583,7 @@ func handleRegisterSeries(w http.ResponseWriter, r *http.Request, deps HandlerDe
 		StoreID    string `json:"store_id"`
 		SeriesCode string `json:"series_code"`
 		DocType    string `json:"document_type"`
+		Purpose    string `json:"purpose"`
 		FiscalYear int    `json:"fiscal_year"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
@@ -587,7 +594,9 @@ func handleRegisterSeries(w http.ResponseWriter, r *http.Request, deps HandlerDe
 	if !ok {
 		return
 	}
-	res, err := deps.Fiscal.RegisterSeries(r.Context(), storeID, body.SeriesCode, body.DocType, body.FiscalYear)
+	res, err := deps.Fiscal.RegisterSeries(r.Context(), service.SeriesRegisterRequest{
+		StoreID: storeID, SeriesCode: body.SeriesCode, DocumentType: body.DocType, Purpose: body.Purpose, FiscalYear: body.FiscalYear,
+	})
 	if err != nil {
 		writeCoded(w, err)
 		return

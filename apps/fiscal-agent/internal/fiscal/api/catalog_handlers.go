@@ -243,6 +243,7 @@ func handleIssueManualFT(w http.ResponseWriter, r *http.Request, deps HandlerDep
 		MovementStartAt     string                    `json:"movement_start_at"`
 		RecipientIsVATPayer *bool                     `json:"recipient_is_vat_payer"`
 		MovementPurpose     string                    `json:"movement_purpose"`
+		Recovery            *domain.Recovery          `json:"recovery"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeErr(w, http.StatusBadRequest, "bad_json", err.Error())
@@ -274,7 +275,7 @@ func handleIssueManualFT(w http.ResponseWriter, r *http.Request, deps HandlerDep
 		ValidUntil: body.ValidUntil,
 		ShipFrom:   body.ShipFrom, ShipTo: body.ShipTo,
 		MovementStartAt: body.MovementStartAt, RecipientIsVATPayer: body.RecipientIsVATPayer,
-		MovementPurpose: body.MovementPurpose,
+		MovementPurpose: body.MovementPurpose, Recovery: body.Recovery,
 	}, body.OperatorID, body.StationID, termID, termLabel)
 	if errors.Is(err, store.ErrConflict) {
 		writeErr(w, http.StatusConflict, "idempotency_conflict", err.Error())

@@ -51,6 +51,7 @@ func (s *FiscalService) IssueManualFT(ctx context.Context, in catalog.ManualIssu
 		DeliveryNoteIDs:     in.DeliveryNoteIDs,
 		ConfirmReinvoice:    in.ConfirmReinvoice,
 		ConsultaIDs:         in.ConsultaIDs,
+		Recovery:            in.Recovery,
 	}, docType)
 }
 

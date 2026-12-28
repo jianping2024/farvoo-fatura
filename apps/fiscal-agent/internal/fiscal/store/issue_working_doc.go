@@ -33,14 +33,14 @@ type IssueWorkingDocParams struct {
 	FiscalTerminalID    string
 	FiscalTerminalLabel string
 	InvoiceLocale       string
-	ValidUntil          string // PF only, optional YYYY-MM-DD
+	ValidUntil          string           // PF only, optional YYYY-MM-DD
+	Recovery            *domain.Recovery // set: the document was first issued elsewhere
 	NowUTC              time.Time
 }
 
 // workingDoc is what differs between a PF and a CM when it is issued.
 type workingDoc struct {
 	docType                  domain.DocumentType
-	seriesMissing            error
 	purpose                  string // invoices.fiscal_purpose
 	payloadHash, businessKey string
 	previousID, previousNo   string // CM only: the CM this one came from
@@ -49,39 +49,10 @@ type workingDoc struct {
 // issueWorkingDocInTx numbers, signs, stores and queues for printing one PF or CM.
 func (d *DB) issueWorkingDocInTx(tx *sql.Tx, signer Signer, p IssueWorkingDocParams, w workingDoc) (*IssueRecord, error) {
 	docType := string(w.docType)
-	var tz, nif, legalName, businessName, addr, city, postal, taxRegion string
-	cert := software.CertificateNumber
-	err := tx.QueryRow(`SELECT timezone, tax_registration_number, legal_name, COALESCE(business_name,''),
-		address_detail, city, postal_code, tax_country_region
-		FROM taxpayer_settings WHERE store_id = ?`, p.StoreID).
-		Scan(&tz, &nif, &legalName, &businessName, &addr, &city, &postal, &taxRegion)
+	h, err := d.openDocument(tx, p.StoreID, docType, p.NowUTC, p.Recovery)
 	if err != nil {
-		return nil, fmt.Errorf("store: taxpayer_settings: %w", err)
-	}
-	loc, err := time.LoadLocation(tz)
-	if err != nil {
-		loc = time.FixedZone("Europe/Lisbon", 0)
-	}
-	localNow := p.NowUTC.In(loc)
-	invoiceDate := localNow.Format("2006-01-02")
-	systemEntry := localNow.Format("2006-01-02T15:04:05")
-	if err := d.assertClock(tx, p.StoreID, string(w.docType), localNow); err != nil {
 		return nil, err
 	}
-
-	var seriesID, seriesCode, validationCode, lastHash string
-	var lastNumber int64
-	err = tx.QueryRow(`SELECT id, series_code, validation_code, last_number, last_hash
-		FROM series WHERE store_id = ? AND document_type = ? AND status = 'ACTIVE'
-		ORDER BY fiscal_year DESC LIMIT 1`, p.StoreID, docType).
-		Scan(&seriesID, &seriesCode, &validationCode, &lastNumber, &lastHash)
-	if err != nil || validationCode == "" {
-		return nil, w.seriesMissing
-	}
-
-	seq := lastNumber + 1
-	invoiceNo := compliance.FormatInvoiceNo(docType, seriesCode, seq)
-	atcud := compliance.FormatATCUD(validationCode, seq)
 
 	lines, total, err := buildLines(p.Snapshot.Lines)
 	if err != nil {
@@ -91,8 +62,7 @@ func (d *DB) issueWorkingDocInTx(tx *sql.Tx, signer Signer, p IssueWorkingDocPar
 	netStr := compliance.Money2(total.Net)
 	taxStr := compliance.Money2(total.Tax)
 
-	signPayload := compliance.BuildSignPayload(invoiceDate, systemEntry, invoiceNo, grossStr, lastHash)
-	hashB64, hashControl, keyVersion, err := signer.Sign(signPayload)
+	hashB64, hashControl, keyVersion, err := signer.Sign(h.signPayload(grossStr))
 	if err != nil {
 		return nil, fmt.Errorf("store: sign: %w", err)
 	}
@@ -103,19 +73,19 @@ func (d *DB) issueWorkingDocInTx(tx *sql.Tx, signer Signer, p IssueWorkingDocPar
 		return nil, err
 	}
 	qr, err := compliance.BuildQR(compliance.QRInput{
-		IssuerNIF:              nif,
+		IssuerNIF:              h.issuer.nif,
 		CustomerTaxID:          cust.TaxID,
 		CustomerCountry:        cust.Country,
 		DocumentType:           docType,
 		DocumentStatus:         "N",
-		InvoiceDate:            localNow,
-		InvoiceNo:              invoiceNo,
-		ATCUD:                  atcud,
+		InvoiceDate:            h.day,
+		InvoiceNo:              h.invoiceNo,
+		ATCUD:                  h.atcud,
 		Buckets:                total.Buckets,
 		TaxPayable:             taxStr,
 		GrossTotal:             grossStr,
 		HashBase64:             hashB64,
-		SoftwareCertificateNum: cert,
+		SoftwareCertificateNum: software.CertificateNumber,
 	})
 	if err != nil {
 		return nil, err
@@ -133,14 +103,15 @@ func (d *DB) issueWorkingDocInTx(tx *sql.Tx, signer Signer, p IssueWorkingDocPar
 		DocumentID:                docID,
 		DocumentType:              docType,
 		PrintPurpose:              string(domain.PrintOriginal),
-		InvoiceNo:                 invoiceNo,
-		IssuedAt:                  systemEntry,
+		InvoiceNo:                 h.invoiceNo,
+		IssuedAt:                  h.printedAt(),
+		RecoveredFrom:             h.recoveredFrom(),
 		TableDisplayName:          tableName,
-		LegalName:                 legalName,
-		BusinessName:              businessName,
-		TaxRegistrationNumber:     nif,
-		Address:                   fmt.Sprintf("%s, %s %s", addr, postal, city),
-		SoftwareCertificateNumber: cert,
+		LegalName:                 h.issuer.legalName,
+		BusinessName:              h.issuer.businessName,
+		TaxRegistrationNumber:     h.issuer.nif,
+		Address:                   h.issuer.address(),
+		SoftwareCertificateNumber: software.CertificateNumber,
 		CustomerTaxID:             cust.TaxID,
 		CustomerName:              cust.CompanyName,
 		CustomerCountry:           cust.Country,
@@ -150,7 +121,7 @@ func (d *DB) issueWorkingDocInTx(tx *sql.Tx, signer Signer, p IssueWorkingDocPar
 		TaxPayable:                taxStr,
 		GrossTotal:                grossStr,
 		Payments:                  nil,
-		ATCUD:                     atcud,
+		ATCUD:                     h.atcud,
 		QRContent:                 qr,
 		Hash:                      hashB64,
 		HashControl:               hashControl,
@@ -158,11 +129,6 @@ func (d *DB) issueWorkingDocInTx(tx *sql.Tx, signer Signer, p IssueWorkingDocPar
 		OriginalInvoiceNo:         w.previousNo,
 	})
 	if err != nil {
-		return nil, err
-	}
-
-	if _, err := tx.Exec(`UPDATE series SET last_number = ?, last_hash = ?, updated_at = ? WHERE id = ?`,
-		seq, hashB64, nowRFC, seriesID); err != nil {
 		return nil, err
 	}
 
@@ -185,19 +151,22 @@ func (d *DB) issueWorkingDocInTx(tx *sql.Tx, signer Signer, p IssueWorkingDocPar
 		fiscal_terminal_id, fiscal_terminal_label, status_reason, status_changed_at, valid_until, previous_consulta_id
 	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'N', 'PENDING',
 		?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, '0.00', '0.00', ?, ?, ?, NULL, ?, ?, ?)`,
-		docID, p.StoreID, docType, seriesID, seriesCode, seq, invoiceNo,
-		atcud, hashB64, hashControl, keyVersion, lastHash, qr,
-		invoiceDate, systemEntry,
+		docID, p.StoreID, docType, h.series.ID, h.series.Code, h.seq, h.invoiceNo,
+		h.atcud, hashB64, hashControl, keyVersion, h.series.lastHash, qr,
+		h.invoiceDate, h.systemEntry,
 		grossStr, netStr, taxStr, custID, p.OperatorID,
-		cert, nullStr(sourceSystem), nullStr(p.Snapshot.SourceSaleID),
+		software.CertificateNumber, nullStr(sourceSystem), nullStr(p.Snapshot.SourceSaleID),
 		nullStr(p.Snapshot.ScopeType), nullStr(p.Snapshot.ScopeID),
 		w.purpose, displayMetaJSON(p.Snapshot.DisplayMeta), nowRFC, termID, termLabel,
-		systemEntry, nullStr(p.ValidUntil), nullStr(w.previousID))
+		h.systemEntry, nullStr(p.ValidUntil), nullStr(w.previousID))
 	if err != nil {
 		return nil, fmt.Errorf("store: insert %s: %w", docType, err)
 	}
+	if err := h.commit(tx, docID, hashB64, nowRFC); err != nil {
+		return nil, err
+	}
 
-	if err := insertSaleLines(tx, docID, taxRegion, lines); err != nil {
+	if err := insertSaleLines(tx, docID, h.issuer.taxRegion, lines); err != nil {
 		return nil, err
 	}
 
@@ -228,8 +197,8 @@ func (d *DB) issueWorkingDocInTx(tx *sql.Tx, signer Signer, p IssueWorkingDocPar
 
 	return &IssueRecord{
 		DocumentID:     docID,
-		InvoiceNo:      invoiceNo,
-		ATCUD:          atcud,
+		InvoiceNo:      h.invoiceNo,
+		ATCUD:          h.atcud,
 		DocumentType:   w.docType,
 		DocumentStatus: domain.WorkStatusNormal,
 		PrintJobID:     printJobID,

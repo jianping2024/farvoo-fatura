@@ -11,9 +11,6 @@ import (
 	"farvoo-fiscal-agent/internal/fiscal/domain"
 )
 
-// ErrCMSeriesMissing indicates no ACTIVE CM series with validation_code.
-var ErrCMSeriesMissing = errors.New("store: CM series missing")
-
 // ErrConsultaNotAllowed indicates a CM cannot be linked or annulled in this state.
 var ErrConsultaNotAllowed = errors.New("store: consulta de mesa not allowed")
 
@@ -25,8 +22,8 @@ func (d *DB) IssueCM(_ context.Context, signer Signer, p IssueWorkingDocParams) 
 		p.NowUTC = time.Now().UTC()
 	}
 	w := workingDoc{
-		docType: domain.DocumentCM, seriesMissing: ErrCMSeriesMissing, purpose: "consulta",
-		payloadHash: cmContentHash(p.Snapshot), businessKey: "cm:" + p.RequestID,
+		docType: domain.DocumentCM, purpose: "consulta",
+		payloadHash: recoveryHash(cmContentHash(p.Snapshot), p.Recovery), businessKey: "cm:" + p.RequestID,
 	}
 	tx, err := d.SQL.Begin()
 	if err != nil {
@@ -152,7 +149,7 @@ type ConsultaRef struct{ InvoiceNo, Date string }
 
 // ConsultasForSale is the ONLY reader for the CMs of a sale, oldest first.
 func (d *DB) ConsultasForSale(saleID string) ([]ConsultaRef, error) {
-	rows, err := d.SQL.Query(`SELECT c.invoice_no, c.invoice_date FROM invoice_consulta_references r
+	rows, err := d.SQL.Query(`SELECT `+quotedNo("c")+`, c.invoice_date FROM invoice_consulta_references r
 		JOIN invoices c ON c.id = r.consulta_invoice_id
 		WHERE r.sale_invoice_id = ? ORDER BY c.system_entry_date, c.sequence_number`, saleID)
 	if err != nil {

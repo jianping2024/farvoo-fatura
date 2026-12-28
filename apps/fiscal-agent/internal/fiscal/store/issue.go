@@ -38,16 +38,17 @@ type IssueParams struct {
 	DocType             domain.DocumentType
 	Snapshot            domain.SaleSnapshot
 	OperatorID          string
-	StationID           string    // Agent station_printers key for ORIGINAL print job
-	FiscalTerminalID    string    // issuing PC (fiscal_terminals.id or domain.LoopbackFiscalTerminalID)
-	FiscalTerminalLabel string    // frozen display name at issue time
-	InvoiceLocale       string    // en | pt — frozen into print payload (scheme A)
-	ProformaID          string    // optional; sale → one PF soft link
-	DeliveryNoteIDs     []string  // optional; FT → 1..N GR soft links
-	ConfirmReinvoice    bool      // a linked GR may already be invoiced
-	ConsultaIDs         []string  // optional; sale → CMs picked by hand
-	TableSessionIDs     []string  // optional; restaurant meals paid for: the sale names all their CMs
-	NowUTC              time.Time // injectable for tests
+	StationID           string           // Agent station_printers key for ORIGINAL print job
+	FiscalTerminalID    string           // issuing PC (fiscal_terminals.id or domain.LoopbackFiscalTerminalID)
+	FiscalTerminalLabel string           // frozen display name at issue time
+	InvoiceLocale       string           // en | pt — frozen into print payload (scheme A)
+	ProformaID          string           // optional; sale → one PF soft link
+	DeliveryNoteIDs     []string         // optional; FT → 1..N GR soft links
+	ConfirmReinvoice    bool             // a linked GR may already be invoiced
+	ConsultaIDs         []string         // optional; sale → CMs picked by hand
+	TableSessionIDs     []string         // optional; restaurant meals paid for: the sale names all their CMs
+	Recovery            *domain.Recovery // set: the document was first issued elsewhere
+	NowUTC              time.Time        // injectable for tests
 
 	correction *saleCorrection // set only by CorrectSale
 }
@@ -116,43 +117,10 @@ func (d *DB) IssueFT(ctx context.Context, signer Signer, p IssueParams) (*IssueR
 // issueSaleInTx numbers, signs and stores one sale document inside the caller's transaction
 // (IssueFT; CorrectSale, which also annuls the document it replaces).
 func (d *DB) issueSaleInTx(tx *sql.Tx, signer Signer, p IssueParams, payloadHash, businessKey string) (*IssueRecord, error) {
-	var tz, nif, legalName, businessName, addr, city, postal, taxRegion string
-	cert := software.CertificateNumber
-	err := tx.QueryRow(`SELECT timezone, tax_registration_number, legal_name, COALESCE(business_name,''),
-		address_detail, city, postal_code, tax_country_region
-		FROM taxpayer_settings WHERE store_id = ?`, p.StoreID).
-		Scan(&tz, &nif, &legalName, &businessName, &addr, &city, &postal, &taxRegion)
+	h, err := d.openDocument(tx, p.StoreID, string(p.DocType), p.NowUTC, p.Recovery)
 	if err != nil {
-		return nil, fmt.Errorf("store: taxpayer_settings: %w", err)
-	}
-	loc, err := time.LoadLocation(tz)
-	if err != nil {
-		loc = time.FixedZone("Europe/Lisbon", 0)
-	}
-	localNow := p.NowUTC.In(loc)
-	invoiceDate := localNow.Format("2006-01-02")
-	systemEntry := localNow.Format("2006-01-02T15:04:05")
-	if err := d.assertClock(tx, p.StoreID, string(p.DocType), localNow); err != nil {
 		return nil, err
 	}
-
-	var seriesID, seriesCode, validationCode, lastHash string
-	var lastNumber int64
-	var status string
-	err = tx.QueryRow(`SELECT id, series_code, validation_code, last_number, last_hash, status
-		FROM series WHERE store_id = ? AND document_type = ? AND status = 'ACTIVE'
-		ORDER BY fiscal_year DESC LIMIT 1`, p.StoreID, string(p.DocType)).
-		Scan(&seriesID, &seriesCode, &validationCode, &lastNumber, &lastHash, &status)
-	if err != nil {
-		return nil, fmt.Errorf("store: active %s series: %w", p.DocType, err)
-	}
-	if validationCode == "" {
-		return nil, fmt.Errorf("store: series %s missing validation_code", seriesCode)
-	}
-
-	seq := lastNumber + 1
-	invoiceNo := compliance.FormatInvoiceNo(string(p.DocType), seriesCode, seq)
-	atcud := compliance.FormatATCUD(validationCode, seq)
 
 	var lines []preparedLine
 	var total compliance.DocumentMoney
@@ -186,8 +154,7 @@ func (d *DB) issueSaleInTx(tx *sql.Tx, signer Signer, p IssueParams, payloadHash
 		}
 	}
 
-	signPayload := compliance.BuildSignPayload(invoiceDate, systemEntry, invoiceNo, grossStr, lastHash)
-	hashB64, hashControl, keyVersion, err := signer.Sign(signPayload)
+	hashB64, hashControl, keyVersion, err := signer.Sign(h.signPayload(grossStr))
 	if err != nil {
 		return nil, fmt.Errorf("store: sign: %w", err)
 	}
@@ -198,19 +165,19 @@ func (d *DB) issueSaleInTx(tx *sql.Tx, signer Signer, p IssueParams, payloadHash
 		return nil, err
 	}
 	qr, err := compliance.BuildQR(compliance.QRInput{
-		IssuerNIF:              nif,
+		IssuerNIF:              h.issuer.nif,
 		CustomerTaxID:          cust.TaxID,
 		CustomerCountry:        cust.Country,
 		DocumentType:           string(p.DocType),
 		DocumentStatus:         "N",
-		InvoiceDate:            localNow,
-		InvoiceNo:              invoiceNo,
-		ATCUD:                  atcud,
+		InvoiceDate:            h.day,
+		InvoiceNo:              h.invoiceNo,
+		ATCUD:                  h.atcud,
 		Buckets:                total.Buckets,
 		TaxPayable:             taxStr,
 		GrossTotal:             grossStr,
 		HashBase64:             hashB64,
-		SoftwareCertificateNum: cert,
+		SoftwareCertificateNum: software.CertificateNumber,
 	})
 	if err != nil {
 		return nil, err
@@ -229,15 +196,16 @@ func (d *DB) issueSaleInTx(tx *sql.Tx, signer Signer, p IssueParams, payloadHash
 		DocumentID:                docID,
 		DocumentType:              string(p.DocType),
 		PrintPurpose:              string(domain.PrintOriginal),
-		InvoiceNo:                 invoiceNo,
-		IssuedAt:                  systemEntry,
+		InvoiceNo:                 h.invoiceNo,
+		IssuedAt:                  h.printedAt(),
+		RecoveredFrom:             h.recoveredFrom(),
 		TableDisplayName:          tableName,
 		SourceSystem:              p.Snapshot.SourceSystem,
-		LegalName:                 legalName,
-		BusinessName:              businessName,
-		TaxRegistrationNumber:     nif,
-		Address:                   fmt.Sprintf("%s, %s %s", addr, postal, city),
-		SoftwareCertificateNumber: cert,
+		LegalName:                 h.issuer.legalName,
+		BusinessName:              h.issuer.businessName,
+		TaxRegistrationNumber:     h.issuer.nif,
+		Address:                   h.issuer.address(),
+		SoftwareCertificateNumber: software.CertificateNumber,
 		CustomerTaxID:             cust.TaxID,
 		CustomerName:              cust.CompanyName,
 		CustomerCountry:           cust.Country,
@@ -247,7 +215,7 @@ func (d *DB) issueSaleInTx(tx *sql.Tx, signer Signer, p IssueParams, payloadHash
 		TaxPayable:                taxStr,
 		GrossTotal:                grossStr,
 		Payments:                  p.Snapshot.Payments,
-		ATCUD:                     atcud,
+		ATCUD:                     h.atcud,
 		QRContent:                 qr,
 		Hash:                      hashB64,
 		HashControl:               hashControl,
@@ -256,11 +224,6 @@ func (d *DB) issueSaleInTx(tx *sql.Tx, signer Signer, p IssueParams, payloadHash
 		SupplyDate:                replaces.Date,
 	})
 	if err != nil {
-		return nil, err
-	}
-
-	if _, err := tx.Exec(`UPDATE series SET last_number = ?, last_hash = ?, updated_at = ? WHERE id = ?`,
-		seq, hashB64, nowRFC, seriesID); err != nil {
 		return nil, err
 	}
 
@@ -279,25 +242,28 @@ func (d *DB) issueSaleInTx(tx *sql.Tx, signer Signer, p IssueParams, payloadHash
 		fiscal_terminal_id, fiscal_terminal_label, replaces_invoice_id, supply_date
 	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'SIGNED', 'PENDING',
 		?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '0.00', ?, ?, ?, ?, ?)`,
-		docID, p.StoreID, string(p.DocType), seriesID, seriesCode, seq, invoiceNo,
-		atcud, hashB64, hashControl, keyVersion, lastHash, qr,
-		invoiceDate, systemEntry,
+		docID, p.StoreID, string(p.DocType), h.series.ID, h.series.Code, h.seq, h.invoiceNo,
+		h.atcud, hashB64, hashControl, keyVersion, h.series.lastHash, qr,
+		h.invoiceDate, h.systemEntry,
 		grossStr, netStr, taxStr, custID, opID,
-		cert, nullStr(p.Snapshot.SourceSystem), nullStr(p.Snapshot.SourceSaleID),
+		software.CertificateNumber, nullStr(p.Snapshot.SourceSystem), nullStr(p.Snapshot.SourceSaleID),
 		nullStr(p.Snapshot.ScopeType), nullStr(p.Snapshot.ScopeID),
 		nullStr(p.Snapshot.FiscalPurpose), nullStr(p.Snapshot.ExternalBillID),
 		displayMetaJSON(p.Snapshot.DisplayMeta), nowRFC, termID, termLabel, nullStr(replaces.ID), nullStr(replaces.Date))
 	if err != nil {
 		return nil, fmt.Errorf("store: insert invoice: %w", err)
 	}
+	if err := h.commit(tx, docID, hashB64, nowRFC); err != nil {
+		return nil, err
+	}
 
 	if p.correction != nil {
 		for _, ln := range lines { // copied with the EAN the replaced document had
-			if _, err := insertInvoiceLine(tx, docID, taxRegion, ln); err != nil {
+			if _, err := insertInvoiceLine(tx, docID, h.issuer.taxRegion, ln); err != nil {
 				return nil, err
 			}
 		}
-	} else if err := insertSaleLines(tx, docID, taxRegion, lines); err != nil {
+	} else if err := insertSaleLines(tx, docID, h.issuer.taxRegion, lines); err != nil {
 		return nil, err
 	}
 
@@ -315,14 +281,14 @@ func (d *DB) issueSaleInTx(tx *sql.Tx, signer Signer, p IssueParams, payloadHash
 		}
 	}
 
-	if err = linkProformaInTx(tx, p, docID, systemEntry); err != nil {
+	if err = linkProformaInTx(tx, p, docID, h.systemEntry); err != nil {
 		return nil, err
 	}
-	if err = linkConsultasInTx(tx, p, docID, systemEntry); err != nil {
+	if err = linkConsultasInTx(tx, p, docID, h.systemEntry); err != nil {
 		return nil, err
 	}
 	if p.DocType == domain.DocumentFT {
-		if err = linkDeliveryNotesInTx(tx, p, docID, systemEntry); err != nil {
+		if err = linkDeliveryNotesInTx(tx, p, docID, h.systemEntry); err != nil {
 			return nil, err
 		}
 	} else if len(p.DeliveryNoteIDs) > 0 {
@@ -352,8 +318,8 @@ func (d *DB) issueSaleInTx(tx *sql.Tx, signer Signer, p IssueParams, payloadHash
 
 	return &IssueRecord{
 		DocumentID:     docID,
-		InvoiceNo:      invoiceNo,
-		ATCUD:          atcud,
+		InvoiceNo:      h.invoiceNo,
+		ATCUD:          h.atcud,
 		DocumentType:   p.DocType,
 		DocumentStatus: domain.DocumentSigned,
 		PrintJobID:     printJobID,
@@ -388,14 +354,14 @@ func normalizeCustomer(c domain.CustomerInput) domain.CustomerInput {
 // salePayloadHash covers everything the caller asked for, so a request_id reused for another
 // document type or other links is a conflict, not a retry.
 func salePayloadHash(p IssueParams) string {
-	return hashJSON(struct {
+	return recoveryHash(hashJSON(struct {
 		DocumentType    domain.DocumentType `json:"document_type"`
 		Snapshot        domain.SaleSnapshot `json:"snapshot"`
 		ProformaID      string              `json:"proforma_id,omitempty"`
 		DeliveryNoteIDs []string            `json:"delivery_note_ids,omitempty"`
 		ConsultaIDs     []string            `json:"consulta_ids,omitempty"`
 		TableSessionIDs []string            `json:"table_session_ids,omitempty"`
-	}{p.DocType, p.Snapshot, p.ProformaID, p.DeliveryNoteIDs, p.ConsultaIDs, p.TableSessionIDs})
+	}{p.DocType, p.Snapshot, p.ProformaID, p.DeliveryNoteIDs, p.ConsultaIDs, p.TableSessionIDs}), p.Recovery)
 }
 
 func businessIdempotencyKey(storeID string, s domain.SaleSnapshot) string {

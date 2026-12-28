@@ -23,7 +23,8 @@ type InvoiceListItem struct {
 	PrintStatus      string `json:"print_status"`
 	GrossTotal       string `json:"gross_total"`
 	SystemEntryDate  string `json:"system_entry_date"`
-	IssuedAt         string `json:"issued_at"` // same as system_entry_date for home "today" filter
+	IssuedAt         string `json:"issued_at"` // system_entry_date; the original's day for a recovered document
+	RecoveredFrom    string `json:"recovered_from,omitempty"` // see domain.RecoveredMark
 	Hash             string `json:"hash"`
 	PreviousHash     string `json:"previous_hash"`
 	CustomerTaxID    string `json:"customer_tax_id,omitempty"`
@@ -105,6 +106,8 @@ type InvoiceDetail struct {
 	ReplacedByNo       string `json:"replaced_by_invoice_no,omitempty"`
 	SupplyDate         string `json:"supply_date,omitempty"`
 	SAFTExported       bool   `json:"saft_exported,omitempty"`
+	InvoiceDate        string `json:"invoice_date"`
+	RecoveredFrom      string `json:"recovered_from,omitempty"` // see domain.RecoveredMark
 }
 
 var allowedInvoicePageSizes = map[int]bool{10: true, 20: true}
@@ -149,12 +152,12 @@ func invoiceListWhere(q InvoiceListQuery) (string, []any) {
 	}
 	if q.Q != "" {
 		like := "%" + escapeLike(q.Q) + "%"
-		query += ` AND (i.invoice_no LIKE ? ESCAPE '\'
+		query += ` AND (i.invoice_no LIKE ? ESCAPE '\' OR ` + quotedNo("i") + ` LIKE ? ESCAPE '\'
 			OR cs.customer_tax_id LIKE ? ESCAPE '\'
 			OR cs.company_name LIKE ? ESCAPE '\'
 			OR IFNULL(i.display_meta_json,'') LIKE ? ESCAPE '\'
 			OR IFNULL(i.source_sale_id,'') LIKE ? ESCAPE '\')`
-		args = append(args, like, like, like, like, like)
+		args = append(args, like, like, like, like, like, like)
 	}
 	if q.DocumentType != "" {
 		query += ` AND i.document_type = ?`
@@ -245,10 +248,11 @@ func (d *DB) GetInvoiceDetail(invoiceID string) (*InvoiceDetail, error) {
 	if err != nil {
 		return nil, err
 	}
-	var gross, net, tax, sourceID, sourceSystem, displayMeta string
-	err = d.SQL.QueryRow(`SELECT gross_total, net_total, tax_payable, IFNULL(source_sale_id,''), IFNULL(source_system,''), IFNULL(display_meta_json,'')
-		FROM invoices WHERE id = ?`, invoiceID).
-		Scan(&gross, &net, &tax, &sourceID, &sourceSystem, &displayMeta)
+	var gross, net, tax, sourceID, sourceSystem, displayMeta, day string
+	var from RecoveredFrom
+	err = d.SQL.QueryRow(`SELECT gross_total, net_total, tax_payable, IFNULL(source_sale_id,''), IFNULL(source_system,''), IFNULL(display_meta_json,''),
+		i.invoice_date, `+recoveredFromSelect+` FROM invoices i WHERE id = ?`, invoiceID).
+		Scan(&gross, &net, &tax, &sourceID, &sourceSystem, &displayMeta, &day, &from.Source, &from.No)
 	if err != nil {
 		return nil, err
 	}
@@ -266,6 +270,8 @@ func (d *DB) GetInvoiceDetail(invoiceID string) (*InvoiceDetail, error) {
 		SourceSystem:     sourceSystem,
 		TableDisplayName: table,
 		PaymentMethod:    pay,
+		InvoiceDate:      day,
+		RecoveredFrom:    from.Mark(string(rec.DocumentType)),
 	}, nil
 }
 
@@ -286,7 +292,8 @@ const invoiceListSelect = `
 			(SELECT COUNT(1) FROM invoice_email_logs el WHERE el.invoice_id = i.id AND el.status = 'sent'),
 			IFNULL((SELECT el.status FROM invoice_email_logs el WHERE el.invoice_id = i.id ORDER BY el.created_at DESC, el.rowid DESC LIMIT 1), ''),
 			IFNULL((SELECT el.recipient_email FROM invoice_email_logs el WHERE el.invoice_id = i.id ORDER BY el.created_at DESC, el.rowid DESC LIMIT 1), ''),
-			IFNULL((SELECT el.created_at FROM invoice_email_logs el WHERE el.invoice_id = i.id ORDER BY el.created_at DESC, el.rowid DESC LIMIT 1), '')`
+			IFNULL((SELECT el.created_at FROM invoice_email_logs el WHERE el.invoice_id = i.id ORDER BY el.created_at DESC, el.rowid DESC LIMIT 1), ''),
+			i.invoice_date, ` + recoveredFromSelect
 
 // queryInvoiceListItems is the ONLY scanner for invoiceListSelect rows.
 func (d *DB) queryInvoiceListItems(query string, args ...any) ([]InvoiceListItem, error) {
@@ -302,17 +309,22 @@ func scanInvoiceListItems(rows *sql.Rows) ([]InvoiceListItem, error) {
 	items := []InvoiceListItem{}
 	for rows.Next() {
 		var it InvoiceListItem
-		var displayMeta string
+		var displayMeta, day string
+		var from RecoveredFrom
 		if err := rows.Scan(
 			&it.DocumentID, &it.InvoiceNo, &it.ATCUD, &it.DocumentType, &it.DocumentStatus, &it.PrintStatus,
 			&it.GrossTotal, &it.SystemEntryDate, &it.Hash, &it.PreviousHash,
 			&it.CustomerTaxID, &it.CustomerName,
 			&it.SourceSaleID, &displayMeta, &it.PaymentMethod,
 			&it.EmailSentCount, &it.LastEmailStatus, &it.LastEmailTo, &it.LastEmailAt,
+			&day, &from.Source, &from.No,
 		); err != nil {
 			return nil, err
 		}
 		it.IssuedAt = it.SystemEntryDate
+		if it.RecoveredFrom = from.Mark(it.DocumentType); it.RecoveredFrom != "" {
+			it.IssuedAt = day
+		}
 		it.TableDisplayName = tableNameFromMeta(displayMeta)
 		items = append(items, it)
 	}

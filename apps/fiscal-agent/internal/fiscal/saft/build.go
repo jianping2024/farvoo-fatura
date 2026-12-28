@@ -342,6 +342,23 @@ func writeMasterFiles(b *strings.Builder, customers map[string]customerEntry, pr
 	b.WriteString(`</TaxTable>`)
 }
 
+// source is SourceBilling / SourcePayment: P made here, M entered again from an original made elsewhere
+// (Despacho 8632/2014 2.4.4, 2.5.4).
+func source(r store.RecoveredFrom) string {
+	if r.Source != "" {
+		return "M"
+	}
+	return "P"
+}
+
+// hashControl is the signing key version; a recovered document adds its original: "1-FTM abc/00001".
+func hashControl(keyVersion int, docType string, r store.RecoveredFrom) string {
+	if r.Source == "" {
+		return strconv.Itoa(keyVersion)
+	}
+	return strconv.Itoa(keyVersion) + "-" + r.Mark(docType)
+}
+
 func writeInvoice(b *strings.Builder, inv store.SAFTInvoice) {
 	b.WriteString(`<Invoice>`)
 	writeElem(b, "InvoiceNo", inv.InvoiceNo)
@@ -353,10 +370,10 @@ func writeInvoice(b *strings.Builder, inv store.SAFTInvoice) {
 		writeText(b, "Reason", inv.StatusReason, domain.SAFTMaxReason)
 	}
 	writeElem(b, "SourceID", inv.StatusSourceID)
-	writeElem(b, "SourceBilling", "P")
+	writeElem(b, "SourceBilling", source(inv.Recovered))
 	b.WriteString(`</DocumentStatus>`)
 	writeElem(b, "Hash", inv.Hash)
-	fmt.Fprintf(b, `<HashControl>%d</HashControl>`, inv.HashControl)
+	writeElem(b, "HashControl", hashControl(inv.HashControl, inv.DocumentType, inv.Recovered))
 	if len(inv.InvoiceDate) >= 7 {
 		if m, err := strconv.Atoi(inv.InvoiceDate[5:7]); err == nil {
 			fmt.Fprintf(b, `<Period>%d</Period>`, m) // 4.1.4.6: month 1–12
@@ -451,10 +468,10 @@ func writeWorkDocument(b *strings.Builder, d store.SAFTWorkingDocument) {
 		writeText(b, "Reason", r, domain.SAFTMaxReason)
 	}
 	writeElem(b, "SourceID", d.StatusSourceID)
-	writeElem(b, "SourceBilling", "P")
+	writeElem(b, "SourceBilling", source(d.Recovered))
 	b.WriteString(`</DocumentStatus>`)
 	writeElem(b, "Hash", d.Hash)
-	fmt.Fprintf(b, `<HashControl>%d</HashControl>`, d.HashControl)
+	writeElem(b, "HashControl", hashControl(d.HashControl, d.WorkType, d.Recovered))
 	writeElem(b, "WorkDate", d.WorkDate)
 	writeElem(b, "WorkType", d.WorkType)
 	writeElem(b, "SourceID", d.SourceID)
@@ -520,10 +537,10 @@ func writeStockMovement(b *strings.Builder, m store.SAFTStockMovement) {
 		writeText(b, "Reason", r, domain.SAFTMaxReason)
 	}
 	writeElem(b, "SourceID", m.StatusSourceID)
-	writeElem(b, "SourceBilling", "P")
+	writeElem(b, "SourceBilling", source(m.Recovered))
 	b.WriteString(`</DocumentStatus>`)
 	writeElem(b, "Hash", m.Hash)
-	fmt.Fprintf(b, `<HashControl>%d</HashControl>`, m.HashControl)
+	writeElem(b, "HashControl", hashControl(m.HashControl, m.MovementType, m.Recovered))
 	writeElem(b, "MovementDate", m.MovementDate)
 	mt := strings.TrimSpace(m.MovementType)
 	if mt == "" {
@@ -634,7 +651,7 @@ func writePayment(b *strings.Builder, p store.SAFTPayment) {
 		writeText(b, "Reason", p.StatusReason, domain.SAFTMaxReason)
 	}
 	writeElem(b, "SourceID", p.StatusSourceID)
-	writeElem(b, "SourcePayment", "P")
+	writeElem(b, "SourcePayment", source(p.Recovered))
 	b.WriteString(`</DocumentStatus>`)
 	b.WriteString(`<PaymentMethod>`)
 	writeElem(b, "PaymentMechanism", PaymentMechanism(p.PaymentMethod))

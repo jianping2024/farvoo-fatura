@@ -77,6 +77,11 @@
       viewY: 0,
       viewM: 0,
     };
+    /** options.min / options.max: a day, or a function giving the day that applies now. */
+    function bound(name) {
+      var v = options[name];
+      return String((typeof v === 'function' ? v() : v) || '');
+    }
     var onChange = typeof options.onChange === 'function' ? options.onChange : function () {};
     var popupEl = null;
 
@@ -91,8 +96,8 @@
     }
 
     function isDisabledDay(ymd) {
-      var min = options.min ? String(options.min) : '';
-      var max = options.max ? String(options.max) : '';
+      var min = bound('min');
+      var max = bound('max');
       if (min && ymd < min) return true;
       if (max && ymd > max) return true;
       return false;
@@ -219,7 +224,7 @@
         close();
         return;
       }
-      var p = parseYMD(state.value) || parseYMD(options.max) || parseYMD(options.min);
+      var p = parseYMD(state.value) || parseYMD(bound('max')) || parseYMD(bound('min'));
       var now = new Date();
       state.viewY = p ? p.y : now.getFullYear();
       state.viewM = p ? p.m : now.getMonth() + 1;
