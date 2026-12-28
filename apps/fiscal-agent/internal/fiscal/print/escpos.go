@@ -260,6 +260,9 @@ func RenderESCPOSWithTemplate(p *Payload, tpl *TemplateConfig) []byte {
 				}
 				w(prefix + orig)
 			}
+			for _, no := range p.Compliance.SourceDocumentNos {
+				w(L.SourceDocPrefix + no)
+			}
 			if reason := strings.TrimSpace(p.Compliance.CreditReason); reason != "" {
 				w(L.ReasonPrefix + reason)
 			}

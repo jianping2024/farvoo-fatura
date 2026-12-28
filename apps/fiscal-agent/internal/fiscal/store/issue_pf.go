@@ -111,30 +111,3 @@ func linkProformaInTx(tx *sql.Tx, p IssueParams, saleInvoiceID, statusChangedAt 
 func (d *DB) AnnulPF(_ context.Context, p AnnulWorkingDocParams) (*IssueRecord, error) {
 	return d.annulWorkingDoc(domain.DocumentPF, ErrProformaNotAllowed, p)
 }
-
-// ProformaRef is a sale→PF link for detail/SAF-T readers.
-type ProformaRef struct {
-	SaleInvoiceID       string
-	SaleInvoiceNo       string
-	ProformaInvoiceID   string
-	ProformaInvoiceNo   string
-	ProformaInvoiceDate string
-}
-
-// ProformaRefForSale is the ONLY reader for a sale invoice's linked PF (at most one).
-func (d *DB) ProformaRefForSale(saleInvoiceID string) (*ProformaRef, error) {
-	var ref ProformaRef
-	err := d.SQL.QueryRow(`SELECT r.sale_invoice_id, s.invoice_no, r.proforma_invoice_id, `+quotedNo("p")+`, p.invoice_date
-		FROM invoice_proforma_references r
-		JOIN invoices s ON s.id = r.sale_invoice_id
-		JOIN invoices p ON p.id = r.proforma_invoice_id
-		WHERE r.sale_invoice_id = ?`, saleInvoiceID).
-		Scan(&ref.SaleInvoiceID, &ref.SaleInvoiceNo, &ref.ProformaInvoiceID, &ref.ProformaInvoiceNo, &ref.ProformaInvoiceDate)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	return &ref, nil
-}

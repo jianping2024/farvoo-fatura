@@ -191,46 +191,6 @@ func (d *DB) issueSaleInTx(tx *sql.Tx, signer Signer, p IssueParams, payloadHash
 	idemID := uuid.NewString()
 	nowRFC := p.NowUTC.Format(time.RFC3339)
 
-	tableName := ""
-	if p.Snapshot.DisplayMeta != nil {
-		tableName = p.Snapshot.DisplayMeta["table_display_name"]
-	}
-	printPayload, payloadHashPrint, err := fiscalprint.BuildPayload(fiscalprint.BuildInput{
-		DocumentID:                docID,
-		DocumentType:              string(p.DocType),
-		PrintPurpose:              string(domain.PrintOriginal),
-		InvoiceNo:                 h.invoiceNo,
-		IssuedAt:                  h.printedAt(),
-		RecoveredFrom:             h.recoveredFrom(),
-		TableDisplayName:          tableName,
-		SourceSystem:              p.Snapshot.SourceSystem,
-		LegalName:                 h.issuer.legalName,
-		BusinessName:              h.issuer.businessName,
-		TaxRegistrationNumber:     h.issuer.nif,
-		Address:                   h.issuer.address(),
-		SoftwareCertificateNumber: software.CertificateNumber,
-		CustomerTaxID:             cust.TaxID,
-		CustomerName:              cust.CompanyName,
-		CustomerCountry:           cust.Country,
-		CustomerAddress:           cust.Address().String(),
-		Lines:                     toPrintLines(lines),
-		Buckets:                   total.Buckets,
-		NetTotal:                  netStr,
-		TaxPayable:                taxStr,
-		GrossTotal:                grossStr,
-		Payments:                  p.Snapshot.Payments,
-		ATCUD:                     h.atcud,
-		QRContent:                 qr,
-		Hash:                      hashB64,
-		HashControl:               hashControl,
-		InvoiceLocale:             p.InvoiceLocale,
-		ReplacedInvoiceNo:         replaces.InvoiceNo,
-		SupplyDate:                replaces.Date,
-	})
-	if err != nil {
-		return nil, err
-	}
-
 	opID := p.OperatorID
 	termID, termLabel, err := requireFiscalTerminalFreeze(p.FiscalTerminalID, p.FiscalTerminalLabel)
 	if err != nil {
@@ -297,6 +257,51 @@ func (d *DB) issueSaleInTx(tx *sql.Tx, signer Signer, p IssueParams, payloadHash
 		}
 	} else if len(p.DeliveryNoteIDs) > 0 {
 		return nil, refusal.New(refusal.DeliveryLinkNeedsFT, "store: delivery_note_ids only allowed on FT")
+	}
+
+	sources, err := sourceDocumentsForSale(tx, docID)
+	if err != nil {
+		return nil, err
+	}
+	tableName := ""
+	if p.Snapshot.DisplayMeta != nil {
+		tableName = p.Snapshot.DisplayMeta["table_display_name"]
+	}
+	printPayload, payloadHashPrint, err := fiscalprint.BuildPayload(fiscalprint.BuildInput{
+		DocumentID:                docID,
+		DocumentType:              string(p.DocType),
+		PrintPurpose:              string(domain.PrintOriginal),
+		InvoiceNo:                 h.invoiceNo,
+		IssuedAt:                  h.printedAt(),
+		RecoveredFrom:             h.recoveredFrom(),
+		TableDisplayName:          tableName,
+		SourceSystem:              p.Snapshot.SourceSystem,
+		LegalName:                 h.issuer.legalName,
+		BusinessName:              h.issuer.businessName,
+		TaxRegistrationNumber:     h.issuer.nif,
+		Address:                   h.issuer.address(),
+		SoftwareCertificateNumber: software.CertificateNumber,
+		CustomerTaxID:             cust.TaxID,
+		CustomerName:              cust.CompanyName,
+		CustomerCountry:           cust.Country,
+		CustomerAddress:           cust.Address().String(),
+		Lines:                     toPrintLines(lines),
+		Buckets:                   total.Buckets,
+		NetTotal:                  netStr,
+		TaxPayable:                taxStr,
+		GrossTotal:                grossStr,
+		Payments:                  p.Snapshot.Payments,
+		ATCUD:                     h.atcud,
+		QRContent:                 qr,
+		Hash:                      hashB64,
+		HashControl:               hashControl,
+		InvoiceLocale:             p.InvoiceLocale,
+		ReplacedInvoiceNo:         replaces.InvoiceNo,
+		SupplyDate:                replaces.Date,
+		SourceDocumentNos:         printedSources(sources),
+	})
+	if err != nil {
+		return nil, err
 	}
 
 	payloadJSON, err := json.Marshal(printPayload)

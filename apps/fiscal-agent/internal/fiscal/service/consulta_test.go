@@ -55,7 +55,7 @@ func consultasOf(t *testing.T, svc *service.FiscalService, docID string) string 
 	if err != nil {
 		t.Fatal(err)
 	}
-	return strings.Join(d.LinkedConsultaNos, ",")
+	return strings.Join(d.SourceInvoiceNos, ",")
 }
 
 func annulCM(svc *service.FiscalService, reqID, docID string) error {

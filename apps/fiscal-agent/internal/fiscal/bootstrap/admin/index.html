@@ -3071,7 +3071,7 @@
     if (inv.replaces_invoice_no) body += invoiceDetailRow(FiscalAdminI18n.t('invoice.detail.replaces'), escHtml(inv.replaces_invoice_no));
     if (inv.supply_date) body += invoiceDetailRow(FiscalAdminI18n.t('invoice.detail.supply_date'), escHtml(inv.supply_date));
     if (inv.previous_consulta_invoice_no) body += invoiceDetailRow(FiscalAdminI18n.t('invoice.detail.previous_consulta'), escHtml(inv.previous_consulta_invoice_no));
-    if (inv.linked_consulta_invoice_nos) body += invoiceDetailRow(FiscalAdminI18n.t('invoice.detail.consultas'), escHtml(inv.linked_consulta_invoice_nos.join(', ')));
+    if (inv.source_invoice_nos) body += invoiceDetailRow(FiscalAdminI18n.t('invoice.detail.sources'), escHtml(inv.source_invoice_nos.join(', ')));
     if (inv.linked_sale_invoice_nos) body += invoiceDetailRow(FiscalAdminI18n.t('invoice.detail.invoiced_by'), escHtml(inv.linked_sale_invoice_nos.join(', ')));
     if (inv.remaining_to_invoice) body += invoiceDetailRow(FiscalAdminI18n.t('invoice.detail.invoiced_share'), escHtml(invoicedShareText(inv.invoiced_gross_total, inv.remaining_to_invoice)));
     else if (inv.document_type === 'CM' && inv.source_system === 'farvoo' && inv.document_status === 'N') body += invoiceDetailRow(FiscalAdminI18n.t('action.issue_invoice'), escHtml(FiscalAdminI18n.t('consulta.restaurant_hint')));

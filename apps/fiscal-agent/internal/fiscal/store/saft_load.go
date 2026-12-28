@@ -74,7 +74,7 @@ type SAFTInvoice struct {
 	StatusReason              string
 	StatusSourceID            string
 	SupplyDate                string               // TaxPointDate
-	OrderReferences           []SAFTOrderReference // PF; CMs; the annulled document this one replaces
+	OrderReferences           []SAFTOrderReference // PF, CM and GR; the annulled document this one replaces
 	Recovered                 RecoveredFrom
 }
 
@@ -147,19 +147,12 @@ func (d *DB) LoadSAFTInvoicesForPeriod(storeID, startDate, endDate string) ([]SA
 			}
 		}
 		out[i].Lines = lines
-		ref, err := d.ProformaRefForSale(invoiceID)
+		sources, err := d.SourceDocumentsForSale(invoiceID)
 		if err != nil {
 			return nil, err
 		}
-		if ref != nil {
-			out[i].OrderReferences = append(out[i].OrderReferences, SAFTOrderReference{ref.ProformaInvoiceNo, ref.ProformaInvoiceDate})
-		}
-		consultas, err := d.ConsultasForSale(invoiceID)
-		if err != nil {
-			return nil, err
-		}
-		for _, cm := range consultas {
-			out[i].OrderReferences = append(out[i].OrderReferences, SAFTOrderReference{cm.InvoiceNo, cm.Date})
+		for _, src := range sources {
+			out[i].OrderReferences = append(out[i].OrderReferences, SAFTOrderReference{src.InvoiceNo, src.Date})
 		}
 	}
 	return out, nil

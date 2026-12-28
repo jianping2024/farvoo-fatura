@@ -218,7 +218,7 @@ async function main() {
     const gr2bd = await uatJson('req', 'GET', `/local/v1/fiscal-documents/${gr2b.document_id}`);
     const ft2d = await uatJson('req', 'GET', `/local/v1/fiscal-documents/${ft2.document_id}`);
     record('GR-02 FT link + F', ft2.document_type === 'FT' && gr2ad.document_status === 'F' && gr2bd.document_status === 'F'
-      && (ft2d.linked_delivery_invoice_nos || []).length === 2, `refs=${(ft2d.linked_delivery_invoice_nos || []).length}`);
+      && (ft2d.source_invoice_nos || []).length === 2, `refs=${(ft2d.source_invoice_nos || []).length}`);
 
     // GR-03 amount mismatch
     const gr3 = await issueGR('500.00', 'gr-03');

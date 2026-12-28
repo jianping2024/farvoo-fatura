@@ -16,6 +16,7 @@ type ReceiptLabels struct {
 	InvoiceDataTitle  string // consulta de mesa: blanks for the customer who wants a NIF on the invoice
 	InvoiceDataFields [3]string
 	ReasonPrefix      string
+	SourceDocPrefix   string // PF or GR the sale was made from
 	ReplacesPrefix    string // annulled document this one replaces
 	SupplyDatePrefix  string
 	MesaPrefix        string
@@ -60,6 +61,7 @@ func receiptLabels(invoiceLocale string) ReceiptLabels {
 			InvoiceDataTitle:  "Fill in for the invoice",
 			InvoiceDataFields: [3]string{"Name: ", "NIF: ", "Address: "},
 			ReasonPrefix:      "Reason: ",
+			SourceDocPrefix:   "Source document: ",
 			ReplacesPrefix:    "Replaces annulled: ",
 			SupplyDatePrefix:  "Date of supply: ",
 			MesaPrefix:        "TABLE: ",
@@ -99,6 +101,7 @@ func receiptLabels(invoiceLocale string) ReceiptLabels {
 			InvoiceDataTitle:  "Dados para a fatura",
 			InvoiceDataFields: [3]string{"Nome: ", "NIF: ", "Morada: "},
 			ReasonPrefix:      "Motivo: ",
+			SourceDocPrefix:   "Documento de origem: ",
 			ReplacesPrefix:    "Substitui (anulado): ",
 			SupplyDatePrefix:  "Data dos bens/serviços: ",
 			MesaPrefix:        "MESA: ",

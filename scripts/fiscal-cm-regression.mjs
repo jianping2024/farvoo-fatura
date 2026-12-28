@@ -161,7 +161,7 @@ async function main() {
 
     const fs = await order('fs-1', 'FS', { payment_method: 'CASH', consulta_ids: [cm.document_id] });
     const dFs = await detail(fs.document_id);
-    record('invoice names the CM', (dFs.linked_consulta_invoice_nos || []).join() === cm.invoice_no);
+    record('invoice names the CM', (dFs.source_invoice_nos || []).join() === cm.invoice_no);
     const d2 = await detail(cm.document_id);
     record('CM is invoiced', d2.document_status === 'F' && (d2.linked_sale_invoice_nos || []).join() === fs.invoice_no);
     record('invoiced CM offers no second invoice', d2.can_issue_sale_from !== true && d2.remaining_to_invoice === '0.00');
