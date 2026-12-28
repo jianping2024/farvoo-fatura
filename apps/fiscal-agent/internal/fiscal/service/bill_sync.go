@@ -51,7 +51,8 @@ func (s *FiscalService) ResolveAutoIssueContext() (AutoIssueContext, error) {
 }
 
 // ProcessBillSyncJob is the ONLY service entry for a cloud job (billsync.Puller.ProcessJob): reprint an
-// existing document, or turn one checkout ticket into one signed invoice.
+// existing document, turn one checkout ticket into one signed invoice, or sign and print the bill a
+// table asked for (CM).
 // A ticket that was already issued returns its original document before anything else is checked, so
 // a resend with another NIF or after a credit note never signs twice. A refused ticket leaves no
 // document behind; every retry starts from the payload it brings.
@@ -65,6 +66,10 @@ func (s *FiscalService) ProcessBillSyncJob(ctx context.Context, job billsync.Clo
 	}
 	if in.ReprintDocumentID != "" {
 		return s.reprintForBillSync(ctx, in.ReprintDocumentID)
+	}
+
+	if in.Ticket.IsConsulta() {
+		return s.consultaForBillSync(ctx, in.Ticket)
 	}
 
 	prior, err := s.db.GetTicketSale(s.storeID, domain.SourceFarvoo, in.Ticket.TicketID)
@@ -88,18 +93,59 @@ func (s *FiscalService) ProcessBillSyncJob(ctx context.Context, job billsync.Clo
 	res, err := s.IssueDocument(ctx, domain.IssueRequest{
 		StoreID: s.storeID, RequestID: "ticket:" + in.Ticket.TicketID, OperatorID: aic.OperatorID, StationID: aic.StationID,
 		FiscalTerminalID: aic.FiscalTerminalID, FiscalTerminalLabel: aic.FiscalTerminalLabel,
-		Snapshot: sale.Snapshot,
+		Snapshot: sale.Snapshot, TableSessionIDs: in.Ticket.TableSessionIDs,
 	}, sale.DocumentType)
 	if err != nil {
 		return nil, mapBillSyncErr(err)
 	}
-	// The invoice is signed: a catalogue failure must not report the ticket as refused.
-	for _, p := range sale.Products {
+	s.saveTicketProducts(in.Ticket.TicketID, res.InvoiceNo, sale.Products)
+	return res, nil
+}
+
+// consultaForBillSync signs and prints the bill a table asked for. ticket_id is one request to print:
+// sent again it prints nothing more. A new request for a bill that did not change prints the same
+// document again (store.IssueCM).
+func (s *FiscalService) consultaForBillSync(ctx context.Context, t billsync.Ticket) (*domain.IssueResult, error) {
+	requestID := "consulta:" + t.TicketID
+	prior, err := s.db.GetByRequestID(s.storeID, requestID)
+	if err == nil {
+		prior.IdempotentHit = true
+		return issueResult(prior), nil
+	}
+	if !errors.Is(err, store.ErrNotFound) {
+		return nil, mapBillSyncErr(err)
+	}
+	bill, err := t.Sale()
+	if err != nil {
+		return nil, err
+	}
+	if err := s.applyTicketExemptions(&bill); err != nil {
+		return nil, err
+	}
+	aic, err := s.ResolveAutoIssueContext()
+	if err != nil {
+		return nil, mapBillSyncErr(err)
+	}
+	res, err := s.IssueConsultaMesa(ctx, domain.ConsultaRequest{
+		StoreID: s.storeID, RequestID: requestID, OperatorID: aic.OperatorID, StationID: aic.StationID,
+		FiscalTerminalID: aic.FiscalTerminalID, FiscalTerminalLabel: aic.FiscalTerminalLabel,
+		Snapshot: bill.Snapshot,
+	})
+	if err != nil {
+		return nil, mapBillSyncErr(err)
+	}
+	s.saveTicketProducts(t.TicketID, res.InvoiceNo, bill.Products)
+	return res, nil
+}
+
+// saveTicketProducts adds the dishes to the catalogue. The document is signed by now: a failure here
+// must not report the ticket as refused.
+func (s *FiscalService) saveTicketProducts(ticketID, invoiceNo string, products []store.ProductUpsertInput) {
+	for _, p := range products {
 		if _, _, err := s.db.UpsertFiscalProductByCode(p); err != nil {
-			log.Printf("fiscal: ticket %s issued as %s, product %s not saved: %v", in.Ticket.TicketID, res.InvoiceNo, p.ProductCode, err)
+			log.Printf("fiscal: ticket %s issued as %s, product %s not saved: %v", ticketID, invoiceNo, p.ProductCode, err)
 		}
 	}
-	return res, nil
 }
 
 // applyTicketExemptions gives every 0% dish the exemption reason the owner chose on the Products page:

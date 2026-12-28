@@ -100,7 +100,7 @@ func (d *DB) IssueGR(ctx context.Context, signer Signer, p IssueGRParams) (*Issu
 	localNow := p.NowUTC.In(loc)
 	invoiceDate := localNow.Format("2006-01-02")
 	systemEntry := localNow.Format("2006-01-02T15:04:05")
-	if err := assertClockNotBeforeStoreLast(tx, p.StoreID, systemEntry); err != nil {
+	if err := d.assertClock(tx, p.StoreID, "GR", localNow); err != nil {
 		return nil, err
 	}
 
@@ -465,10 +465,12 @@ func (d *DB) AnnulGR(ctx context.Context, p AnnulGRParams) (*IssueRecord, error)
 }
 
 // linkDeliveryNotesInTx is the ONLY writer for invoice_delivery_references (inside the sale tx, FT
-// only). checkBuyer is false for a corrected invoice: its buyer differs because it was the mistake.
-func linkDeliveryNotesInTx(tx *sql.Tx, storeID, saleInvoiceID string, deliveryIDs []string, checkBuyer bool, statusChangedAt string) error {
+// only). A corrected invoice takes over the links as they were: its buyer differs because it was the
+// mistake. Invoicing a GR in parts is normal, so a GR invoiced before asks for confirmation, no more.
+func linkDeliveryNotesInTx(tx *sql.Tx, p IssueParams, saleInvoiceID, statusChangedAt string) error {
+	storeID := p.StoreID
 	seen := map[string]struct{}{}
-	for _, raw := range deliveryIDs {
+	for _, raw := range p.DeliveryNoteIDs {
 		grID := strings.TrimSpace(raw)
 		if grID == "" {
 			continue
@@ -502,8 +504,17 @@ func linkDeliveryNotesInTx(tx *sql.Tx, storeID, saleInvoiceID string, deliveryID
 			grID).Scan(&grTax, &grName); err != nil {
 			return err
 		}
-		if checkBuyer && !sameDeliveryBuyer(ftTax, ftName, grTax, grName) {
-			return ErrDeliveryNotAllowed
+		if p.correction == nil {
+			if !sameDeliveryBuyer(ftTax, ftName, grTax, grName) {
+				return ErrDeliveryNotAllowed
+			}
+			share, err := loadInvoicedShare(tx, domain.DocumentGR, grID)
+			if err != nil {
+				return err
+			}
+			if share.Invoiced.IsPositive() && !p.ConfirmReinvoice {
+				return refusal.New(refusal.DeliveryInvoiced, "store: %s of the delivery note (%s) is already invoiced", share.Invoiced, share.Total)
+			}
 		}
 		_, err = tx.Exec(`INSERT INTO invoice_delivery_references (id, sale_invoice_id, delivery_invoice_id, created_at)
 			VALUES (?, ?, ?, ?)`, uuid.NewString(), saleInvoiceID, grID, time.Now().UTC().Format(time.RFC3339))
@@ -558,6 +569,7 @@ type DeliveryExtra struct {
 	StatusReason        string
 	StatusChangedAt     string
 	LinkedSaleNumbers   []string
+	Share               InvoicedShare
 }
 
 // LoadDeliveryExtra loads GR movement fields and linked FT numbers.
@@ -593,7 +605,16 @@ func (d *DB) LoadDeliveryExtra(deliveryID string) (*DeliveryExtra, error) {
 		}
 		nos = append(nos, no)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	share, err := loadInvoicedShare(d.SQL, domain.DocumentGR, deliveryID)
+	if err != nil {
+		return nil, err
+	}
 	return &DeliveryExtra{
+		Share:               share,
 		ShipFrom:            from.address(),
 		ShipTo:              to.address(),
 		MovementStartAt:     moveAt.String,

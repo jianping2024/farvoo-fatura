@@ -77,6 +77,7 @@ func (s *FiscalService) IssueDebitNote(ctx context.Context, req domain.DebitNote
 		Reason:              reason,
 		DebitFull:           req.DebitFull,
 		Lines:               lines,
+		ConfirmOverOriginal: req.ConfirmOverOriginal,
 		InvoiceLocale:       s.invoiceLocale(),
 	})
 	if errors.Is(err, store.ErrConflict) {

@@ -19,6 +19,8 @@ type DB struct {
 	SQL *sql.DB
 	// Path is the SQLite file path passed to Open (for VACUUM INTO backup).
 	Path string
+
+	clock clockGuard
 }
 
 // Open opens (or creates) the fiscal SQLite file and applies migrations.

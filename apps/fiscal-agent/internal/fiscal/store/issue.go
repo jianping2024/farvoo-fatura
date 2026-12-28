@@ -44,6 +44,9 @@ type IssueParams struct {
 	InvoiceLocale       string    // en | pt — frozen into print payload (scheme A)
 	ProformaID          string    // optional; sale → one PF soft link
 	DeliveryNoteIDs     []string  // optional; FT → 1..N GR soft links
+	ConfirmReinvoice    bool      // a linked GR may already be invoiced
+	ConsultaIDs         []string  // optional; sale → CMs picked by hand
+	TableSessionIDs     []string  // optional; restaurant meals paid for: the sale names all their CMs
 	NowUTC              time.Time // injectable for tests
 
 	correction *saleCorrection // set only by CorrectSale
@@ -129,7 +132,7 @@ func (d *DB) issueSaleInTx(tx *sql.Tx, signer Signer, p IssueParams, payloadHash
 	localNow := p.NowUTC.In(loc)
 	invoiceDate := localNow.Format("2006-01-02")
 	systemEntry := localNow.Format("2006-01-02T15:04:05")
-	if err := assertClockNotBeforeStoreLast(tx, p.StoreID, systemEntry); err != nil {
+	if err := d.assertClock(tx, p.StoreID, string(p.DocType), localNow); err != nil {
 		return nil, err
 	}
 
@@ -312,11 +315,14 @@ func (d *DB) issueSaleInTx(tx *sql.Tx, signer Signer, p IssueParams, payloadHash
 		}
 	}
 
-	if err = linkProformaInTx(tx, p.StoreID, docID, p.ProformaID, systemEntry, p.OperatorID); err != nil {
+	if err = linkProformaInTx(tx, p, docID, systemEntry); err != nil {
+		return nil, err
+	}
+	if err = linkConsultasInTx(tx, p, docID, systemEntry); err != nil {
 		return nil, err
 	}
 	if p.DocType == domain.DocumentFT {
-		if err = linkDeliveryNotesInTx(tx, p.StoreID, docID, p.DeliveryNoteIDs, p.correction == nil, systemEntry); err != nil {
+		if err = linkDeliveryNotesInTx(tx, p, docID, systemEntry); err != nil {
 			return nil, err
 		}
 	} else if len(p.DeliveryNoteIDs) > 0 {
@@ -387,7 +393,9 @@ func salePayloadHash(p IssueParams) string {
 		Snapshot        domain.SaleSnapshot `json:"snapshot"`
 		ProformaID      string              `json:"proforma_id,omitempty"`
 		DeliveryNoteIDs []string            `json:"delivery_note_ids,omitempty"`
-	}{p.DocType, p.Snapshot, p.ProformaID, p.DeliveryNoteIDs})
+		ConsultaIDs     []string            `json:"consulta_ids,omitempty"`
+		TableSessionIDs []string            `json:"table_session_ids,omitempty"`
+	}{p.DocType, p.Snapshot, p.ProformaID, p.DeliveryNoteIDs, p.ConsultaIDs, p.TableSessionIDs})
 }
 
 func businessIdempotencyKey(storeID string, s domain.SaleSnapshot) string {

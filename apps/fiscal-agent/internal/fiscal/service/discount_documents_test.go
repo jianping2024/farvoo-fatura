@@ -163,7 +163,7 @@ func TestDebitNoteFollowsPaidAmount(t *testing.T) {
 		res, err := svc.IssueDebitNote(context.Background(), domain.DebitNoteRequest{
 			RequestID: req, OriginalInvoiceID: ft.DocumentID, OperatorID: "op-demo-cashier", StationID: "st-uat",
 			FiscalTerminalID: domain.LoopbackFiscalTerminalID, FiscalTerminalLabel: "127.0.0.1", Reason: "Ajuste",
-			DebitFull: len(lines) == 0, Lines: lines,
+			DebitFull: len(lines) == 0, Lines: lines, ConfirmOverOriginal: true,
 		})
 		if err != nil {
 			t.Fatal(err)

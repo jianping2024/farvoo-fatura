@@ -105,6 +105,10 @@
 | C8.8 | 0% 必须有官方免税原因 | 没有原因不能开票 | 自动 | `service/vat_exemption_test.go` |
 | C8.8a | 买方自行申报 IVA 的免税原因（`M30`–`M35`、`M40`–`M43`）必须有买方 NIF | FT / FS / FR、更正、餐厅票据都拒绝 | 自动 | `TestReverseChargeNeedsBuyerNIF` |
 | C8.9 | 别人设的 PIN 必须先改 | 改之前只能改 PIN 或退出 | 自动 | `api/pin_must_change_test.go` |
+| C8.10 | 预结单（CM）签发、重打、转发票、作废 | `fiscal-cm-regression.mjs` 退出码 0 | 自动 | d62 调用；餐厅票据见 `service/consulta_test.go` |
+| C8.11 | NC / ND / RG 作废（8632/2014 第 3.3.7、3.3.8 点） | 原票金额和状态恢复；没确认原件收回、已重新开票的拒绝 | 自动 | `service/annul_note_test.go` |
+| C8.12 | 日期或时间可疑先确认（8632/2014 第 3.4.2、3.4.3 点） | 所有单据都停；同系列不能开更早日期 | 自动 | `store/clock_guard_test.go`、`service/clock_test.go`；规则见 [`fiscal-clock-check.zh.md`](fiscal-clock-check.zh.md) |
+| C8.13 | 已开过票的 GR 再开票、ND 超过原票 | 先提示，确认后才开 | 自动 | `service/clock_test.go`、`fiscal-gr-regression.mjs`、`fiscal-m6-regression.mjs` |
 
 ---
 

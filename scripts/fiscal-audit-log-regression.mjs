@@ -146,6 +146,11 @@ async function main() {
     record('owner filter_actions excludes backup',
       !(ownerList.filter_actions || []).includes('fiscal_db_backup'));
 
+    record('owner may filter annulments', ['SALE_ANNUL', 'SALE_CORRECT', 'DOCUMENT_ANNUL']
+      .every((a) => (ownerList.filter_actions || []).includes(a)));
+    const ownerAnnul = await fetchStatus('/local/v1/audit-log?action=DOCUMENT_ANNUL', ownerCookie);
+    record('owner ?action=DOCUMENT_ANNUL → 200', ownerAnnul.status === 200, `status ${ownerAnnul.status}`);
+
     const ownerForbidden = await fetchStatus('/local/v1/audit-log?action=fiscal_db_backup', ownerCookie);
     record('owner ?action=fiscal_db_backup → 403', ownerForbidden.status === 403, `status ${ownerForbidden.status}`);
 

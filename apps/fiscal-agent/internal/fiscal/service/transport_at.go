@@ -174,6 +174,9 @@ func (s *FiscalService) communicateTransport(ctx context.Context, storeID, docTy
 	if errors.Is(err, store.ErrGRSeriesMissing) || errors.Is(err, store.ErrGTSeriesMissing) {
 		return nil, coded(ErrCodeSeriesMissing, "no ACTIVE "+docType+" series with validation_code")
 	}
+	if errors.Is(err, store.ErrClockRollback) {
+		return nil, coded(ErrCodeClockRollback, err.Error())
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -374,6 +377,7 @@ func (s *FiscalService) annulMovementLocal(ctx context.Context, docType, storeID
 	if err != nil {
 		return nil, failedAs("annul_failed", err)
 	}
+	s.auditDocumentAnnul(rec, operatorID, reason)
 	return rec, nil
 }
 

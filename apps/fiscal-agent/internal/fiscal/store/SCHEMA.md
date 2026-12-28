@@ -57,7 +57,9 @@ idempotency → series 占号 → invoice(+lines/snapshot/payments) → ORIGINAL
 
 **手动 FT 唯一路径：** `catalog.BuildManualSaleSnapshot` → `service.IssueManualFT` → `IssueDocument` → `IssueFT`（API `POST /local/v1/fiscal-documents/manual`）。
 
-**销售票作废唯一路径：** `service.AnnulSale` → `store.AnnulSale`；**更正并重开：** `service.CorrectSale` → `store.CorrectSale`（同一事务：`annulSaleInTx` + `issueSaleInTx` + `issueReceiptInTx`）。规则见 [`fiscal-annul-and-correct.zh.md`](../../../../../docs/fiscal-annul-and-correct.zh.md)。
+**FT / FS / FR / NC / ND / RG 作废唯一路径：** `service.AnnulIssued` → `store.AnnulIssued`；**更正并重开：** `service.CorrectSale` → `store.CorrectSale`（同一事务：`annulInTx` + `issueSaleInTx` + `issueReceiptInTx`）。规则见 [`fiscal-annul-and-correct.zh.md`](../../../../../docs/fiscal-annul-and-correct.zh.md)。
+
+**预结单（CM）唯一签发路径：** `service.IssueConsultaMesa` → `store.IssueCM`；作废 `store.AnnulCM`；发票关联仅 `linkConsultasInTx`。规则见 [`fiscal-consulta-de-mesa.zh.md`](../../../../../docs/fiscal-consulta-de-mesa.zh.md)。
 
 **行税率与免税原因唯一关口：** `store.lineTax` / `exemptionFor`，官方代码表仅在 `vatexemption`；餐厅商品的免税原因仅由 `SetProductTaxExemption` 写。
 

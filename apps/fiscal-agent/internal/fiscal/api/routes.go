@@ -90,6 +90,12 @@ func registerFiscalRoutes(mux *http.ServeMux, deps HandlerDeps) {
 	mux.HandleFunc("GET /local/v1/health", g(func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "module": "fiscal", "version": software.Version()})
 	}))
+	mux.HandleFunc("GET /local/v1/clock", g(func(w http.ResponseWriter, r *http.Request) {
+		handleGetClock(w, r, deps)
+	}))
+	mux.HandleFunc("POST /local/v1/clock/confirm", g(func(w http.ResponseWriter, r *http.Request) {
+		handleConfirmClock(w, r, deps)
+	}))
 	mux.HandleFunc("GET /local/v1/setup/status", g(func(w http.ResponseWriter, r *http.Request) {
 		handleSetupStatus(w, r, deps)
 	}))
@@ -355,27 +361,45 @@ func handleListPrinters(w http.ResponseWriter, r *http.Request, deps HandlerDeps
 	writeJSON(w, http.StatusOK, map[string]any{"stations": stations})
 }
 
+// seriesRegistered is what a series registration adds to the status. The status has its own series_code
+// (FT), so the new code has its own name.
+type seriesRegistered struct {
+	Code          string `json:"registered_series_code"`
+	DocumentType  string `json:"document_type"`
+	IdempotentHit bool   `json:"idempotent_hit"`
+}
+
+// writeSetupStatus is the ONLY full-status answer: GET /setup/status and every setting that changes it.
+func writeSetupStatus(w http.ResponseWriter, deps HandlerDeps, storeID string, sess *Session, registered *seriesRegistered) {
+	if sess == nil {
+		writeErr(w, http.StatusUnauthorized, "unauthorized", "operator session required")
+		return
+	}
+	st, err := deps.Fiscal.SetupStatus(storeID, sess.OperatorID)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "status_failed", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, struct {
+		*service.SetupStatus
+		*seriesRegistered
+	}{st, registered})
+}
+
 func handleSetupStatus(w http.ResponseWriter, r *http.Request, deps HandlerDeps) {
 	if deps.Fiscal == nil {
 		writeErr(w, http.StatusServiceUnavailable, "fiscal_unavailable", "fiscal service not configured")
 		return
 	}
 	// Always agent store — ignore client store_id (no parallel-tenant leak via query).
-	st, err := deps.Fiscal.SetupStatus(deps.StoreID)
-	if err != nil {
-		writeErr(w, http.StatusInternalServerError, "status_failed", err.Error())
+	// Full status ONLY via sessionIfValidCookie (active+epoch); revoked → Public, never 401.
+	if sess := deps.sessionIfValidCookie(r); sess != nil {
+		writeSetupStatus(w, deps, deps.StoreID, sess, nil)
 		return
 	}
-	// Full status ONLY via sessionIfValidCookie (active+epoch); revoked → Public, never 401.
-	sess := deps.sessionIfValidCookie(r)
-	if sess != nil && deps.Fiscal.DB() != nil {
-		st.PINMustChange = sess.PINMustChange
-		if can, err := deps.Fiscal.DB().OperatorCanIssueNC(deps.StoreID, sess.OperatorID); err == nil {
-			st.OperatorCanIssueNC = can
-			st.ReadyToCredit = st.NCSeriesOK && st.ActivatedOK && st.OperatorOK && can
-			st.ReadyToDebit = st.NDSeriesOK && st.ActivatedOK && st.OperatorOK && can
-		}
-		writeJSON(w, http.StatusOK, st)
+	st, err := deps.Fiscal.DB().GetSetupStatus(deps.StoreID)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "status_failed", err.Error())
 		return
 	}
 	entitled, opsProfile, paired := deps.Fiscal.OpsFiscalEntitled(r.Context())
@@ -452,7 +476,7 @@ func handlePrepareSwap(w http.ResponseWriter, r *http.Request, deps HandlerDeps)
 		writeErr(w, http.StatusInternalServerError, "prepare_swap_failed", err.Error())
 		return
 	}
-	st, _ := deps.Fiscal.SetupStatus(deps.StoreID)
+	st, _ := deps.Fiscal.DB().GetSetupStatus(deps.StoreID)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok":             true,
 		"backup_path":    path,
@@ -483,8 +507,7 @@ func handleUpsertTaxpayer(w http.ResponseWriter, r *http.Request, deps HandlerDe
 		writeCoded(w, err)
 		return
 	}
-	st, _ := deps.Fiscal.SetupStatus(storeID)
-	writeJSON(w, http.StatusOK, st)
+	writeSetupStatus(w, deps, storeID, SessionFromContext(r.Context()), nil)
 }
 
 // handleGetTaxpayer returns saved taxpayer_settings so Admin edits real data, not HTML demo
@@ -546,8 +569,7 @@ func handleUpsertAT(w http.ResponseWriter, r *http.Request, deps HandlerDeps) {
 		writeCoded(w, err)
 		return
 	}
-	st, _ := deps.Fiscal.SetupStatus(storeID)
-	writeJSON(w, http.StatusOK, st)
+	writeSetupStatus(w, deps, storeID, SessionFromContext(r.Context()), nil)
 }
 
 func handleRegisterSeries(w http.ResponseWriter, r *http.Request, deps HandlerDeps) {
@@ -570,19 +592,8 @@ func handleRegisterSeries(w http.ResponseWriter, r *http.Request, deps HandlerDe
 		writeCoded(w, err)
 		return
 	}
-	out := map[string]any{
-		"idempotent_hit": res.IdempotentHit,
-		"series_code":    res.SeriesCode,
-		"document_type":  res.DocumentType,
-	}
-	if res.Status != nil {
-		b, _ := json.Marshal(res.Status)
-		_ = json.Unmarshal(b, &out)
-		out["idempotent_hit"] = res.IdempotentHit
-		out["series_code"] = res.SeriesCode
-		out["document_type"] = res.DocumentType
-	}
-	writeJSON(w, http.StatusOK, out)
+	writeSetupStatus(w, deps, storeID, SessionFromContext(r.Context()),
+		&seriesRegistered{Code: res.SeriesCode, DocumentType: res.DocumentType, IdempotentHit: res.IdempotentHit})
 }
 
 func handleActivate(w http.ResponseWriter, r *http.Request, deps HandlerDeps) {
@@ -598,12 +609,11 @@ func handleActivate(w http.ResponseWriter, r *http.Request, deps HandlerDeps) {
 	if !ok {
 		return
 	}
-	st, err := deps.Fiscal.ActivateFiscal(storeID, body.ProductPrivateKeyPEM)
-	if err != nil {
+	if err := deps.Fiscal.ActivateFiscal(storeID, body.ProductPrivateKeyPEM); err != nil {
 		writeCoded(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, st)
+	writeSetupStatus(w, deps, storeID, SessionFromContext(r.Context()), nil)
 }
 
 func handleActivateFromCloud(w http.ResponseWriter, r *http.Request, deps HandlerDeps) {
@@ -615,12 +625,11 @@ func handleActivateFromCloud(w http.ResponseWriter, r *http.Request, deps Handle
 	if !ok {
 		return
 	}
-	st, err := deps.Fiscal.ActivateFromCloud(r.Context(), storeID)
-	if err != nil {
+	if err := deps.Fiscal.ActivateFromCloud(r.Context(), storeID); err != nil {
 		writeCoded(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, st)
+	writeSetupStatus(w, deps, storeID, SessionFromContext(r.Context()), nil)
 }
 
 func handleListOperatorsManage(w http.ResponseWriter, r *http.Request, deps HandlerDeps) {
@@ -738,8 +747,7 @@ func handleOperator(w http.ResponseWriter, r *http.Request, deps HandlerDeps) {
 		writeErr(w, http.StatusBadRequest, "no_updates", "no operator fields to update")
 		return
 	}
-	st, _ := deps.Fiscal.SetupStatus(body.StoreID)
-	writeJSON(w, http.StatusOK, st)
+	writeSetupStatus(w, deps, storeID, SessionFromContext(r.Context()), nil)
 }
 
 type issueBody struct {
@@ -875,7 +883,7 @@ func writeCoded(w http.ResponseWriter, err error) {
 			service.ErrCodeCreditNotAllowed, service.ErrCodeCreditAmountExceeded, service.ErrCodeIdempotencyConflict,
 			service.ErrCodeReceiptNotAllowed, service.ErrCodeReceiptAmountExceeded,
 			service.ErrCodeNoInvoices, service.ErrCodeReprintNotAllowed, service.ErrCodeClockRollback,
-			service.ErrCodeAnnulHasNotes, service.ErrCodeDocumentAnnulled,
+			service.ErrCodeAnnulHasNotes, service.ErrCodeAnnulReinvoiced, service.ErrCodeDocumentAnnulled,
 			service.ErrCodePriceChanged:
 			status = http.StatusConflict
 		case service.ErrCodeSAFTIntegrityError:

@@ -9,7 +9,7 @@ import (
 )
 
 // InvoiceItemLine is one stored line in the manual-issue line shape (catalog.ManualLineInput
-// JSON), so issuing an FT from a PF / GR sends the original quantity, price, discount and IVA unchanged.
+// JSON), so issuing an FT from a PF / CM / GR sends the original quantity, price, discount and IVA unchanged.
 // Lines go as temp lines (no product_code): a catalog code would re-price from the current catalog.
 type InvoiceItemLine struct {
 	DisplayName        string `json:"display_name"`

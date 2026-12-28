@@ -36,7 +36,7 @@
 | NC References | 来自 `invoice_line_references`，XSD 位置在 `TaxPointDate` 与 `Description` 之间 |
 | SettlementAmount | 有优惠的行输出本行优惠（**不含税**）= 优惠前净额 − 行金额，所以「行金额 + 优惠 = 不含税原价」；无优惠不输出。`UnitPrice` 已是优惠后的净价，不重复扣。唯一决定处 `saft.settlementAmount`。依据：Portaria 302/2016 的 4.1.4.19.18 没写明含不含税，同一行的 `UnitPrice`、`DebitAmount`、`CreditAmount` 都写明不含税，故同口径（2026-12-25 用户决定，会计待确认） |
 | UnitPrice | 行 `unit_price_net`，6 位（`compliance.UnitPriceDecimals`，开票时 `compliance.PriceLine` 唯一写入）；2026-11 之前的历史行为 2 位 |
-| 控制合计 | SalesInvoices / WorkingDocuments `TotalDebit`/`TotalCredit` = Σ 对应侧行金额（PF 排除 `A`） |
+| 控制合计 | SalesInvoices / WorkingDocuments `TotalDebit`/`TotalCredit` = Σ 对应侧行金额（PF / CM 排除 `A`） |
 | 0% 税率行 | 必须带 `TaxExemptionReason` + `TaxExemptionCode`；缺失 → `INVALID` |
 | validation_status | `VALID` / `INVALID` = **builder 层检查**（成品 XML 每个元素可编码 Windows-1252——`saft.encodingErrors`，错误写明单据号 + 元素 + 原文；0% 行缺免税原因；ProductDescription < 2 字符）。**不是** XSD 校验：Agent 端无 XSD 1.1 引擎，XSD 结构由 CI 门禁 `scripts/fiscal-saft-xsd-check.sh` 覆盖全票种样本保证 |
 | Header 软件身份 | `TaxAccountingBasis=F`；`ProductCompanyTaxID` / `ProductID`（`Farvoo/FAINA VAIDOSA, LDA`）/ `SoftwareCertificateNumber` 来自 `internal/fiscal/software`（唯一来源，签发与 AT 系列注册同读）；`ProductVersion` = `VERSION`（release 经 ldflags；dev 构建为 `dev`）；`DateCreated` = 导出当天（门店时区）；`TaxEntity=Global`（一个 NIF 一家店） |

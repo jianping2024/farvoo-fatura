@@ -39,6 +39,7 @@ type IssueNDParams struct {
 	Reason              string
 	DebitFull           bool
 	Lines               []CreditLineInput
+	ConfirmOverOriginal bool // debits above the invoice total are legal, but usually a typing mistake
 	InvoiceLocale       string
 	NowUTC              time.Time
 }
@@ -87,9 +88,17 @@ func (d *DB) IssueND(ctx context.Context, signer Signer, p IssueNDParams) (*Issu
 	if len(ndLines) == 0 {
 		return nil, refusal.New(refusal.LinesRequired, "store: no debit lines")
 	}
-
-	debitedTot, _ := compliance.ParseDecimal(orig.DebitedGross)
-	newDebited := debitedTot.Add(total.Gross)
+	origGross, err := compliance.ParseDecimal(orig.GrossTotal)
+	if err != nil {
+		return nil, err
+	}
+	debited, err := compliance.ParseDecimal(orig.DebitedGross)
+	if err != nil {
+		return nil, err
+	}
+	if !p.ConfirmOverOriginal && debited.Add(total.Gross).GreaterThan(origGross) {
+		return nil, refusal.New(refusal.DebitOverOriginal, "store: debits of %s would exceed the invoice total %s", compliance.Money2(debited.Add(total.Gross)), orig.GrossTotal)
+	}
 
 	var tz, nif, legalName, businessName, addr, city, postal, taxRegion string
 	cert := software.CertificateNumber
@@ -107,7 +116,7 @@ func (d *DB) IssueND(ctx context.Context, signer Signer, p IssueNDParams) (*Issu
 	localNow := p.NowUTC.In(loc)
 	invoiceDate := localNow.Format("2006-01-02")
 	systemEntry := localNow.Format("2006-01-02T15:04:05")
-	if err := assertClockNotBeforeStoreLast(tx, p.StoreID, systemEntry); err != nil {
+	if err := d.assertClock(tx, p.StoreID, "ND", localNow); err != nil {
 		return nil, err
 	}
 
@@ -272,12 +281,8 @@ func (d *DB) IssueND(ctx context.Context, signer Signer, p IssueNDParams) (*Issu
 		return nil, err
 	}
 
-	newDebitedStr := compliance.Money2(newDebited)
-	// ND is a correction delta — never cap at original gross; always DEBITED_PARTIAL after any ND.
-	_, err = tx.Exec(`UPDATE invoices SET debited_gross_total = ?, document_status = ? WHERE id = ?`,
-		newDebitedStr, string(domain.DocumentDebitedPartial), p.OriginalInvoiceID)
-	if err != nil {
-		return nil, fmt.Errorf("store: update original: %w", err)
+	if err := refreshInvoiceBalance(tx, p.OriginalInvoiceID); err != nil {
+		return nil, err
 	}
 
 	payloadJSON, err := json.Marshal(printPayload)

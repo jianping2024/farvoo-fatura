@@ -31,7 +31,7 @@ type BuildInput struct {
 	CreatedDate string
 	Invoices    []store.SAFTInvoice
 	Payments    []store.SAFTPayment         // RG receipts → Payments table
-	WorkDocs    []store.SAFTWorkingDocument // PF → WorkingDocuments
+	WorkDocs    []store.SAFTWorkingDocument // PF, CM → WorkingDocuments
 	Movements   []store.SAFTStockMovement   // GR/GT → MovementOfGoods
 }
 
@@ -138,7 +138,7 @@ func Build(in BuildInput) (*BuildResult, error) {
 		c := saftCustomer(wd.Customer)
 		customers[c.ID] = c
 		for _, ln := range wd.Lines {
-			collectLine(wd.DocumentNumber, "PF", wd.SystemEntryDate, ln)
+			collectLine(wd.DocumentNumber, wd.WorkType, wd.SystemEntryDate, ln)
 		}
 	}
 	writeMasterFiles(&b, customers, products, taxes)
@@ -384,16 +384,7 @@ func writeInvoice(b *strings.Builder, inv store.SAFTInvoice) {
 func writeLine(b *strings.Builder, inv store.SAFTInvoice, ln store.SAFTLine) {
 	b.WriteString(`<Line>`)
 	fmt.Fprintf(b, `<LineNumber>%d</LineNumber>`, ln.LineNumber)
-	if ln.LineNumber == 1 {
-		for _, ref := range inv.OrderReferences {
-			b.WriteString(`<OrderReferences>`)
-			writeText(b, "OriginatingON", ref.OriginatingON, domain.SAFTMaxReference)
-			if ref.OrderDate != "" {
-				writeElem(b, "OrderDate", ref.OrderDate)
-			}
-			b.WriteString(`</OrderReferences>`)
-		}
-	}
+	writeOrderReferences(b, ln, inv.OrderReferences)
 	writeLineProduct(b, ln)
 	writeElem(b, "TaxPointDate", inv.SupplyDate)
 	if ln.ReferenceOriginalInvoice != "" {
@@ -408,6 +399,21 @@ func writeLine(b *strings.Builder, inv store.SAFTInvoice, ln store.SAFTLine) {
 	writeLineAmount(b, inv.DocumentType, ln)
 	writeLineTax(b, ln)
 	b.WriteString(`</Line>`)
+}
+
+// writeOrderReferences names the source documents once, on the first line.
+func writeOrderReferences(b *strings.Builder, ln store.SAFTLine, refs []store.SAFTOrderReference) {
+	if ln.LineNumber != 1 {
+		return
+	}
+	for _, ref := range refs {
+		b.WriteString(`<OrderReferences>`)
+		writeText(b, "OriginatingON", ref.OriginatingON, domain.SAFTMaxReference)
+		if ref.OrderDate != "" {
+			writeElem(b, "OrderDate", ref.OrderDate)
+		}
+		b.WriteString(`</OrderReferences>`)
+	}
 }
 
 func writeWorkingDocuments(b *strings.Builder, docs []store.SAFTWorkingDocument) {
@@ -450,7 +456,7 @@ func writeWorkDocument(b *strings.Builder, d store.SAFTWorkingDocument) {
 	writeElem(b, "Hash", d.Hash)
 	fmt.Fprintf(b, `<HashControl>%d</HashControl>`, d.HashControl)
 	writeElem(b, "WorkDate", d.WorkDate)
-	writeElem(b, "WorkType", "PF")
+	writeElem(b, "WorkType", d.WorkType)
 	writeElem(b, "SourceID", d.SourceID)
 	writeElem(b, "SystemEntryDate", d.SystemEntryDate)
 	writeElem(b, "CustomerID", saftCustomer(d.Customer).ID)
@@ -468,10 +474,11 @@ func writeWorkDocument(b *strings.Builder, d store.SAFTWorkingDocument) {
 func writeWorkLine(b *strings.Builder, d store.SAFTWorkingDocument, ln store.SAFTLine) {
 	b.WriteString(`<Line>`)
 	fmt.Fprintf(b, `<LineNumber>%d</LineNumber>`, ln.LineNumber)
+	writeOrderReferences(b, ln, d.OrderReferences)
 	writeLineProduct(b, ln)
 	writeElem(b, "TaxPointDate", d.WorkDate)
 	writeText(b, "Description", ln.ProductDescription, domain.SAFTMaxLineDesc)
-	writeLineAmount(b, "PF", ln)
+	writeLineAmount(b, d.WorkType, ln)
 	writeLineTax(b, ln)
 	b.WriteString(`</Line>`)
 }

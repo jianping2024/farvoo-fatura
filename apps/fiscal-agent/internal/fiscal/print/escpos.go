@@ -225,6 +225,9 @@ func RenderESCPOSWithTemplate(p *Payload, tpl *TemplateConfig) []byte {
 			if strings.EqualFold(p.DocumentType, "PF") {
 				w("PRO-FORMA")
 			}
+			if isConsulta(p.DocumentType) {
+				w("CONSULTA DE MESA")
+			}
 			if strings.EqualFold(p.DocumentType, "GR") {
 				w("GUIA DE REMESSA")
 				if !p.Transport.RecipientIsVATPayer {
@@ -248,7 +251,11 @@ func RenderESCPOSWithTemplate(p *Payload, tpl *TemplateConfig) []byte {
 			}
 			w(formatViaLine(L, p.PrintPurpose))
 			if orig := strings.TrimSpace(p.Compliance.OriginalInvoiceNo); orig != "" {
-				w(L.OriginalDocPrefix + orig)
+				prefix := L.OriginalDocPrefix
+				if isConsulta(p.DocumentType) {
+					prefix = L.PrevBillPrefix
+				}
+				w(prefix + orig)
 			}
 			if reason := strings.TrimSpace(p.Compliance.CreditReason); reason != "" {
 				w(L.ReasonPrefix + reason)
@@ -338,6 +345,13 @@ func RenderESCPOSWithTemplate(p *Payload, tpl *TemplateConfig) []byte {
 			for _, pay := range p.Payments {
 				writePaymentBlock(w, L, pay, receiptWidth)
 			}
+			if isConsulta(p.DocumentType) && !domain.HasBuyerNIF(domain.CustomerInput{TaxID: p.Customer.TaxID}) {
+				rule()
+				w(L.InvoiceDataTitle)
+				for _, field := range L.InvoiceDataFields {
+					w(field + strings.Repeat("_", receiptWidth-utf8.RuneCountInString(field)))
+				}
+			}
 		case "iva_summary":
 			align(0)
 			rule()
@@ -378,7 +392,12 @@ func RenderESCPOSWithTemplate(p *Payload, tpl *TemplateConfig) []byte {
 // notAnInvoice is mandatory on every document that is not an invoice (Despacho 8632/2014).
 const notAnInvoice = "Este documento não serve de fatura"
 
-// isInvoiceDocument reports invoices and the notes that correct them; PF, GR, GT and RG are not.
+// isConsulta reports a bill shown before payment (consulta de mesa).
+func isConsulta(docType string) bool {
+	return strings.EqualFold(strings.TrimSpace(docType), string(domain.DocumentCM))
+}
+
+// isInvoiceDocument reports invoices and the notes that correct them; PF, CM, GR, GT and RG are not.
 func isInvoiceDocument(docType string) bool {
 	dt := domain.DocumentType(strings.ToUpper(strings.TrimSpace(docType)))
 	return domain.IsSaleDocumentType(dt) || dt == domain.DocumentNC || dt == domain.DocumentND
@@ -442,6 +461,8 @@ func documentNoPrefix(invoiceLocale, docType string) string {
 			return "Proforma: "
 		}
 		return "Pro-forma: "
+	case "CM": // the legal name in both languages
+		return "Consulta de mesa: "
 	case "GR":
 		if en {
 			return "Delivery note: "

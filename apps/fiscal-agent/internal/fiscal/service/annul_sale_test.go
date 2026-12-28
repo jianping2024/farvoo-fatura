@@ -16,19 +16,19 @@ import (
 	"farvoo-fiscal-agent/internal/fiscal/store"
 )
 
-func annulReq(reqID, docID string) domain.AnnulSaleRequest {
-	return domain.AnnulSaleRequest{RequestID: reqID, DocumentID: docID, OperatorID: "op-demo-cashier", Reason: "Venda não realizada"}
+func annulReq(reqID, docID string) domain.AnnulRequest {
+	return domain.AnnulRequest{RequestID: reqID, DocumentID: docID, OperatorID: "op-demo-cashier", Reason: "Venda não realizada", OriginalRecovered: true}
 }
 
 func annul(svc *service.FiscalService, reqID, docID string) (*domain.IssueResult, error) {
-	return svc.AnnulSale(context.Background(), annulReq(reqID, docID))
+	return svc.AnnulIssued(context.Background(), annulReq(reqID, docID))
 }
 
 func correct(svc *service.FiscalService, reqID, docID, nif, name string) (*domain.IssueResult, error) {
 	r := annulReq(reqID, docID)
 	r.Reason = "NIF do cliente errado"
 	return svc.CorrectSale(context.Background(), domain.CorrectSaleRequest{
-		AnnulSaleRequest: r, CustomerNIF: nif, CustomerName: name, StationID: "st-uat",
+		AnnulRequest: r, CustomerNIF: nif, CustomerName: name, StationID: "st-uat",
 		FiscalTerminalID: domain.LoopbackFiscalTerminalID, FiscalTerminalLabel: "127.0.0.1",
 	})
 }
@@ -59,9 +59,13 @@ func TestAnnulSale(t *testing.T) {
 			before := queryText(t, db, signedRow, inv.DocumentID)
 			noReason := annulReq("a-0", inv.DocumentID)
 			noReason.Reason = " "
-			if _, err := svc.AnnulSale(context.Background(), noReason); err == nil {
+			if _, err := svc.AnnulIssued(context.Background(), noReason); err == nil {
 				t.Fatal("annulled without a reason")
 			}
+			withCustomer := annulReq("a-0", inv.DocumentID)
+			withCustomer.OriginalRecovered = false
+			_, err = svc.AnnulIssued(context.Background(), withCustomer)
+			wantCode(t, err, refusal.OriginalNotRecovered)
 			res, err := annul(svc, "a-1", inv.DocumentID)
 			if err != nil || res.DocumentStatus != domain.WorkStatusAnnulled {
 				t.Fatalf("%+v %v", res, err)
@@ -116,9 +120,6 @@ func TestAnnulSaleRefusals(t *testing.T) {
 	wantCode(t, err, service.ErrCodeAnnulHasNotes)
 	_, err = correct(svc, "c-2", inv.DocumentID, "503504564", "")
 	wantCode(t, err, service.ErrCodeAnnulHasNotes)
-	nc := queryText(t, db, `SELECT id FROM invoices WHERE document_type = 'NC'`)
-	_, err = annul(svc, "a-3", nc)
-	wantCode(t, err, service.ErrCodeAnnulNotAllowed)
 	mustEqual(t, "documents", queryText(t, db, `SELECT COUNT(*) FROM invoices`), "2")
 }
 

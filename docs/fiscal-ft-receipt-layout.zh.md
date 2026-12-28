@@ -112,7 +112,7 @@
 ## 2026-12-28 修订（AT 认证第 1 批）
 
 - 日期印 `AAAA-MM-DD HH:MM`（Despacho 8632/2014）。
-- PF / GR / GT / RG 必印 `Este documento não serve de fatura`；PF / GR / GT 没有付款时不印现金。
+- PF / CM / GR / GT / RG 必印 `Este documento não serve de fatura`；PF / CM / GR / GT 没有付款时不印现金。
 - 0% 的行下一行印免税代码和官方文字，如 `M07 Isento artigo 9.º do CIVA`。
 - 二维码：有税率的单据写 `I1:PT`，免税额写 `I2`；RG 写 `I1:0` 和 `L`；纠错级别 M。
 - 更正票印 `Substitui (anulado): …` 和 `Data dos bens/serviços: …`。

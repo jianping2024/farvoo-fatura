@@ -258,7 +258,7 @@ func TestIssueNCAllowedDocTypes(t *testing.T) {
 				credited_gross_total, created_at
 			) SELECT ?, store_id, ?, series_id, series_code, 99, ?, 'X-99', 'hash', 1, 1, '', '',
 				'2026-08-20', '2026-08-20T12:00:00', 'SIGNED', 'PRINTED',
-				'10.00', '8.13', '1.87', 'op-demo-cashier', '0', '0.00', datetime('now')
+				'10.00', '8.13', '1.87', 'op-demo-cashier', '0', '0.00', '2026-08-20T09:00:00Z'
 				FROM invoices WHERE document_type='FT' LIMIT 1`, id, docType, docType+" TEST/99")
 			if err != nil {
 				t.Fatal(err)

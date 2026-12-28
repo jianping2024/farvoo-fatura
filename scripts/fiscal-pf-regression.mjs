@@ -204,9 +204,10 @@ async function main() {
     const fs3d = await uatJson('req', 'GET', `/local/v1/fiscal-documents/${fs3.document_id}`);
     record('PF-03 FS link + F', fs3.document_type === 'FS' && pf3d.document_status === 'F' && fs3d.proforma_id === pf3.document_id, `${fs3.document_type}/${pf3d.document_status}/ref=${fs3d.proforma_id}`);
 
-    // PF-04 amount mismatch FT
+    // PF-04 less than the PF is fine, more is not
     const pf4 = await issuePF('800.00', 'pf-04');
-    const ft4 = await issueSale('FT', '920.00', 'pf-04-ft', pf4.document_id);
+    record('PF-04 more than the PF refused', await expectErr(() => issueSale('FT', '920.00', 'pf-04-over', pf4.document_id), 'source_over_remaining'));
+    const ft4 = await issueSale('FT', '720.00', 'pf-04-ft', pf4.document_id);
     const pf4d = await uatJson('req', 'GET', `/local/v1/fiscal-documents/${pf4.document_id}`);
     record('PF-04 FT mismatch OK', ft4.document_type === 'FT' && pf4d.document_status === 'F', `${ft4.invoice_no} / ${pf4d.document_status}`);
 
@@ -220,6 +221,7 @@ async function main() {
     const pfMulti = await issuePF('100.00', 'pf-multi');
     await issueSale('FT', '40.00', 'pf-multi-1', pfMulti.document_id);
     await issueSale('FS', '60.00', 'pf-multi-2', pfMulti.document_id);
+    record('fully invoiced PF refused', await expectErr(() => issueSale('FS', '1.00', 'pf-multi-3', pfMulti.document_id), 'source_fully_invoiced'));
     const pfMultiD = await uatJson('req', 'GET', `/local/v1/fiscal-documents/${pfMulti.document_id}`);
     record('1 PF → 2 sales', pfMultiD.document_status === 'F' && (pfMultiD.linked_sale_invoice_nos || []).length === 2, String((pfMultiD.linked_sale_invoice_nos || []).length));
 

@@ -74,7 +74,7 @@ type SAFTInvoice struct {
 	StatusReason              string
 	StatusSourceID            string
 	SupplyDate                string               // TaxPointDate
-	OrderReferences           []SAFTOrderReference // PF; the annulled document this one replaces
+	OrderReferences           []SAFTOrderReference // PF; CMs; the annulled document this one replaces
 }
 
 // LoadSAFTInvoicesForPeriod is the ONLY reader for SAF-T source documents in a month.
@@ -151,6 +151,13 @@ func (d *DB) LoadSAFTInvoicesForPeriod(storeID, startDate, endDate string) ([]SA
 		}
 		if ref != nil {
 			out[i].OrderReferences = append(out[i].OrderReferences, SAFTOrderReference{ref.ProformaInvoiceNo, ref.ProformaInvoiceDate})
+		}
+		consultas, err := d.ConsultasForSale(invoiceID)
+		if err != nil {
+			return nil, err
+		}
+		for _, cm := range consultas {
+			out[i].OrderReferences = append(out[i].OrderReferences, SAFTOrderReference{cm.InvoiceNo, cm.Date})
 		}
 	}
 	return out, nil
@@ -229,11 +236,12 @@ type SAFTPayment struct {
 	PaymentDate         string // day the money came in; earlier than TransactionDate on a corrected receipt
 }
 
-// SAFTWorkingDocument is one PF (pró-forma) for SAF-T WorkingDocuments.
+// SAFTWorkingDocument is one PF or CM for SAF-T WorkingDocuments.
 type SAFTWorkingDocument struct {
 	ID              string
 	DocumentNumber  string
 	ATCUD           string
+	WorkType        string // PF | CM
 	WorkDate        string
 	SystemEntryDate string
 	WorkStatus      string
@@ -248,6 +256,7 @@ type SAFTWorkingDocument struct {
 	TaxPayable      string
 	Customer        SAFTCustomer
 	Lines           []SAFTLine
+	OrderReferences []SAFTOrderReference // CM: the CM it came from
 }
 
 // SAFTStockMovement is one GR/GT for SAF-T MovementOfGoods.
@@ -276,20 +285,21 @@ type SAFTStockMovement struct {
 	Lines              []SAFTLine
 }
 
-// LoadSAFTWorkingDocumentsForPeriod is the ONLY reader for SAF-T WorkingDocuments (PF) in a month.
+// LoadSAFTWorkingDocumentsForPeriod is the ONLY reader for SAF-T WorkingDocuments (PF, CM) in a month.
 func (d *DB) LoadSAFTWorkingDocumentsForPeriod(storeID, startDate, endDate string) ([]SAFTWorkingDocument, error) {
-	rows, err := d.SQL.Query(`SELECT i.id, i.invoice_no, i.atcud, i.invoice_date, i.system_entry_date,
+	rows, err := d.SQL.Query(`SELECT i.id, i.invoice_no, i.atcud, i.document_type, i.invoice_date, i.system_entry_date,
 		i.document_status, COALESCE(NULLIF(i.status_changed_at,''), i.system_entry_date),
 		COALESCE(i.status_reason,''), so.saft_user_code, i.hash, i.hash_control, o.saft_user_code,
-		i.gross_total, i.net_total, i.tax_payable,
+		i.gross_total, i.net_total, i.tax_payable, COALESCE(prev.invoice_no,''), COALESCE(prev.invoice_date,''),
 		cs.customer_tax_id, cs.company_name, cs.address_detail, cs.city, cs.postal_code, cs.country,
 		cs.account_id, cs.self_billing_indicator
 		FROM invoices i
 		JOIN invoice_customer_snapshots cs ON cs.invoice_id = i.id
 		JOIN operators o ON o.id = i.source_id
 		JOIN operators so ON so.id = i.status_source_id
+		LEFT JOIN invoices prev ON prev.id = i.previous_consulta_id
 		WHERE i.store_id = ? AND i.invoice_date >= ? AND i.invoice_date <= ?
-		AND i.document_type = 'PF'
+		AND i.document_type IN ('PF','CM')
 		ORDER BY i.invoice_date, i.created_at`, storeID, startDate, endDate)
 	if err != nil {
 		return nil, err
@@ -299,15 +309,19 @@ func (d *DB) LoadSAFTWorkingDocumentsForPeriod(storeID, startDate, endDate strin
 	var ids []string
 	for rows.Next() {
 		var w SAFTWorkingDocument
+		var prev SAFTOrderReference
 		if err := rows.Scan(
-			&w.ID, &w.DocumentNumber, &w.ATCUD, &w.WorkDate, &w.SystemEntryDate,
+			&w.ID, &w.DocumentNumber, &w.ATCUD, &w.WorkType, &w.WorkDate, &w.SystemEntryDate,
 			&w.WorkStatus, &w.WorkStatusDate, &w.StatusReason, &w.StatusSourceID, &w.Hash, &w.HashControl, &w.SourceID,
-			&w.GrossTotal, &w.NetTotal, &w.TaxPayable,
+			&w.GrossTotal, &w.NetTotal, &w.TaxPayable, &prev.OriginatingON, &prev.OrderDate,
 			&w.Customer.CustomerTaxID, &w.Customer.CompanyName, &w.Customer.AddressDetail,
 			&w.Customer.City, &w.Customer.PostalCode, &w.Customer.Country,
 			&w.Customer.AccountID, &w.Customer.SelfBillingIndicator,
 		); err != nil {
 			return nil, err
+		}
+		if prev.OriginatingON != "" {
+			w.OrderReferences = append(w.OrderReferences, prev)
 		}
 		out = append(out, w)
 		ids = append(ids, w.ID)

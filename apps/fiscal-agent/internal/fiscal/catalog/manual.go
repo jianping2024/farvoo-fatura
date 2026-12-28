@@ -27,7 +27,7 @@ type ManualLineInput struct {
 	DiscountAmount     string `json:"discount_amount"`
 }
 
-// ManualIssueInput is the ONLY API input for manual FT/FS/FR/PF/GR/GT (before snapshot build).
+// ManualIssueInput is the ONLY API input for manual FT/FS/FR/PF/CM/GR/GT (before snapshot build).
 type ManualIssueInput struct {
 	RequestID           string
 	DocumentType        string
@@ -42,7 +42,9 @@ type ManualIssueInput struct {
 	ExpectedTotal       string // total shown to the customer; empty → not checked
 	Lines               []ManualLineInput
 	ProformaID          string         // optional; sale → PF link
+	ConsultaIDs         []string       // optional; sale → CM links
 	DeliveryNoteIDs     []string       // optional; FT → GR links
+	ConfirmReinvoice    bool           // a linked GR may already be invoiced
 	ValidUntil          string         // optional; PF only YYYY-MM-DD
 	ShipFrom            domain.Address // GR/GT load point; zero → store address
 	ShipTo              domain.Address // GR/GT unload point; zero → customer address

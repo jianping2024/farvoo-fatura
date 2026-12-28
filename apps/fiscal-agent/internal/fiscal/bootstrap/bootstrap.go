@@ -12,6 +12,7 @@ import (
 	"farvoo-fiscal-agent/internal/fiscal/at"
 	"farvoo-fiscal-agent/internal/fiscal/locale"
 	fiscalprint "farvoo-fiscal-agent/internal/fiscal/print"
+	"farvoo-fiscal-agent/internal/fiscal/netclock"
 	"farvoo-fiscal-agent/internal/fiscal/service"
 	"farvoo-fiscal-agent/internal/fiscal/signer"
 	"farvoo-fiscal-agent/internal/fiscal/software"
@@ -167,6 +168,9 @@ func StartCore(opts Options) (*Runtime, error) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	go w.Loop(ctx, 200*time.Millisecond)
+	network := netclock.New(svc.CloudAPIBase)
+	db.SetNetworkTime(network.Now)
+	go network.Run(ctx)
 
 	mux := http.NewServeMux()
 	sessions, err := api.NewSessionManager(opts.DataDir, opts.AutoSessionSecretFile)

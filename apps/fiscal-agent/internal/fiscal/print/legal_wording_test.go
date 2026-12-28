@@ -30,7 +30,7 @@ func faceOf(t *testing.T, docType, locale string, edit func(*BuildInput)) (*Payl
 }
 
 func TestLegalWordingPerDocument(t *testing.T) {
-	for _, dt := range []string{"FT", "FS", "FR", "NC", "ND", "PF", "GR", "GT", "RG"} {
+	for _, dt := range []string{"FT", "FS", "FR", "NC", "ND", "PF", "CM", "GR", "GT", "RG"} {
 		for _, loc := range []string{"pt", "en"} {
 			_, face := faceOf(t, dt, loc, nil)
 			invoice := strings.Contains("FT FS FR NC ND", dt)
@@ -78,5 +78,22 @@ func TestExemptionReasonAndReplacedDocumentOnFace(t *testing.T) {
 	}
 	if _, face = faceOf(t, "FT", "pt", nil); strings.Contains(face, "Substitui") || strings.Contains(face, "Data dos bens") {
 		t.Error("ordinary invoice mentions a replaced one")
+	}
+}
+
+func TestConsultaDeMesaFace(t *testing.T) {
+	_, face := faceOf(t, "CM", "pt", func(in *BuildInput) { in.OriginalInvoiceNo, in.TableDisplayName = "CM A/0", "12" })
+	for _, want := range []string{"Consulta de mesa: CM A/1", "CONSULTA DE MESA", "Consulta anterior: CM A/0", "MESA: 12", "ATCUD: ABCD1234-1", "Dados para a fatura", "Nome: ____", "NIF: ____", "Morada: ____"} {
+		if !strings.Contains(face, want) {
+			t.Errorf("missing %q in\n%s", want, face)
+		}
+	}
+	for _, row := range strings.Split(face, "\n") {
+		if strings.Contains(row, "____") && len([]rune(row)) != receiptWidth {
+			t.Errorf("blank does not fill the paper: %q", row)
+		}
+	}
+	if _, face := faceOf(t, "CM", "pt", func(in *BuildInput) { in.CustomerTaxID = "509442013" }); strings.Contains(face, "Dados para a fatura") {
+		t.Error("asks for a NIF it already has")
 	}
 }

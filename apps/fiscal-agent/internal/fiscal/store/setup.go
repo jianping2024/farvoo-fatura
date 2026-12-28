@@ -352,6 +352,7 @@ type SetupStatus struct {
 	FRSeriesOK            bool   `json:"fr_series_ok"`
 	RGSeriesOK            bool   `json:"rg_series_ok"`
 	PFSeriesOK            bool   `json:"pf_series_ok"`
+	CMSeriesOK            bool   `json:"cm_series_ok"`
 	GRSeriesOK            bool   `json:"gr_series_ok"`
 	GTSeriesOK            bool   `json:"gt_series_ok"`
 	ActivatedOK           bool   `json:"activated_ok"`
@@ -370,28 +371,26 @@ type SetupStatus struct {
 	RGValidation          string `json:"rg_validation_code,omitempty"`
 	PFSeriesCode          string `json:"pf_series_code,omitempty"`
 	PFValidation          string `json:"pf_validation_code,omitempty"`
+	CMSeriesCode          string `json:"cm_series_code,omitempty"`
+	CMValidation          string `json:"cm_validation_code,omitempty"`
 	GRSeriesCode          string `json:"gr_series_code,omitempty"`
 	GRValidation          string `json:"gr_validation_code,omitempty"`
 	GTSeriesCode          string `json:"gt_series_code,omitempty"`
 	GTValidation          string `json:"gt_validation_code,omitempty"`
 	ReadyToIssue          bool   `json:"ready_to_issue"`
-	ReadyToCredit         bool   `json:"ready_to_credit"`
-	ReadyToDebit          bool   `json:"ready_to_debit"`
 	ReadyToReceipt        bool   `json:"ready_to_receipt"`
 	ReadyToProforma       bool   `json:"ready_to_proforma"`
+	ReadyToConsulta       bool   `json:"ready_to_consulta"`
 	ReadyToDeliveryNote   bool   `json:"ready_to_delivery_note"`
 	ReadyToGT             bool   `json:"ready_to_gt"`
-	OperatorCanIssueNC    bool   `json:"operator_can_issue_nc"`
 	LocalProvisionAllowed bool   `json:"local_provision_allowed"`
 	FiscalProfileOK       bool   `json:"fiscal_profile_ok"`
 	FiscalProfile         string `json:"fiscal_profile,omitempty"`
 	MaxFiscalTerminals    int    `json:"max_fiscal_terminals"`
 	TerminalsUsed         int    `json:"terminals_used"`
-	CloudPairedOK         bool   `json:"cloud_paired_ok"`
-	PINMustChange         bool   `json:"pin_must_change"` // signed-in operator; see OperatorSessionState
 }
 
-// GetSetupStatus summarizes readiness for storeID.
+// GetSetupStatus summarizes readiness for storeID. What Admin receives is service.SetupStatus.
 func (d *DB) GetSetupStatus(storeID string) (*SetupStatus, error) {
 	s := &SetupStatus{}
 	var n int
@@ -462,6 +461,15 @@ func (d *DB) GetSetupStatus(storeID string) (*SetupStatus, error) {
 		s.PFSeriesCode = pfCode.String
 		s.PFValidation = pfVal.String
 	}
+	var cmCode, cmVal sql.NullString
+	err = d.SQL.QueryRow(`SELECT series_code, validation_code FROM series
+		WHERE store_id=? AND document_type='CM' AND status='ACTIVE' AND validation_code IS NOT NULL AND validation_code != ''
+		ORDER BY fiscal_year DESC LIMIT 1`, storeID).Scan(&cmCode, &cmVal)
+	if err == nil {
+		s.CMSeriesOK = true
+		s.CMSeriesCode = cmCode.String
+		s.CMValidation = cmVal.String
+	}
 	var grCode, grVal sql.NullString
 	err = d.SQL.QueryRow(`SELECT series_code, validation_code FROM series
 		WHERE store_id=? AND document_type='GR' AND status='ACTIVE' AND validation_code IS NOT NULL AND validation_code != ''
@@ -496,11 +504,9 @@ func (d *DB) GetSetupStatus(storeID string) (*SetupStatus, error) {
 	s.TerminalsUsed = used
 	s.LocalProvisionAllowed = os.Getenv("FISCAL_ALLOW_LOCAL_PROVISION") == "1"
 	s.ReadyToIssue = s.TaxpayerOK && s.SeriesOK && s.FSSeriesOK && s.ActivatedOK && s.OperatorOK && s.FiscalProfileOK
-	// ready_to_* includes can_issue_nc so Admin checklist matches detail Credit/Debit buttons.
-	s.ReadyToCredit = s.NCSeriesOK && s.ActivatedOK && s.OperatorOK && s.OperatorCanIssueNC
-	s.ReadyToDebit = s.NDSeriesOK && s.ActivatedOK && s.OperatorOK && s.OperatorCanIssueNC
 	s.ReadyToReceipt = s.RGSeriesOK && s.ActivatedOK && s.OperatorOK
 	s.ReadyToProforma = s.PFSeriesOK && s.ActivatedOK && s.OperatorOK
+	s.ReadyToConsulta = s.CMSeriesOK && s.ActivatedOK && s.OperatorOK
 	s.ReadyToDeliveryNote = s.GRSeriesOK && s.ActivatedOK && s.OperatorOK
 	s.ReadyToGT = s.GTSeriesOK && s.ActivatedOK && s.OperatorOK
 	return s, nil

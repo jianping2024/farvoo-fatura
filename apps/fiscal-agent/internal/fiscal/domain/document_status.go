@@ -12,7 +12,7 @@ var IssuedOriginalDocumentStatuses = []DocumentStatus{
 }
 
 // IsReprintableDocumentStatus reports whether an ORIGINAL sale/NC/ND/RG may enqueue a REPRINT job.
-// For PF use IsReprintableDocument (doc-type aware).
+// For PF and CM use IsReprintableDocument (doc-type aware).
 func IsReprintableDocumentStatus(s string) bool {
 	st := DocumentStatus(s)
 	for _, allowed := range IssuedOriginalDocumentStatuses {
@@ -23,10 +23,10 @@ func IsReprintableDocumentStatus(s string) bool {
 	return false
 }
 
-// IsReprintableDocument is the ONLY reprint status gate (sale statuses or PF/GR N/F or GT N).
+// IsReprintableDocument is the ONLY reprint status gate (sale statuses or PF/CM/GR N/F or GT N).
 func IsReprintableDocument(docType, docStatus string) bool {
 	switch DocumentType(docType) {
-	case DocumentPF, DocumentGR:
+	case DocumentPF, DocumentCM, DocumentGR:
 		switch DocumentStatus(docStatus) {
 		case WorkStatusNormal, WorkStatusInvoiced:
 			return true

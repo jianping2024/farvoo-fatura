@@ -18,12 +18,17 @@ var OwnerVisibleActions = map[string]bool{
 	"OPERATOR_ACTIVATE":   true,
 	"OPERATOR_DEACTIVATE": true,
 	"EXPORT_SAFT":         true,
+	"SALE_ANNUL":          true,
+	"SALE_CORRECT":        true,
+	"DOCUMENT_ANNUL":      true,
+	"CLOCK_CONFIRM":       true,
 }
 
 // ownerActionOrder is the ONLY stable ordering for SQL IN and dropdowns.
 var ownerActionOrder = []string{
 	"LOGIN", "LOGIN_FAILED", "LOGOUT", "PIN_CHANGE", "PIN_RESET",
 	"OPERATOR_ACTIVATE", "OPERATOR_DEACTIVATE", "EXPORT_SAFT",
+	"SALE_ANNUL", "SALE_CORRECT", "DOCUMENT_ANNUL", "CLOCK_CONFIRM",
 }
 
 // OwnerActionList returns owner-visible actions in stable order.
@@ -36,7 +41,6 @@ func OwnerActionList() []string {
 // allActions is the ONLY list of audit actions the UI can filter by, in stable order.
 // Labels live in the Admin dictionary (audit.action.<code>); this package returns codes only.
 var allActions = append(append([]string{}, ownerActionOrder...),
-	"SALE_ANNUL", "SALE_CORRECT",
 	"fiscal_db_backup", "prepare_machine_swap",
 	"series_integrity_failed", "series_integrity_healed", "at_transport_unsaved",
 )

@@ -13,12 +13,13 @@ const (
 	DocumentND DocumentType = "ND"
 	DocumentRG DocumentType = "RG"
 	DocumentPF DocumentType = "PF"
+	DocumentCM DocumentType = "CM" // consulta de mesa
 	DocumentGR DocumentType = "GR"
 	DocumentGT DocumentType = "GT"
 )
 
 // DocumentStatus is the lifecycle of a signed fiscal document (no DRAFT in DB).
-// For document_type=PF or GR, invoices.document_status stores N / A / F (SAF-T work/movement status).
+// For document_type=PF, CM or GR, invoices.document_status stores N / A / F (SAF-T work/movement status).
 // For document_type=GT, only N / A (no F — GT does not link to FT).
 type DocumentStatus string
 
@@ -29,10 +30,10 @@ const (
 	DocumentDebitedPartial  DocumentStatus = "DEBITED_PARTIAL"
 	DocumentDebitedFull     DocumentStatus = "DEBITED_FULL"
 
-	// PF / GR / GT status — work/movement status letters.
+	// PF / CM / GR / GT status — work/movement status letters.
 	WorkStatusNormal   DocumentStatus = "N"
 	WorkStatusAnnulled DocumentStatus = "A"
-	WorkStatusInvoiced DocumentStatus = "F" // PF/GR only
+	WorkStatusInvoiced DocumentStatus = "F" // PF/CM/GR only
 )
 
 // GT movement_purpose values (P0).
@@ -64,6 +65,10 @@ const (
 // SourceFarvoo is SaleSnapshot.SourceSystem of a sale collected in the restaurant cloud, which opens
 // the cash drawer itself when the payment is confirmed.
 const SourceFarvoo = "farvoo"
+
+// ScopeTableSession is SaleSnapshot.ScopeType of a restaurant CM; ScopeID is the table session (one
+// meal), which survives a change of table.
+const ScopeTableSession = "table_session"
 
 // SaleSnapshot is the only business input Fiscal Core accepts for issuance.
 type SaleSnapshot struct {
@@ -150,6 +155,7 @@ type DebitNoteRequest struct {
 	Reason              string
 	DebitFull           bool
 	Lines               []CreditLineRequest
+	ConfirmOverOriginal bool // the operator checked a debit higher than the invoice
 }
 
 // ReceiptRequest wraps RG (recibo) issuance against an FT.
@@ -178,6 +184,9 @@ type IssueRequest struct {
 	Snapshot            SaleSnapshot
 	ProformaID          string   // optional; sale → PF soft link (max 1)
 	DeliveryNoteIDs     []string // optional; FT → 1..N GR soft links
+	ConfirmReinvoice    bool     // the operator checked that a linked GR was already invoiced
+	ConsultaIDs         []string // optional; sale → CMs picked by hand
+	TableSessionIDs     []string // optional; restaurant meals the ticket pays for
 }
 
 // ProformaRequest wraps PF (pró-forma) issuance.
@@ -192,18 +201,19 @@ type ProformaRequest struct {
 	ValidUntil          string // optional YYYY-MM-DD
 }
 
-// AnnulSaleRequest annuls an FT, FS or FR.
-type AnnulSaleRequest struct {
-	StoreID    string
-	RequestID  string
-	DocumentID string
-	OperatorID string
-	Reason     string
+// AnnulRequest annuls an issued FT, FS, FR, NC, ND or RG.
+type AnnulRequest struct {
+	StoreID           string
+	RequestID         string
+	DocumentID        string
+	OperatorID        string
+	Reason            string
+	OriginalRecovered bool // the customer does not have the original
 }
 
 // CorrectSaleRequest annuls an FT, FS or FR and issues it again to the right buyer.
 type CorrectSaleRequest struct {
-	AnnulSaleRequest
+	AnnulRequest
 	CustomerNIF         string
 	CustomerName        string
 	StationID           string
@@ -211,8 +221,19 @@ type CorrectSaleRequest struct {
 	FiscalTerminalLabel string
 }
 
-// AnnulProformaRequest wraps PF annulment (N→A only).
-type AnnulProformaRequest struct {
+// ConsultaRequest wraps CM (consulta de mesa) issuance.
+type ConsultaRequest struct {
+	StoreID             string
+	RequestID           string
+	OperatorID          string
+	StationID           string
+	FiscalTerminalID    string
+	FiscalTerminalLabel string
+	Snapshot            SaleSnapshot
+}
+
+// AnnulWorkingDocRequest wraps PF and CM annulment (N→A only).
+type AnnulWorkingDocRequest struct {
 	StoreID             string
 	RequestID           string
 	DocumentID          string

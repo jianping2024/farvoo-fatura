@@ -89,11 +89,14 @@ func TestManualOrderRetry(t *testing.T) {
 		t.Fatal(err)
 	}
 	count := func() string { return queryText(t, db, `SELECT COUNT(*) || '' FROM invoices WHERE ? = ''`, "") }
+	if err := db.UpsertActiveSeries("store-demo-001", "CM", "CM2026DEMO01", "CMVAL1234", 2026); err != nil {
+		t.Fatal(err)
+	}
 	source, err := issueOrder(svc, manualOrder("source-pf", "PF"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, docType := range []string{"FT", "FS", "PF", "GR", "GT"} {
+	for _, docType := range []string{"FT", "FS", "PF", "CM", "GR", "GT"} {
 		t.Run(docType, func(t *testing.T) {
 			in := manualOrder("order-"+docType, docType)
 			if docType == "GT" {
@@ -115,7 +118,7 @@ func TestManualOrderRetry(t *testing.T) {
 				},
 				"customer": func(c *catalog.ManualIssueInput) { c.CustomerName = "Outro Lda" },
 			}
-			for _, other := range []string{"FT", "FS", "PF", "GR"} {
+			for _, other := range []string{"FT", "FS", "PF", "CM", "GR"} {
 				if other != docType {
 					other := other
 					changes["type "+other] = func(c *catalog.ManualIssueInput) { c.DocumentType = other }

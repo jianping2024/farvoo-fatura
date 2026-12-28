@@ -6,6 +6,12 @@ func TestOwnerMayView(t *testing.T) {
 	if !OwnerMayView("LOGIN") || OwnerMayView("fiscal_db_backup") {
 		t.Fatal("owner whitelist")
 	}
+	// The owner is who asks which documents were annulled.
+	for _, a := range []string{"SALE_ANNUL", "SALE_CORRECT", "DOCUMENT_ANNUL"} {
+		if !OwnerMayView(a) {
+			t.Fatalf("owner cannot see %s", a)
+		}
+	}
 }
 
 func TestSummarize(t *testing.T) {

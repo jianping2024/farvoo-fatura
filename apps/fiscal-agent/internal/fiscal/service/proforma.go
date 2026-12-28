@@ -48,7 +48,7 @@ func (s *FiscalService) IssueProforma(ctx context.Context, req domain.ProformaRe
 	if err != nil {
 		return nil, err
 	}
-	rec, err := s.db.IssuePF(ctx, sig, store.IssuePFParams{
+	rec, err := s.db.IssuePF(ctx, sig, store.IssueWorkingDocParams{
 		StoreID:             req.StoreID,
 		RequestID:           req.RequestID,
 		Snapshot:            req.Snapshot,
@@ -71,12 +71,7 @@ func (s *FiscalService) IssueProforma(ctx context.Context, req domain.ProformaRe
 	if err != nil {
 		return nil, failedAs("issue_failed", err)
 	}
-	return &domain.IssueResult{
-		DocumentID: rec.DocumentID, InvoiceNo: rec.InvoiceNo, ATCUD: rec.ATCUD,
-		DocumentType: rec.DocumentType, DocumentStatus: rec.DocumentStatus,
-		PrintJobID: rec.PrintJobID, PrintStatus: rec.PrintStatus,
-		IssuedAt: rec.IssuedAt, IdempotentHit: rec.IdempotentHit,
-	}, nil
+	return issueResult(rec), nil
 }
 
 // IssueManualProforma builds a manual snapshot then IssueProforma — ONLY manual PF entry.
@@ -107,48 +102,46 @@ func (s *FiscalService) IssueManualProforma(ctx context.Context, in catalog.Manu
 }
 
 // AnnulProforma is the ONLY orchestration entry for PF annulment.
-func (s *FiscalService) AnnulProforma(ctx context.Context, req domain.AnnulProformaRequest) (*domain.IssueResult, error) {
+func (s *FiscalService) AnnulProforma(ctx context.Context, req domain.AnnulWorkingDocRequest) (*domain.IssueResult, error) {
+	p, err := s.annulWorkingDocParams(req)
+	if err != nil {
+		return nil, err
+	}
+	rec, err := s.db.AnnulPF(ctx, p)
+	return s.annulWorkingDocResult(p, rec, err)
+}
+
+func (s *FiscalService) annulWorkingDocParams(req domain.AnnulWorkingDocRequest) (store.AnnulWorkingDocParams, error) {
+	var none store.AnnulWorkingDocParams
 	if s == nil || s.db == nil {
-		return nil, fmt.Errorf("fiscal: service not configured")
+		return none, fmt.Errorf("fiscal: service not configured")
 	}
-	if req.RequestID == "" {
-		return nil, refusal.New(refusal.RequestIncomplete, "request_id required")
-	}
-	if req.OperatorID == "" {
-		return nil, refusal.New(refusal.RequestIncomplete, "operator_id required")
-	}
-	if req.DocumentID == "" {
-		return nil, refusal.New(refusal.RequestIncomplete, "document id required")
+	if req.RequestID == "" || req.OperatorID == "" || req.DocumentID == "" {
+		return none, refusal.New(refusal.RequestIncomplete, "request_id, operator_id and document id required")
 	}
 	reason, err := domain.ValidateStatusReason(req.Reason)
 	if err != nil {
-		return nil, err
+		return none, err
 	}
 	if req.StoreID == "" {
 		req.StoreID = s.storeID
 	}
-	rec, err := s.db.AnnulPF(ctx, store.AnnulPFParams{
-		StoreID:    req.StoreID,
-		RequestID:  req.RequestID,
-		DocumentID: req.DocumentID,
-		OperatorID: req.OperatorID,
-		Reason:     reason,
-	})
-	if errors.Is(err, store.ErrConflict) {
-		return nil, coded(ErrCodeIdempotencyConflict, err.Error())
-	}
-	if errors.Is(err, store.ErrNotFound) {
-		return nil, coded(ErrCodeNotFound, "proforma not found")
-	}
-	if errors.Is(err, store.ErrProformaNotAllowed) {
-		return nil, coded(ErrCodeAnnulNotAllowed, "proforma cannot be annulled")
-	}
-	if err != nil {
-		return nil, failedAs("annul_failed", err)
-	}
-	return &domain.IssueResult{
-		DocumentID: rec.DocumentID, InvoiceNo: rec.InvoiceNo, ATCUD: rec.ATCUD,
-		DocumentType: rec.DocumentType, DocumentStatus: rec.DocumentStatus,
-		IssuedAt: rec.IssuedAt, IdempotentHit: rec.IdempotentHit,
+	return store.AnnulWorkingDocParams{
+		StoreID: req.StoreID, RequestID: req.RequestID, DocumentID: req.DocumentID, OperatorID: req.OperatorID, Reason: reason,
 	}, nil
+}
+
+func (s *FiscalService) annulWorkingDocResult(p store.AnnulWorkingDocParams, rec *store.IssueRecord, err error) (*domain.IssueResult, error) {
+	switch {
+	case err == nil:
+		s.auditDocumentAnnul(rec, p.OperatorID, p.Reason)
+		return issueResult(rec), nil
+	case errors.Is(err, store.ErrConflict):
+		return nil, coded(ErrCodeIdempotencyConflict, err.Error())
+	case errors.Is(err, store.ErrNotFound):
+		return nil, coded(ErrCodeNotFound, "document not found")
+	case errors.Is(err, store.ErrProformaNotAllowed), errors.Is(err, store.ErrConsultaNotAllowed):
+		return nil, coded(ErrCodeAnnulNotAllowed, "document cannot be annulled")
+	}
+	return nil, failedAs("annul_failed", err)
 }

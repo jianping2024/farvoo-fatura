@@ -88,7 +88,10 @@ func TestActivateFromCloud_SaveActivationOnly(t *testing.T) {
 	svc.SetCloudProvision(service.CloudProvision{
 		APIBase: srv.URL, JWT: "test-jwt", DeviceID: "11111111-1111-4111-8111-111111111111",
 	})
-	st, err := svc.ActivateFromCloud(context.Background(), storeID)
+	if err := svc.ActivateFromCloud(context.Background(), storeID); err != nil {
+		t.Fatal(err)
+	}
+	st, err := db.GetSetupStatus(storeID)
 	if err != nil {
 		t.Fatal(err)
 	}

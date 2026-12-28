@@ -43,7 +43,7 @@ func (d *DB) InvoiceRevenueSummary(q InvoiceRevenueSummaryQuery) (*InvoiceRevenu
 	to := strings.TrimSpace(q.To)
 	termID := strings.TrimSpace(q.FiscalTerminalID)
 
-	where := `FROM invoices i WHERE i.store_id = ? AND i.document_type NOT IN ('RG','PF','GR','GT') AND i.document_status <> 'A'`
+	where := `FROM invoices i WHERE i.store_id = ? AND i.document_type NOT IN ('RG','PF','CM','GR','GT') AND i.document_status <> 'A'`
 	args := []any{storeID}
 	if from != "" {
 		where += ` AND i.invoice_date >= ?`

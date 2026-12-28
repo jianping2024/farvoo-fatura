@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"farvoo-fiscal-agent/internal/fiscal/domain"
+	"farvoo-fiscal-agent/internal/fiscal/refusal"
 	"farvoo-fiscal-agent/internal/fiscal/signer"
 	"farvoo-fiscal-agent/internal/fiscal/store"
 )
@@ -207,13 +208,18 @@ func TestIssueNDAllowsAboveOriginalGross(t *testing.T) {
 	}
 	seedDemoM6(t, db, sig)
 	ftID := issueDemoFT(t, db, sig, domain.DocumentFT, "ft-nd-over")
-	nd, err := db.IssueND(context.Background(), sig, store.IssueNDParams{
+	over := store.IssueNDParams{
 		StoreID: "store-demo-001", RequestID: "nd-over-1", OriginalInvoiceID: ftID,
 		OperatorID: "op-demo-cashier",
 		FiscalTerminalID: domain.LoopbackFiscalTerminalID, FiscalTerminalLabel: "127.0.0.1", Reason: "Correction above original", DebitFull: false,
 		Lines: []store.CreditLineInput{{OriginalLineNumber: 1, LineGross: "20.00"}},
 		NowUTC: time.Date(2026, 8, 20, 16, 0, 0, 0, time.UTC),
-	})
+	}
+	if _, err := db.IssueND(context.Background(), sig, over); refusal.As(err) == nil || refusal.As(err).Code != refusal.DebitOverOriginal {
+		t.Fatalf("a debit above the invoice asks first: %v", err)
+	}
+	over.ConfirmOverOriginal = true // the same request, answered
+	nd, err := db.IssueND(context.Background(), sig, over)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -282,7 +288,7 @@ func TestIssueNDAllowsFurtherDebitAfterFull(t *testing.T) {
 		OperatorID: "op-demo-cashier",
 		FiscalTerminalID: domain.LoopbackFiscalTerminalID, FiscalTerminalLabel: "127.0.0.1", Reason: "Again", DebitFull: false,
 		Lines: []store.CreditLineInput{{OriginalLineNumber: 1, LineGross: "1.00"}},
-		NowUTC: time.Date(2026, 8, 20, 16, 0, 0, 0, time.UTC),
+		NowUTC: time.Date(2026, 8, 20, 16, 0, 0, 0, time.UTC), ConfirmOverOriginal: true,
 	})
 	if err != nil {
 		t.Fatal(err)

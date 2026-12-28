@@ -79,10 +79,15 @@ type InvoiceDetail struct {
 	RemainingReceivableTotal string                `json:"remaining_receivable_total,omitempty"`
 	ProformaID               string                `json:"proforma_id,omitempty"`
 	ProformaInvoiceNo        string                `json:"proforma_invoice_no,omitempty"`
+	SourceSystem             string                `json:"source_system,omitempty"`
+	LinkedConsultaNos        []string              `json:"linked_consulta_invoice_nos,omitempty"`
+	PreviousConsultaNo       string                `json:"previous_consulta_invoice_no,omitempty"`
 	ValidUntil               string                `json:"valid_until,omitempty"`
 	StatusReason             string                `json:"status_reason,omitempty"`
 	StatusChangedAt          string                `json:"status_changed_at,omitempty"`
 	LinkedSaleInvoiceNos     []string              `json:"linked_sale_invoice_nos,omitempty"`
+	InvoicedGrossTotal       string                `json:"invoiced_gross_total,omitempty"` // PF / CM: by valid sales
+	RemainingToInvoice       string                `json:"remaining_to_invoice,omitempty"`
 	ShipFrom                 *domain.Address       `json:"ship_from,omitempty"`
 	ShipTo                   *domain.Address       `json:"ship_to,omitempty"`
 	MovementStartAt          string                `json:"movement_start_at,omitempty"`
@@ -91,7 +96,7 @@ type InvoiceDetail struct {
 	MovementPurpose          string                `json:"movement_purpose,omitempty"`
 	LinkedDeliveryInvoiceNos []string              `json:"linked_delivery_invoice_nos,omitempty"`
 	Customer                 *domain.CustomerInput `json:"customer,omitempty"`
-	ItemLines                []InvoiceItemLine     `json:"item_lines,omitempty"` // PF / GR: source of "issue FT from"
+	ItemLines                []InvoiceItemLine     `json:"item_lines,omitempty"` // PF / CM / GR: source of "issue FT from"
 	CanIssueSaleFrom         bool                  `json:"can_issue_sale_from,omitempty"`
 	// Sale documents and receipts (see SaleCorrectionState).
 	CanAnnul           bool   `json:"can_annul,omitempty"`
@@ -240,10 +245,10 @@ func (d *DB) GetInvoiceDetail(invoiceID string) (*InvoiceDetail, error) {
 	if err != nil {
 		return nil, err
 	}
-	var gross, net, tax, sourceID, displayMeta string
-	err = d.SQL.QueryRow(`SELECT gross_total, net_total, tax_payable, IFNULL(source_sale_id,''), IFNULL(display_meta_json,'')
+	var gross, net, tax, sourceID, sourceSystem, displayMeta string
+	err = d.SQL.QueryRow(`SELECT gross_total, net_total, tax_payable, IFNULL(source_sale_id,''), IFNULL(source_system,''), IFNULL(display_meta_json,'')
 		FROM invoices WHERE id = ?`, invoiceID).
-		Scan(&gross, &net, &tax, &sourceID, &displayMeta)
+		Scan(&gross, &net, &tax, &sourceID, &sourceSystem, &displayMeta)
 	if err != nil {
 		return nil, err
 	}
@@ -258,6 +263,7 @@ func (d *DB) GetInvoiceDetail(invoiceID string) (*InvoiceDetail, error) {
 		NetTotal:         net,
 		TaxPayable:       tax,
 		SourceSaleID:     sourceID,
+		SourceSystem:     sourceSystem,
 		TableDisplayName: table,
 		PaymentMethod:    pay,
 	}, nil

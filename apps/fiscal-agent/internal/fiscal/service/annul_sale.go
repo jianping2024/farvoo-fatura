@@ -14,18 +14,30 @@ import (
 // ErrCodeAnnulHasNotes: the invoice already has a credit or debit note.
 const ErrCodeAnnulHasNotes = "annul_has_notes"
 
-// AnnulSale is the ONLY orchestration entry to annul an FT, FS or FR whose sale did not happen.
-func (s *FiscalService) AnnulSale(ctx context.Context, req domain.AnnulSaleRequest) (*domain.IssueResult, error) {
-	p, err := s.annulSaleParams(req)
+// ErrCodeAnnulReinvoiced: the credited sale was invoiced again since.
+const ErrCodeAnnulReinvoiced = "annul_reinvoiced"
+
+// AnnulIssued is the ONLY orchestration entry to annul an invoice, a credit or debit note or a receipt
+// issued by mistake. The customer must not keep the original (AT, SAF-T FAQ 2764), so whoever annuls
+// it states that it was recovered.
+func (s *FiscalService) AnnulIssued(ctx context.Context, req domain.AnnulRequest) (*domain.IssueResult, error) {
+	p, err := s.annulParams(req)
 	if err != nil {
 		return nil, err
 	}
-	rec, err := s.db.AnnulSale(ctx, p)
+	if !req.OriginalRecovered {
+		return nil, refusal.New(refusal.OriginalNotRecovered, "the original must be back from the customer")
+	}
+	rec, err := s.db.AnnulIssued(ctx, p)
 	if err != nil {
-		return nil, annulSaleErr(err)
+		return nil, annulErr(err)
 	}
 	if !rec.IdempotentHit {
-		s.auditSale("SALE_ANNUL", req, map[string]string{"invoice_no": rec.InvoiceNo, "reason": p.Reason})
+		action := "DOCUMENT_ANNUL"
+		if domain.IsSaleDocumentType(rec.DocumentType) {
+			action = "SALE_ANNUL"
+		}
+		s.auditDocument(action, req.OperatorID, req.DocumentID, map[string]string{"invoice_no": rec.InvoiceNo, "reason": p.Reason, "original_recovered": "true"})
 	}
 	return issueResult(rec), nil
 }
@@ -33,7 +45,7 @@ func (s *FiscalService) AnnulSale(ctx context.Context, req domain.AnnulSaleReque
 // CorrectSale is the ONLY orchestration entry to fix a wrong NIF or name on an issued FT, FS or FR:
 // the document is annulled and the same sale is issued again to the right buyer, or nothing changes.
 func (s *FiscalService) CorrectSale(ctx context.Context, req domain.CorrectSaleRequest) (*domain.IssueResult, error) {
-	p, err := s.annulSaleParams(req.AnnulSaleRequest)
+	p, err := s.annulParams(req.AnnulRequest)
 	if err != nil {
 		return nil, err
 	}
@@ -49,21 +61,21 @@ func (s *FiscalService) CorrectSale(ctx context.Context, req domain.CorrectSaleR
 		return nil, err
 	}
 	rec, err := s.db.CorrectSale(ctx, sig, store.CorrectSaleParams{
-		AnnulSaleParams: p, Buyer: sale.Customer, StationID: req.StationID,
+		AnnulParams: p, Buyer: sale.Customer, StationID: req.StationID,
 		FiscalTerminalID: req.FiscalTerminalID, FiscalTerminalLabel: req.FiscalTerminalLabel, InvoiceLocale: s.invoiceLocale(),
 	})
 	if err != nil {
-		return nil, annulSaleErr(err)
+		return nil, annulErr(err)
 	}
 	if !rec.IdempotentHit {
-		s.auditSale("SALE_CORRECT", req.AnnulSaleRequest, map[string]string{"replaced_by": rec.InvoiceNo, "reason": p.Reason})
+		s.auditDocument("SALE_CORRECT", req.OperatorID, req.DocumentID, map[string]string{"replaced_by": rec.InvoiceNo, "reason": p.Reason})
 	}
 	return issueResult(rec), nil
 }
 
-// annulSaleParams checks what both entries need. Whoever may issue credit notes may annul.
-func (s *FiscalService) annulSaleParams(req domain.AnnulSaleRequest) (store.AnnulSaleParams, error) {
-	var none store.AnnulSaleParams
+// annulParams checks what both entries need. Whoever may issue credit notes may annul.
+func (s *FiscalService) annulParams(req domain.AnnulRequest) (store.AnnulParams, error) {
+	var none store.AnnulParams
 	if s == nil || s.db == nil {
 		return none, fmt.Errorf("fiscal: service not configured")
 	}
@@ -84,20 +96,22 @@ func (s *FiscalService) annulSaleParams(req domain.AnnulSaleRequest) (store.Annu
 	if err != nil {
 		return none, err
 	}
-	return store.AnnulSaleParams{StoreID: req.StoreID, RequestID: req.RequestID, DocumentID: req.DocumentID,
+	return store.AnnulParams{StoreID: req.StoreID, RequestID: req.RequestID, DocumentID: req.DocumentID,
 		OperatorID: req.OperatorID, Reason: reason}, nil
 }
 
-func annulSaleErr(err error) error {
+func annulErr(err error) error {
 	switch {
 	case errors.Is(err, store.ErrConflict):
 		return coded(ErrCodeIdempotencyConflict, err.Error())
 	case errors.Is(err, store.ErrNotFound):
 		return coded(ErrCodeNotFound, "invoice not found")
-	case errors.Is(err, store.ErrSaleAnnulNotAllowed):
+	case errors.Is(err, store.ErrAnnulNotAllowed):
 		return coded(ErrCodeAnnulNotAllowed, err.Error())
 	case errors.Is(err, store.ErrSaleHasNotes):
 		return coded(ErrCodeAnnulHasNotes, err.Error())
+	case errors.Is(err, store.ErrCreditReinvoiced):
+		return coded(ErrCodeAnnulReinvoiced, err.Error())
 	case errors.Is(err, store.ErrRGSeriesMissing):
 		return coded(ErrCodeSeriesMissing, "no ACTIVE RG series with validation_code")
 	case errors.Is(err, store.ErrClockRollback):
@@ -106,7 +120,15 @@ func annulSaleErr(err error) error {
 	return failedAs("annul_failed", err)
 }
 
-func (s *FiscalService) auditSale(action string, req domain.AnnulSaleRequest, detail map[string]string) {
+// auditDocument is the ONLY audit entry for annulling or correcting an issued document.
+func (s *FiscalService) auditDocument(action, operatorID, documentID string, detail map[string]string) {
 	b, _ := json.Marshal(detail)
-	_ = s.db.InsertAuditLog(req.OperatorID, action, "invoice", req.DocumentID, string(b))
+	_ = s.db.InsertAuditLog(operatorID, action, "invoice", documentID, string(b))
+}
+
+// auditDocumentAnnul records an annulled PF, CM, GR or GT once; a repeated request adds nothing.
+func (s *FiscalService) auditDocumentAnnul(rec *store.IssueRecord, operatorID, reason string) {
+	if !rec.IdempotentHit {
+		s.auditDocument("DOCUMENT_ANNUL", operatorID, rec.DocumentID, map[string]string{"invoice_no": rec.InvoiceNo, "reason": reason})
+	}
 }

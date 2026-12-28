@@ -152,7 +152,14 @@ func handleGetFiscalDocument(w http.ResponseWriter, r *http.Request, deps Handle
 		out["proforma_id"] = detail.ProformaID
 		out["proforma_invoice_no"] = detail.ProformaInvoiceNo
 	}
-	if detail.DocumentType == domain.DocumentPF {
+	if len(detail.LinkedConsultaNos) > 0 {
+		out["linked_consulta_invoice_nos"] = detail.LinkedConsultaNos
+	}
+	if detail.DocumentType == domain.DocumentPF || detail.DocumentType == domain.DocumentCM {
+		out["source_system"] = detail.SourceSystem
+		if detail.PreviousConsultaNo != "" {
+			out["previous_consulta_invoice_no"] = detail.PreviousConsultaNo
+		}
 		out["work_status"] = detail.DocumentStatus
 		if detail.ValidUntil != "" {
 			out["valid_until"] = detail.ValidUntil
@@ -169,6 +176,10 @@ func handleGetFiscalDocument(w http.ResponseWriter, r *http.Request, deps Handle
 		if len(detail.Lines) > 0 {
 			out["lines"] = detail.Lines
 		}
+	}
+	if detail.InvoicedGrossTotal != "" { // PF, CM, GR
+		out["invoiced_gross_total"] = detail.InvoicedGrossTotal
+		out["remaining_to_invoice"] = detail.RemainingToInvoice
 	}
 	if detail.DocumentType == domain.DocumentGR || detail.DocumentType == domain.DocumentGT {
 		out["movement_status"] = detail.DocumentStatus
@@ -203,7 +214,7 @@ func handleGetFiscalDocument(w http.ResponseWriter, r *http.Request, deps Handle
 			out["lines"] = detail.Lines
 		}
 	}
-	if domain.IsSaleDocumentType(detail.DocumentType) || detail.DocumentType == domain.DocumentRG {
+	if domain.IsAnnullableIssuedType(detail.DocumentType) {
 		out["can_annul"] = detail.CanAnnul
 		out["annul_blocked_by_note"] = detail.AnnulBlockedByNote
 		out["status_reason"] = detail.StatusReason
@@ -337,6 +348,7 @@ func handleDebitNote(w http.ResponseWriter, r *http.Request, deps HandlerDeps) {
 		Reason     string                     `json:"reason"`
 		DebitFull  *bool                      `json:"debit_full"`
 		Lines      []domain.CreditLineRequest `json:"lines"`
+		OverOK     bool                       `json:"confirm_over_original"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeErr(w, http.StatusBadRequest, "bad_json", err.Error())
@@ -367,6 +379,7 @@ func handleDebitNote(w http.ResponseWriter, r *http.Request, deps HandlerDeps) {
 		Reason:              body.Reason,
 		DebitFull:           debitFull,
 		Lines:               body.Lines,
+		ConfirmOverOriginal: body.OverOK,
 	})
 	if err != nil {
 		writeCoded(w, err)
@@ -475,7 +488,7 @@ func handleCorrectSale(w http.ResponseWriter, r *http.Request, deps HandlerDeps)
 		return
 	}
 	res, err := deps.Fiscal.CorrectSale(r.Context(), domain.CorrectSaleRequest{
-		AnnulSaleRequest: domain.AnnulSaleRequest{
+		AnnulRequest: domain.AnnulRequest{
 			StoreID: deps.StoreID, RequestID: body.RequestID, DocumentID: r.PathValue("documentId"), OperatorID: id, Reason: body.Reason,
 		},
 		CustomerNIF: body.CustomerNIF, CustomerName: body.CustomerName, StationID: body.StationID,
@@ -508,6 +521,7 @@ func handleAnnulDocument(w http.ResponseWriter, r *http.Request, deps HandlerDep
 		RequestID  string `json:"request_id"`
 		OperatorID string `json:"operator_id"`
 		Reason     string `json:"reason"`
+		Recovered  bool   `json:"original_recovered"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeErr(w, http.StatusBadRequest, "bad_json", err.Error())
@@ -518,7 +532,7 @@ func handleAnnulDocument(w http.ResponseWriter, r *http.Request, deps HandlerDep
 		return
 	}
 	body.OperatorID = id
-	// Dispatch by document_type: FT/FS/FR → AnnulSale; PF → AnnulProforma; GR → AnnulDeliveryNote; GT → AnnulTransportNote.
+	// Dispatch by document_type: FT/FS/FR/NC/ND/RG → AnnulIssued; PF → AnnulProforma; CM → AnnulConsultaMesa; GR → AnnulDeliveryNote; GT → AnnulTransportNote.
 	detail, err := deps.Fiscal.GetInvoiceDetail(documentID)
 	if err != nil {
 		writeCoded(w, err)
@@ -526,10 +540,10 @@ func handleAnnulDocument(w http.ResponseWriter, r *http.Request, deps HandlerDep
 	}
 	var res *domain.IssueResult
 	switch detail.DocumentType {
-	case domain.DocumentFT, domain.DocumentFS, domain.DocumentFR:
-		res, err = deps.Fiscal.AnnulSale(r.Context(), domain.AnnulSaleRequest{
+	case domain.DocumentFT, domain.DocumentFS, domain.DocumentFR, domain.DocumentNC, domain.DocumentND, domain.DocumentRG:
+		res, err = deps.Fiscal.AnnulIssued(r.Context(), domain.AnnulRequest{
 			StoreID: deps.StoreID, RequestID: body.RequestID, DocumentID: documentID,
-			OperatorID: body.OperatorID, Reason: body.Reason,
+			OperatorID: body.OperatorID, Reason: body.Reason, OriginalRecovered: body.Recovered,
 		})
 	case domain.DocumentGR:
 		res, err = deps.Fiscal.AnnulDeliveryNote(r.Context(), domain.AnnulDeliveryNoteRequest{
@@ -541,8 +555,13 @@ func handleAnnulDocument(w http.ResponseWriter, r *http.Request, deps HandlerDep
 			StoreID: deps.StoreID, RequestID: body.RequestID, DocumentID: documentID,
 			OperatorID: body.OperatorID, Reason: body.Reason,
 		})
+	case domain.DocumentCM:
+		res, err = deps.Fiscal.AnnulConsultaMesa(r.Context(), domain.AnnulWorkingDocRequest{
+			StoreID: deps.StoreID, RequestID: body.RequestID, DocumentID: documentID,
+			OperatorID: body.OperatorID, Reason: body.Reason,
+		})
 	default:
-		res, err = deps.Fiscal.AnnulProforma(r.Context(), domain.AnnulProformaRequest{
+		res, err = deps.Fiscal.AnnulProforma(r.Context(), domain.AnnulWorkingDocRequest{
 			StoreID: deps.StoreID, RequestID: body.RequestID, DocumentID: documentID,
 			OperatorID: body.OperatorID, Reason: body.Reason,
 		})

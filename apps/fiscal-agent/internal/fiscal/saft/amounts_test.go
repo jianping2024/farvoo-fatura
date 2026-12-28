@@ -64,6 +64,7 @@ type auditFile struct {
 	WorkingDocuments struct {
 		TotalCredit string `xml:"TotalCredit"`
 		Docs        []struct {
+			Type   string     `xml:"WorkType"`
 			Status string     `xml:"DocumentStatus>WorkStatus"`
 			Lines  []saftLine `xml:"Line"`
 			Totals docTotals  `xml:"DocumentTotals"`
@@ -189,7 +190,7 @@ func TestBuildLineAmountsNetAndSided(t *testing.T) {
 	}
 	wd := decimal.Zero
 	for _, w := range af.WorkingDocuments.Docs {
-		s := checkLines("PF", "PF", w.Lines, w.Totals)
+		s := checkLines(w.Type, w.Type, w.Lines, w.Totals)
 		if w.Status != "A" {
 			wd = wd.Add(s)
 		}
@@ -219,7 +220,7 @@ func TestBuildLineAmountsNetAndSided(t *testing.T) {
 
 // buildFixture issues real FT/NC through the store (amounts from compliance.PriceLine), an FT with
 // a discount credited one portion at a time, and
-// adds PF, GR, GT, RG and a 0% exempt FT built from those lines, so every SAF-T section is present.
+// adds PF, CM, GR, GT, RG and a 0% exempt FT built from those lines, so every SAF-T section is present.
 func buildFixture(t *testing.T) *saft.BuildResult {
 	t.Helper()
 	db, err := store.Open(filepath.Join(t.TempDir(), "fiscal.db"))
@@ -320,7 +321,7 @@ func buildFixture(t *testing.T) *saft.BuildResult {
 	invoices = append(invoices, exempt)
 
 	pf := store.SAFTWorkingDocument{
-		ID: "pf-1", DocumentNumber: "PF PF2026DEMO01/1", ATCUD: "PFVAL123-1", WorkDate: multi.InvoiceDate,
+		ID: "pf-1", WorkType: "PF", DocumentNumber: "PF PF2026DEMO01/1", ATCUD: "PFVAL123-1", WorkDate: multi.InvoiceDate,
 		SystemEntryDate: multi.SystemEntryDate, WorkStatus: "N", WorkStatusDate: multi.SystemEntryDate, StatusSourceID: multi.SourceID,
 		Hash: multi.Hash, HashControl: multi.HashControl, SourceID: multi.SourceID,
 		GrossTotal: multi.GrossTotal, NetTotal: multi.NetTotal, TaxPayable: multi.TaxPayable,
@@ -329,6 +330,15 @@ func buildFixture(t *testing.T) *saft.BuildResult {
 	pfCancelled := pf
 	pfCancelled.ID, pfCancelled.DocumentNumber, pfCancelled.ATCUD = "pf-2", "PF PF2026DEMO01/2", "PFVAL123-2"
 	pfCancelled.WorkStatus, pfCancelled.StatusReason = "A", "Cliente desistiu"
+	cm := pf
+	cm.ID, cm.WorkType, cm.DocumentNumber, cm.ATCUD, cm.WorkStatus = "cm-1", "CM", "CM CM2026DEMO01/1", "CMVAL123-1", "F"
+	cmNext := cm
+	cmNext.ID, cmNext.DocumentNumber, cmNext.ATCUD = "cm-2", "CM CM2026DEMO01/2", "CMVAL123-2"
+	cmNext.OrderReferences = []store.SAFTOrderReference{{OriginatingON: cm.DocumentNumber, OrderDate: cm.WorkDate}}
+	exemptAt := len(invoices) - 1
+	invoices[exemptAt].OrderReferences = append(invoices[exemptAt].OrderReferences,
+		store.SAFTOrderReference{OriginatingON: cm.DocumentNumber, OrderDate: cm.WorkDate},
+		store.SAFTOrderReference{OriginatingON: cmNext.DocumentNumber, OrderDate: cmNext.WorkDate})
 	shop := domain.Address{Detail: "Rua 1", City: "Lisboa", PostalCode: "1000-001"}
 	movement := func(no, typ string) store.SAFTStockMovement {
 		return store.SAFTStockMovement{
@@ -360,7 +370,7 @@ func buildFixture(t *testing.T) *saft.BuildResult {
 	built, err := saft.Build(saft.BuildInput{
 		Taxpayer: taxpayer, StartDate: "2026-08-01", EndDate: "2026-08-31", CreatedDate: "2026-09-02",
 		Invoices:  invoices,
-		WorkDocs:  []store.SAFTWorkingDocument{pf, pfCancelled},
+		WorkDocs:  []store.SAFTWorkingDocument{pf, pfCancelled, cm, cmNext},
 		Movements: []store.SAFTStockMovement{grNamed, gtWalkIn, grAnnulled},
 		Payments:  []store.SAFTPayment{rg},
 	})

@@ -776,6 +776,10 @@ func TestAdminHTMLInvoiceListColumnsUnique(t *testing.T) {
 			t.Fatalf("%s must appear exactly once, got %d", fn, n)
 		}
 	}
+	// Credit note, debit note, receipt and correction all end on the new document.
+	if n := strings.Count(adminHTML, "await showIssuedDocument(res.document_id);"); n != 4 {
+		t.Fatalf("showIssuedDocument used %d times, want 4", n)
+	}
 	if strings.Contains(adminHTML, `id="creditModal"`) || strings.Contains(adminHTML, "prompt(") {
 		t.Fatal("creditModal and prompt() debit path must be removed; use adjustModal only")
 	}

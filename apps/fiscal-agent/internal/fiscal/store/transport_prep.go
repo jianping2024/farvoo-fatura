@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"time"
 
 	"farvoo-fiscal-agent/internal/fiscal/compliance"
 	"farvoo-fiscal-agent/internal/fiscal/domain"
@@ -46,12 +47,20 @@ func (d *DB) PrepareTransport(storeID, docType string, snap domain.SaleSnapshot)
 		return nil, fmt.Errorf("store: transport doc type %q", docType)
 	}
 	var p TransportPrep
-	var taxRegion string
-	err := d.SQL.QueryRow(`SELECT tax_registration_number, legal_name, address_detail, city, postal_code, tax_country_region
+	var taxRegion, tz string
+	err := d.SQL.QueryRow(`SELECT tax_registration_number, legal_name, address_detail, city, postal_code, tax_country_region, timezone
 		FROM taxpayer_settings WHERE store_id = ?`, storeID).
-		Scan(&p.IssuerNIF, &p.IssuerName, &p.IssuerAddr, &p.IssuerCity, &p.IssuerPost, &taxRegion)
+		Scan(&p.IssuerNIF, &p.IssuerName, &p.IssuerAddr, &p.IssuerCity, &p.IssuerPost, &taxRegion, &tz)
 	if err != nil {
 		return nil, fmt.Errorf("store: taxpayer_settings: %w", err)
+	}
+	loc, err := time.LoadLocation(tz)
+	if err != nil {
+		loc = time.FixedZone("Europe/Lisbon", 0)
+	}
+	// Before AT is told: a document refused afterwards would stay known to AT only.
+	if err := d.assertClock(d.SQL, storeID, docType, time.Now().In(loc)); err != nil {
+		return nil, err
 	}
 	var seriesCode, validationCode string
 	var lastNumber int64

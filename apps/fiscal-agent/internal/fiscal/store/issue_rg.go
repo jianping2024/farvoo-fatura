@@ -145,7 +145,7 @@ func (d *DB) issueReceiptInTx(tx *sql.Tx, signer Signer, p IssueRGParams, payMet
 	localNow := p.NowUTC.In(loc)
 	invoiceDate := localNow.Format("2006-01-02")
 	systemEntry := localNow.Format("2006-01-02T15:04:05")
-	if err := assertClockNotBeforeStoreLast(tx, p.StoreID, systemEntry); err != nil {
+	if err := d.assertClock(tx, p.StoreID, "RG", localNow); err != nil {
 		return nil, err
 	}
 
@@ -306,12 +306,8 @@ func (d *DB) issueReceiptInTx(tx *sql.Tx, signer Signer, p IssueRGParams, payMet
 		return nil, err
 	}
 
-	receivedDec, _ := compliance.ParseDecimal(rem.ReceivedGrossTotal)
-	newReceived := compliance.Money2(receivedDec.Add(rgGross))
-	_, err = tx.Exec(`UPDATE invoices SET received_gross_total = ? WHERE id = ?`,
-		newReceived, p.OriginalInvoiceID)
-	if err != nil {
-		return nil, fmt.Errorf("store: update original received: %w", err)
+	if err := refreshInvoiceBalance(tx, p.OriginalInvoiceID); err != nil {
+		return nil, err
 	}
 
 	payloadJSON, err := json.Marshal(printPayload)

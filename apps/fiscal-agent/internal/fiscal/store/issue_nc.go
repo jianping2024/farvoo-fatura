@@ -140,7 +140,7 @@ func (d *DB) IssueNC(ctx context.Context, signer Signer, p IssueNCParams) (*Issu
 	localNow := p.NowUTC.In(loc)
 	invoiceDate := localNow.Format("2006-01-02")
 	systemEntry := localNow.Format("2006-01-02T15:04:05")
-	if err := assertClockNotBeforeStoreLast(tx, p.StoreID, systemEntry); err != nil {
+	if err := d.assertClock(tx, p.StoreID, "NC", localNow); err != nil {
 		return nil, err
 	}
 
@@ -305,15 +305,8 @@ func (d *DB) IssueNC(ctx context.Context, signer Signer, p IssueNCParams) (*Issu
 		return nil, err
 	}
 
-	newCreditedStr := compliance.Money2(newCredited)
-	newStatus := string(domain.DocumentCreditedPartial)
-	if newCredited.Equal(origGross) {
-		newStatus = string(domain.DocumentCreditedFull)
-	}
-	_, err = tx.Exec(`UPDATE invoices SET credited_gross_total = ?, document_status = ? WHERE id = ?`,
-		newCreditedStr, newStatus, p.OriginalInvoiceID)
-	if err != nil {
-		return nil, fmt.Errorf("store: update original: %w", err)
+	if err := refreshInvoiceBalance(tx, p.OriginalInvoiceID); err != nil {
+		return nil, err
 	}
 
 	payloadJSON, err := json.Marshal(printPayload)

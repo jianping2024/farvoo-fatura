@@ -206,9 +206,9 @@ fiscal_products.product_code ◄── invoice_lines.product_code（历史行靠
 
 | 字段 | 取值 |
 |------|------|
-| `document_type` | `FT` `FS` `FR` `NC` `ND` `RG` `PF` `GR` `GT` |
+| `document_type` | `FT` `FS` `FR` `NC` `ND` `RG` `PF` `CM` `GR` `GT` |
 | `series.status` | `PENDING` `ACTIVE` `FAILED` `TERMINATED` |
-| `document_status` | 销售票：`SIGNED` `CREDITED_PARTIAL` `CREDITED_FULL` `DEBITED_PARTIAL` `DEBITED_FULL`；**PF / GR**：`N` `A` `F`；**GT**：仅 `N` `A` |
+| `document_status` | 销售票：`SIGNED` `CREDITED_PARTIAL` `CREDITED_FULL` `DEBITED_PARTIAL` `DEBITED_FULL`；**PF / CM / GR**：`N` `A` `F`；**GT**：仅 `N` `A` |
 | `print_status`（单据） | `NOT_PRINTED` `PENDING` `PROCESSING` `PRINTED` `PRINT_FAILED` `REPRINTED` |
 | `job_status`（任务） | `PENDING` `PROCESSING` `PRINTED` `FAILED_BEFORE_WRITE` `UNKNOWN_AFTER_WRITE` `FAILED` |
 | `print_purpose` | `ORIGINAL` `REPRINT` |
@@ -494,6 +494,7 @@ fiscal_products.product_code ◄── invoice_lines.product_code（历史行靠
 | valid_until | TEXT | 否 | PF 可选有效期 `YYYY-MM-DD` |
 | replaces_invoice_id | TEXT | 否 | 本票替换的已作废原票；唯一（`idx_invoices_replaces`）；仅 `store.CorrectSale` 写 |
 | supply_date | TEXT | 否 | 原交货/服务日期；空 = 与 `invoice_date` 同日 |
+| previous_consulta_id | TEXT | 否 | CM：同一账单的上一张 CM；仅 `store.IssueCM` 写（迁移 027） |
 | ship_from_detail / _city / _postal_code / _country | TEXT | 否 | GR/GT 装货地（结构化，迁移 017）；签发时应用层必填完整葡萄牙地址 |
 | ship_to_detail / _city / _postal_code / _country | TEXT | 否 | GR/GT 卸货地（同上） |
 | ship_from_address / ship_to_address | TEXT | 否 | **仅 017 前旧单据**的全文地址；新单据不写（读回时作 Detail） |
@@ -602,6 +603,18 @@ MVP 不进 SAF-T `DocumentTotals/Payment`。`tendered` / `change_due` 为收银�
 | created_at | TEXT | 是 | UTC |
 
 **唯一写法：** `store.IssueFT` 事务内 `linkProformaInTx`；读者 `ProformaRefForSale` / `SalesForProforma`。见 [`fiscal-pf.zh.md`](fiscal-pf.zh.md)。
+
+### 6.14c2 `invoice_consulta_references`（CM，迁移 027）
+
+| 列 | 类型 | 必填 | 说明 |
+|----|------|------|------|
+| sale_invoice_id | TEXT FK | 是 | → invoices（FT/FS/FR） |
+| consulta_invoice_id | TEXT FK | 是 | → invoices（CM） |
+| created_at | TEXT | 是 | UTC |
+
+主键：前两列。一张发票可引用多张 CM，一张 CM 可被多张发票引用。
+
+**唯一写法：** 开票事务内 `linkConsultasInTx`；读者 `ConsultasForSale`。见 [`fiscal-consulta-de-mesa.zh.md`](fiscal-consulta-de-mesa.zh.md)。
 
 ### 6.14d `invoice_delivery_references`（GR）
 

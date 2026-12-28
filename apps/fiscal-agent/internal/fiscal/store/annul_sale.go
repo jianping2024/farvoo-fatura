@@ -17,11 +17,15 @@ import (
 	"github.com/shopspring/decimal"
 )
 
-// ErrSaleAnnulNotAllowed: not a sale document (FT/FS/FR), or already annulled.
-var ErrSaleAnnulNotAllowed = errors.New("store: sale annulment not allowed")
+// ErrAnnulNotAllowed: not an invoice, credit or debit note or receipt, or already annulled.
+var ErrAnnulNotAllowed = errors.New("store: annulment not allowed")
 
-// ErrSaleHasNotes: a credit or debit note already corrects the document, so it must stay valid.
+// ErrSaleHasNotes: a valid credit or debit note corrects the document and must be annulled first
+// (Despacho 8632/2014, 3.3.8).
 var ErrSaleHasNotes = errors.New("store: sale has credit or debit notes")
+
+// ErrCreditReinvoiced: what the credit note gave back was invoiced again, so it must stay valid.
+var ErrCreditReinvoiced = errors.New("store: the credited sale was invoiced again")
 
 // replacedDocument is the annulled document a new one replaces. Date is the original day of the
 // goods or services (for a receipt: of the payment), which a correction does not move.
@@ -36,8 +40,8 @@ type saleCorrection struct {
 	total    compliance.DocumentMoney
 }
 
-// AnnulSaleParams is input for AnnulSale (validated by service.AnnulSale).
-type AnnulSaleParams struct {
+// AnnulParams is input for AnnulIssued (validated by service.AnnulIssued).
+type AnnulParams struct {
 	StoreID    string
 	RequestID  string
 	DocumentID string
@@ -46,10 +50,11 @@ type AnnulSaleParams struct {
 	NowUTC     time.Time
 }
 
-// AnnulSale is the ONLY write path that annuls a sale document (FT/FS/FR) without replacing it: the
-// sale did not happen. Its receipts go with it, and its PF and GRs may be invoiced again. Nothing
-// signed changes: number, hash, QR and amounts stay as issued.
-func (d *DB) AnnulSale(_ context.Context, p AnnulSaleParams) (*IssueRecord, error) {
+// AnnulIssued is the ONLY write path that annuls an invoice (FT/FS/FR), a credit or debit note or a
+// receipt issued by mistake, without replacing it. The receipts of an invoice go with it and its PF, CMs
+// and GRs may be invoiced again; after a note or receipt the invoice is as if it was never issued.
+// Nothing signed changes: number, hash, QR and amounts stay as issued.
+func (d *DB) AnnulIssued(_ context.Context, p AnnulParams) (*IssueRecord, error) {
 	if p.NowUTC.IsZero() {
 		p.NowUTC = time.Now().UTC()
 	}
@@ -57,7 +62,7 @@ func (d *DB) AnnulSale(_ context.Context, p AnnulSaleParams) (*IssueRecord, erro
 		DocumentID string `json:"document_id"`
 		Reason     string `json:"reason"`
 	}{p.DocumentID, p.Reason})
-	businessKey := p.StoreID + "|annul-sale|" + p.DocumentID
+	businessKey := p.StoreID + "|annul|" + p.DocumentID
 
 	tx, err := d.SQL.Begin()
 	if err != nil {
@@ -67,7 +72,7 @@ func (d *DB) AnnulSale(_ context.Context, p AnnulSaleParams) (*IssueRecord, erro
 	if rec, hit, err := d.lookupIdempotency(tx, p.StoreID, p.RequestID, businessKey, payloadHash); err != nil || hit {
 		return rec, err
 	}
-	statusAt, err := annulSaleInTx(tx, p)
+	statusAt, err := d.annulInTx(tx, p)
 	if err != nil {
 		return nil, err
 	}
@@ -87,18 +92,30 @@ func (d *DB) AnnulSale(_ context.Context, p AnnulSaleParams) (*IssueRecord, erro
 	return rec, tx.Commit()
 }
 
-// annulSaleInTx is the ONLY status write to A for a sale document and its receipts. It returns the
-// local time of the change.
-func annulSaleInTx(tx *sql.Tx, p AnnulSaleParams) (string, error) {
+// annulInTx is the ONLY status write to A for an invoice with its receipts, a note or a receipt. It
+// returns the local time of the change.
+func (d *DB) annulInTx(tx *sql.Tx, p AnnulParams) (string, error) {
 	orig, err := loadOriginalInvoice(tx, p.StoreID, p.DocumentID)
 	if err != nil {
 		return "", err
 	}
-	if !domain.IsSaleDocumentType(domain.DocumentType(orig.DocType)) || orig.DocStatus == string(domain.WorkStatusAnnulled) {
-		return "", ErrSaleAnnulNotAllowed
+	docType := domain.DocumentType(orig.DocType)
+	if !domain.IsAnnullableIssuedType(docType) || orig.DocStatus == string(domain.WorkStatusAnnulled) {
+		return "", ErrAnnulNotAllowed
 	}
 	if orig.DocStatus != string(domain.DocumentSigned) {
 		return "", ErrSaleHasNotes
+	}
+	invoiceID := p.DocumentID // whose balance changes
+	if !domain.IsSaleDocumentType(docType) {
+		if invoiceID, err = correctedInvoice(tx, p.DocumentID); err != nil {
+			return "", err
+		}
+	}
+	if docType == domain.DocumentNC {
+		if err := refuseIfReinvoiced(tx, orig, invoiceID); err != nil {
+			return "", err
+		}
 	}
 	var tz string
 	if err := tx.QueryRow(`SELECT timezone FROM taxpayer_settings WHERE store_id = ?`, p.StoreID).Scan(&tz); err != nil {
@@ -109,41 +126,134 @@ func annulSaleInTx(tx *sql.Tx, p AnnulSaleParams) (string, error) {
 		loc = time.FixedZone("Europe/Lisbon", 0)
 	}
 	statusAt := p.NowUTC.In(loc).Format("2006-01-02T15:04:05")
-	if err := assertClockNotBeforeStoreLast(tx, p.StoreID, statusAt); err != nil {
+	if err := d.assertClock(tx, p.StoreID, "", p.NowUTC.In(loc)); err != nil {
 		return "", err
 	}
 
-	const saleAndReceipts = ` IN (SELECT ?1 UNION SELECT receipt_invoice_id FROM invoice_receipt_references WHERE original_invoice_id = ?1)`
 	if _, err := tx.Exec(`UPDATE invoices SET document_status = 'A', status_reason = ?2, status_changed_at = ?3, status_source_id = ?4
-		WHERE document_status = 'SIGNED' AND id`+saleAndReceipts, p.DocumentID, p.Reason, statusAt, p.OperatorID); err != nil {
-		return "", fmt.Errorf("store: annul sale: %w", err)
+		WHERE document_status = 'SIGNED' AND id`+documentAndReceipts, p.DocumentID, p.Reason, statusAt, p.OperatorID); err != nil {
+		return "", fmt.Errorf("store: annul %s: %w", docType, err)
 	}
-	if _, err := tx.Exec(`UPDATE invoices SET received_gross_total = '0.00' WHERE id = ?`, p.DocumentID); err != nil {
+	if err := refreshInvoiceBalance(tx, invoiceID); err != nil {
 		return "", err
 	}
-	// A copy still waiting for the printer must not come out as a valid document.
-	if _, err := tx.Exec(`UPDATE local_print_jobs SET job_status = 'FAILED', last_error = 'document annulled', updated_at = ?2
-		WHERE job_status = 'PENDING' AND invoice_id`+saleAndReceipts, p.DocumentID, p.NowUTC.Format(time.RFC3339)); err != nil {
+	// "One full note per invoice" counts valid notes only (correctiveBusinessKey).
+	if _, err := tx.Exec(`UPDATE idempotency_keys SET business_key = business_key || '|annulled|' || invoice_id
+		WHERE invoice_id = ? AND business_key LIKE '%|full'`, p.DocumentID); err != nil {
 		return "", err
 	}
-	if _, err := tx.Exec(`UPDATE invoices SET print_status = 'NOT_PRINTED' WHERE print_status = 'PENDING' AND id`+saleAndReceipts, p.DocumentID); err != nil {
-		return "", err
-	}
-	return statusAt, nil
+	return statusAt, dropWaitingCopies(tx, p.DocumentID, p.NowUTC.Format(time.RFC3339))
 }
 
-// releaseSaleSources returns the PF and GRs of an annulled sale to "not invoiced", unless another
+// correctedInvoice returns the invoice a note corrects or a receipt settles.
+func correctedInvoice(tx *sql.Tx, documentID string) (string, error) {
+	var id string
+	err := tx.QueryRow(`SELECT original_invoice_id FROM invoice_receipt_references WHERE receipt_invoice_id = ?1
+		UNION SELECT r.original_invoice_id FROM invoice_line_references r
+			JOIN invoice_lines il ON il.id = r.credit_line_id WHERE il.invoice_id = ?1`, documentID).Scan(&id)
+	if err != nil {
+		return "", fmt.Errorf("store: invoice of note or receipt %s: %w", documentID, err)
+	}
+	return id, nil
+}
+
+// refreshInvoiceBalance is the ONLY writer of what notes and receipts did to an invoice: the credited,
+// debited and received totals, and the status that follows from them. Annulled documents do not count.
+func refreshInvoiceBalance(tx *sql.Tx, invoiceID string) error {
+	rows, err := tx.Query(`SELECT document_type, gross_total FROM invoices WHERE document_status <> 'A' AND id IN (
+		SELECT receipt_invoice_id FROM invoice_receipt_references WHERE original_invoice_id = ?1
+		UNION SELECT il.invoice_id FROM invoice_line_references r
+			JOIN invoice_lines il ON il.id = r.credit_line_id WHERE r.original_invoice_id = ?1)`, invoiceID)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	sums := map[domain.DocumentType]decimal.Decimal{}
+	for rows.Next() {
+		var docType domain.DocumentType
+		var gross decimal.Decimal
+		if err := rows.Scan(&docType, &gross); err != nil {
+			return err
+		}
+		sums[docType] = sums[docType].Add(gross)
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	rows.Close()
+
+	var gross decimal.Decimal
+	if err := tx.QueryRow(`SELECT gross_total FROM invoices WHERE id = ?`, invoiceID).Scan(&gross); err != nil {
+		return err
+	}
+	status := domain.DocumentSigned
+	switch credited := sums[domain.DocumentNC]; {
+	case credited.IsPositive() && credited.Equal(gross):
+		status = domain.DocumentCreditedFull
+	case credited.IsPositive():
+		status = domain.DocumentCreditedPartial
+	case sums[domain.DocumentND].IsPositive(): // no "full": a debit note has no ceiling
+		status = domain.DocumentDebitedPartial
+	}
+	if _, err := tx.Exec(`UPDATE invoices SET credited_gross_total = ?, debited_gross_total = ?, received_gross_total = ?,
+		document_status = CASE document_status WHEN 'A' THEN 'A' ELSE ? END WHERE id = ?`,
+		compliance.Money2(sums[domain.DocumentNC]), compliance.Money2(sums[domain.DocumentND]), compliance.Money2(sums[domain.DocumentRG]),
+		string(status), invoiceID); err != nil {
+		return fmt.Errorf("store: update invoice balance: %w", err)
+	}
+	return nil
+}
+
+// refuseIfReinvoiced keeps a credit note valid when a later sale from the same PF, CM or GR invoices
+// what the note gave back: without the note the customer would be charged twice.
+func refuseIfReinvoiced(tx *sql.Tx, note *origInvoiceRow, saleID string) error {
+	credited, err := compliance.ParseDecimal(note.GrossTotal)
+	if err != nil {
+		return err
+	}
+	for docType, src := range saleSources {
+		ids, err := queryStrings(tx, `SELECT r.`+src.column+` FROM `+src.table+` r WHERE r.sale_invoice_id = ?1
+			AND EXISTS (SELECT 1 FROM `+src.table+` o JOIN invoices s ON s.id = o.sale_invoice_id
+				WHERE o.`+src.column+` = r.`+src.column+` AND s.id <> ?1 AND s.document_status <> 'A'
+				AND s.rowid > (SELECT rowid FROM invoices WHERE id = ?2))`, saleID, note.ID)
+		if err != nil {
+			return err
+		}
+		for _, id := range ids {
+			share, err := loadInvoicedShare(tx, docType, id)
+			if err != nil {
+				return err
+			}
+			if share.Invoiced.Add(credited).GreaterThan(share.Total) {
+				return ErrCreditReinvoiced
+			}
+		}
+	}
+	return nil
+}
+
+// documentAndReceipts selects a document (?1) and, for a sale, its receipts.
+const documentAndReceipts = ` IN (SELECT ?1 UNION SELECT receipt_invoice_id FROM invoice_receipt_references WHERE original_invoice_id = ?1)`
+
+// dropWaitingCopies keeps a copy still waiting for the printer from coming out as a valid document.
+func dropWaitingCopies(tx *sql.Tx, documentID, nowRFC string) error {
+	if _, err := tx.Exec(`UPDATE local_print_jobs SET job_status = 'FAILED', last_error = 'document annulled', updated_at = ?2
+		WHERE job_status = 'PENDING' AND invoice_id`+documentAndReceipts, documentID, nowRFC); err != nil {
+		return err
+	}
+	_, err := tx.Exec(`UPDATE invoices SET print_status = 'NOT_PRINTED' WHERE print_status = 'PENDING' AND id`+documentAndReceipts, documentID)
+	return err
+}
+
+// releaseSaleSources returns the PF, CMs and GRs of an annulled sale to "not invoiced", unless another
 // valid document still invoices them. The links stay as history.
 func releaseSaleSources(tx *sql.Tx, saleID, statusAt, operatorID string) error {
-	for _, link := range []struct{ table, source string }{
-		{"invoice_proforma_references", "proforma_invoice_id"},
-		{"invoice_delivery_references", "delivery_invoice_id"},
-	} {
+	for _, link := range saleSources {
 		if _, err := tx.Exec(`UPDATE invoices SET document_status = 'N', status_changed_at = ?2, status_source_id = ?3
 			WHERE document_status = 'F'
-			AND id IN (SELECT `+link.source+` FROM `+link.table+` WHERE sale_invoice_id = ?1)
+			AND id IN (SELECT `+link.column+` FROM `+link.table+` WHERE sale_invoice_id = ?1)
 			AND NOT EXISTS (SELECT 1 FROM `+link.table+` r JOIN invoices s ON s.id = r.sale_invoice_id
-				WHERE r.`+link.source+` = invoices.id AND s.document_status <> 'A')`, saleID, statusAt, operatorID); err != nil {
+				WHERE r.`+link.column+` = invoices.id AND s.document_status <> 'A')`, saleID, statusAt, operatorID); err != nil {
 			return fmt.Errorf("store: release %s: %w", link.table, err)
 		}
 	}
@@ -152,7 +262,7 @@ func releaseSaleSources(tx *sql.Tx, saleID, statusAt, operatorID string) error {
 
 // CorrectSaleParams is input for CorrectSale (validated by service.CorrectSale).
 type CorrectSaleParams struct {
-	AnnulSaleParams
+	AnnulParams
 	Buyer               domain.CustomerInput // from domain.ApplyBuyer
 	StationID           string
 	FiscalTerminalID    string
@@ -193,7 +303,7 @@ func (d *DB) CorrectSale(_ context.Context, signer Signer, p CorrectSaleParams) 
 	if err != nil {
 		return nil, err
 	}
-	if _, err := annulSaleInTx(tx, p.AnnulSaleParams); err != nil {
+	if _, err := d.annulInTx(tx, p.AnnulParams); err != nil {
 		return nil, err
 	}
 	rec, err := d.issueSaleInTx(tx, signer, sale, payloadHash, businessKey)
@@ -219,7 +329,7 @@ func loadSaleToCorrect(tx *sql.Tx, p CorrectSaleParams) (IssueParams, error) {
 	}
 	docType := domain.DocumentType(orig.DocType)
 	if !domain.IsSaleDocumentType(docType) {
-		return IssueParams{}, ErrSaleAnnulNotAllowed
+		return IssueParams{}, ErrAnnulNotAllowed
 	}
 	old, err := loadOriginalCustomer(tx, p.DocumentID)
 	if err != nil {
@@ -265,10 +375,14 @@ func loadSaleToCorrect(tx *sql.Tx, p CorrectSaleParams) (IssueParams, error) {
 	if err != nil {
 		return IssueParams{}, err
 	}
+	consultas, err := queryStrings(tx, `SELECT consulta_invoice_id FROM invoice_consulta_references WHERE sale_invoice_id = ? ORDER BY rowid`, orig.ID)
+	if err != nil {
+		return IssueParams{}, err
+	}
 	return IssueParams{
 		StoreID: p.StoreID, RequestID: p.RequestID, DocType: docType, Snapshot: snap, OperatorID: p.OperatorID,
 		StationID: p.StationID, FiscalTerminalID: p.FiscalTerminalID, FiscalTerminalLabel: p.FiscalTerminalLabel,
-		InvoiceLocale: p.InvoiceLocale, ProformaID: strings.Join(proformas, ""), DeliveryNoteIDs: deliveries,
+		InvoiceLocale: p.InvoiceLocale, ProformaID: strings.Join(proformas, ""), DeliveryNoteIDs: deliveries, ConsultaIDs: consultas,
 		NowUTC: p.NowUTC, correction: fix,
 	}, nil
 }
@@ -370,7 +484,7 @@ func queryStrings(tx *sql.Tx, query string, args ...any) ([]string, error) {
 	return out, rows.Err()
 }
 
-// LoadSaleCorrectionState fills what the detail page says about annulment, for sale documents and
+// LoadSaleCorrectionState fills what the detail page says about annulment, for invoices, notes and
 // receipts: whether it is possible, why and when it happened, and the numbers on either side.
 func (d *DB) LoadSaleCorrectionState(det *InvoiceDetail) error {
 	var date string
@@ -382,7 +496,7 @@ func (d *DB) LoadSaleCorrectionState(det *InvoiceDetail) error {
 	if err != nil {
 		return err
 	}
-	if domain.IsSaleDocumentType(det.DocumentType) {
+	if domain.IsAnnullableIssuedType(det.DocumentType) {
 		det.CanAnnul = det.DocumentStatus == domain.DocumentSigned
 		det.AnnulBlockedByNote = !det.CanAnnul && det.DocumentStatus != domain.WorkStatusAnnulled
 	}

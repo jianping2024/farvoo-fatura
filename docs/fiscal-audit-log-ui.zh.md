@@ -79,6 +79,10 @@
 | `OPERATOR_ACTIVATE` | ✓ | ✓ | 启用开票员 |
 | `OPERATOR_DEACTIVATE` | ✓ | ✓ | 停用开票员 |
 | `EXPORT_SAFT` | ✓ | ✓ | 导出 SAF-T |
+| `SALE_ANNUL` | ✓ | ✓ | 作废发票（FT / FS / FR） |
+| `SALE_CORRECT` | ✓ | ✓ | 更正并重开发票 |
+| `DOCUMENT_ANNUL` | ✓ | ✓ | 作废其他单据（NC / ND / RG / PF / CM / GR / GT）；记单号和原因，重复请求不再记 |
+| `CLOCK_CONFIRM` | ✓ | ✓ | 操作人确认主机时间正确；记原因、主机时间、最后一张单据时间、网络时间 |
 | `fiscal_db_backup` | ✓ | ✗ | 备份税务库 |
 | `prepare_machine_swap` | ✓ | ✗ | 换机准备 |
 | `series_integrity_failed` | ✓ | ✗ | 系列校验失败 |

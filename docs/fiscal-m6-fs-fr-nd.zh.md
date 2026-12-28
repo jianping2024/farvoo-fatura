@@ -16,7 +16,7 @@
 | 票号行前缀 | 唯一 `documentNoPrefix`：FT=`Fatura No.:`；FS/FR/NC/ND=种类名+`:`（无额外 No.） |
 | ND 借记 | 唯一写路径：`service.IssueDebitNote` → `store.IssueND`；API `POST /local/v1/fiscal-documents/{id}/debit-notes` |
 | 可借记原票 | **FT / FS / FR**；状态 `SIGNED` / `DEBITED_PARTIAL` / 历史 `DEBITED_FULL` |
-| 累计借记 | 原票 `debited_gross_total` 累加；任一次 ND 后状态均为 `DEBITED_PARTIAL`（**不以原票 gross 为上限**，可继续借记） |
+| 累计借记 | 原票 `debited_gross_total` 累加；任一次 ND 后状态均为 `DEBITED_PARTIAL`（可以超过原票 gross；累计超过时返回 `debit_over_original`，操作人确认后以 `confirm_over_original: true` 重发才开出） |
 | 权限 | P0 复用 `operators.can_issue_nc`（Admin 文案「NC / ND」） |
 | SAF-T | 同月 **FT + NC + ND + FS + FR** 进入同一 XML；ND 行引用同 NC（`invoice_line_references`） |
 | Admin ND | 与 NC **同一** `openAdjustModal`；默认 **按行**；纠正金额可大于原行/原票；详情原票回链 |

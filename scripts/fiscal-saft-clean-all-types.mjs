@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Clean full-document-type SAF-T UAT on a fresh mock DB (no pkill, no AT burn).
- * Issues FT/FS/FR/NC/ND/PF/RG/GR/GT → export SAF-T → assert VALID + XSD.
+ * Issues FT/FS/FR/NC/ND/PF/CM/RG/GR/GT → export SAF-T → assert VALID + XSD.
  */
 import { spawn } from 'node:child_process';
 import { mkdirSync, rmSync, existsSync, readFileSync } from 'node:fs';
@@ -82,7 +82,7 @@ async function setup() {
   }));
   for (const [docType, suffix] of [
     ['FT', 'FT01'], ['FS', 'FS01'], ['FR', 'FR01'], ['NC', 'NC01'], ['ND', 'ND01'],
-    ['PF', 'PF01'], ['RG', 'RG01'], ['GR', 'GR01'], ['GT', 'GT01'],
+    ['PF', 'PF01'], ['CM', 'CM01'], ['RG', 'RG01'], ['GR', 'GR01'], ['GT', 'GT01'],
   ]) {
     await uatCmd('req', 'POST', '/local/v1/setup/series/register', '--body', JSON.stringify({
       series_code: `${docType}${year}CLN${suffix}`, document_type: docType, fiscal_year: year,
@@ -196,6 +196,17 @@ async function main() {
   } catch (e) { record('issue-PF', false, String(e)); }
 
   try {
+    issued.cm = await issueManual({
+      request_id: `cln-cm-${stamp}`, document_type: 'CM', lines: [line('Jantar', '35.00')],
+    });
+    const paid = await issueManual({
+      request_id: `cln-cm-fs-${stamp}`, document_type: 'FS', payment_method: 'CASH',
+      lines: [line('Jantar', '35.00')], consulta_ids: [issued.cm.document_id],
+    });
+    record('issue-CM', issued.cm.document_type === 'CM' && paid.document_type === 'FS', issued.cm.invoice_no);
+  } catch (e) { record('issue-CM', false, String(e)); }
+
+  try {
     // hang-account FT then RG receipt
     issued.ftHang = await issueManual({
       request_id: `cln-fthang-${stamp}`, document_type: 'FT',
@@ -256,6 +267,7 @@ async function main() {
       NC: '<InvoiceType>NC</InvoiceType>',
       ND: '<InvoiceType>ND</InvoiceType>',
       PF: '<WorkType>PF</WorkType>',
+      CM: '<WorkType>CM</WorkType>',
       GR: '<MovementType>GR</MovementType>',
       GT: '<MovementType>GT</MovementType>',
       RG: '<PaymentType>RG</PaymentType>',
