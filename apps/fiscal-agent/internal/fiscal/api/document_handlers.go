@@ -230,6 +230,8 @@ func handleGetFiscalDocument(w http.ResponseWriter, r *http.Request, deps Handle
 	}
 	if detail.Customer != nil {
 		out["customer"] = detail.Customer
+		out["buyer_details_missing"] = detail.BuyerDetailsMissing
+		out["buyer_is_business"] = detail.BuyerIsBusiness
 	}
 	if len(detail.ItemLines) > 0 {
 		out["item_lines"] = detail.ItemLines
@@ -483,6 +485,10 @@ func handleCorrectSale(w http.ResponseWriter, r *http.Request, deps HandlerDeps)
 		Reason       string `json:"reason"`
 		CustomerNIF  string `json:"customer_nif"`
 		CustomerName string `json:"customer_name"`
+		Address      string `json:"customer_address"`
+		City         string `json:"customer_city"`
+		PostalCode   string `json:"customer_postal_code"`
+		Business     bool   `json:"recipient_is_vat_payer"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeErr(w, http.StatusBadRequest, "bad_json", err.Error())
@@ -501,7 +507,9 @@ func handleCorrectSale(w http.ResponseWriter, r *http.Request, deps HandlerDeps)
 		AnnulRequest: domain.AnnulRequest{
 			StoreID: deps.StoreID, RequestID: body.RequestID, DocumentID: r.PathValue("documentId"), OperatorID: id, Reason: body.Reason,
 		},
-		CustomerNIF: body.CustomerNIF, CustomerName: body.CustomerName, StationID: body.StationID,
+		Buyer: domain.Buyer{NIF: body.CustomerNIF, Name: body.CustomerName,
+			Address: domain.Address{Detail: body.Address, City: body.City, PostalCode: body.PostalCode}, Business: body.Business},
+		StationID:        body.StationID,
 		FiscalTerminalID: termID, FiscalTerminalLabel: termLabel,
 	})
 	if err != nil {

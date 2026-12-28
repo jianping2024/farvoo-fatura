@@ -64,15 +64,15 @@ func (d *DB) UpsertLocalCustomer(in LocalCustomerInput) (*CustomerRow, error) {
 	name := domain.BuyerName(tax, in.CompanyName)
 	addr := strings.TrimSpace(in.AddressDetail)
 	if addr == "" {
-		addr = "Desconhecido"
+		addr = domain.Unknown
 	}
 	city := strings.TrimSpace(in.City)
 	if city == "" {
-		city = "Desconhecido"
+		city = domain.Unknown
 	}
 	postal := strings.TrimSpace(in.PostalCode)
 	if postal == "" {
-		postal = "Desconhecido"
+		postal = domain.Unknown
 	}
 	country := strings.TrimSpace(in.Country)
 	if country == "" {
@@ -188,4 +188,26 @@ func (d *DB) ensureCustomerIDTx(tx *sql.Tx, c domain.CustomerInput) (string, err
 		return "", err
 	}
 	return id, nil
+}
+
+// completeCustomerTx keeps the name and address of a sale for the next one. It only fills in what the
+// customer list did not know: changing a customer is done on the customers page.
+func completeCustomerTx(tx *sql.Tx, id string, c domain.CustomerInput) error {
+	if id == consumidorFinalID {
+		return nil
+	}
+	now := time.Now().UTC().Format(time.RFC3339)
+	if c.CompanyName != c.TaxID {
+		if _, err := tx.Exec(`UPDATE customers SET company_name = ?, updated_at = ? WHERE id = ? AND company_name = customer_tax_id`,
+			c.CompanyName, now, id); err != nil {
+			return err
+		}
+	}
+	if a := c.Address(); a.Detail != "" && a.City != "" && a.PostalCode != "" {
+		if _, err := tx.Exec(`UPDATE customers SET address_detail = ?, city = ?, postal_code = ?, country = ?, updated_at = ?
+			WHERE id = ? AND ? IN (address_detail, city, postal_code)`, a.Detail, a.City, a.PostalCode, a.Country, now, id, domain.Unknown); err != nil {
+			return err
+		}
+	}
+	return nil
 }

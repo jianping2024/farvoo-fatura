@@ -42,7 +42,7 @@ func (s *FiscalService) AnnulIssued(ctx context.Context, req domain.AnnulRequest
 	return issueResult(rec), nil
 }
 
-// CorrectSale is the ONLY orchestration entry to fix a wrong NIF or name on an issued FT, FS or FR:
+// CorrectSale is the ONLY orchestration entry to fix a wrong NIF, name or address on an issued FT, FS or FR:
 // the document is annulled and the same sale is issued again to the right buyer, or nothing changes.
 func (s *FiscalService) CorrectSale(ctx context.Context, req domain.CorrectSaleRequest) (*domain.IssueResult, error) {
 	p, err := s.annulParams(req.AnnulRequest)
@@ -50,10 +50,10 @@ func (s *FiscalService) CorrectSale(ctx context.Context, req domain.CorrectSaleR
 		return nil, err
 	}
 	var sale domain.SaleSnapshot
-	if err := domain.ApplyBuyer(&sale, req.CustomerNIF, req.CustomerName); err != nil {
+	if err := domain.ApplyBuyer(&sale, req.Buyer); err != nil {
 		return nil, err
 	}
-	if sale.Customer.CompanyName, err = domain.ValidateSAFTText("customer.company_name", sale.Customer.CompanyName, 1, domain.SAFTMaxCompanyName); err != nil {
+	if sale.Customer, err = sale.Customer.ValidateSAFTText("customer"); err != nil {
 		return nil, err
 	}
 	sig, err := s.ensureSigner()
@@ -61,7 +61,7 @@ func (s *FiscalService) CorrectSale(ctx context.Context, req domain.CorrectSaleR
 		return nil, err
 	}
 	rec, err := s.db.CorrectSale(ctx, sig, store.CorrectSaleParams{
-		AnnulParams: p, Buyer: sale.Customer, StationID: req.StationID,
+		AnnulParams: p, Buyer: sale.Customer, BuyerIsBusiness: req.Buyer.Business, StationID: req.StationID,
 		FiscalTerminalID: req.FiscalTerminalID, FiscalTerminalLabel: req.FiscalTerminalLabel, InvoiceLocale: s.invoiceLocale(),
 	})
 	if err != nil {

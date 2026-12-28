@@ -144,6 +144,7 @@ async function main() {
     issued.ft = await issueManual({
       request_id: `cln-ft-${stamp}`, document_type: 'FT',
       customer_nif: '509442013', customer_name: 'Cliente Conta',
+      customer_address: 'Rua do Cliente 5', customer_city: 'Porto', customer_postal_code: '4000-001',
       payment_method: 'CARD',
       lines: [
         line('Cafe', '0.85', '13.00'),
@@ -167,6 +168,7 @@ async function main() {
     issued.fr = await issueManual({
       request_id: `cln-fr-${stamp}`, document_type: 'FR',
       customer_nif: '509442013', customer_name: 'Cliente Conta',
+      customer_address: 'Rua do Cliente 5', customer_city: 'Porto', customer_postal_code: '4000-001',
       payment_method: 'CASH', lines: [line('Menu FR', '15.00')],
     });
     record('issue-FR', issued.fr.document_type === 'FR', issued.fr.invoice_no);
@@ -190,6 +192,7 @@ async function main() {
     issued.pf = await issueManual({
       request_id: `cln-pf-${stamp}`, document_type: 'PF',
       customer_nif: '509442013', customer_name: 'Cliente Conta',
+      customer_address: 'Rua do Cliente 5', customer_city: 'Porto', customer_postal_code: '4000-001',
       lines: [line('Banquete', '50.00')],
     });
     record('issue-PF', issued.pf.document_type === 'PF', issued.pf.invoice_no);
@@ -211,6 +214,7 @@ async function main() {
     issued.ftHang = await issueManual({
       request_id: `cln-fthang-${stamp}`, document_type: 'FT',
       customer_nif: '509442013', customer_name: 'Cliente Conta',
+      customer_address: 'Rua do Cliente 5', customer_city: 'Porto', customer_postal_code: '4000-001',
       payment_method: 'ACCOUNT',
       lines: [line('Conta', '40.00')],
     });

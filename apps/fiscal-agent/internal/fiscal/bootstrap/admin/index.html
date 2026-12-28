@@ -901,6 +901,23 @@
                   <input id="invName" autocomplete="off" placeholder="Consumidor Final（票面购方）" data-i18n="buyer.name_ph" data-i18n-attr="placeholder" />
                 </div>
               </div>
+              <div id="invAddrFields" class="hidden">
+                <div class="field hidden" id="invBusinessWrap">
+                  <label class="check-row" style="display:flex;align-items:center;gap:0.5rem;cursor:pointer">
+                    <input type="checkbox" id="invBusiness" />
+                    <span data-i18n="buyer.business">客人用于营业</span>
+                  </label>
+                </div>
+                <div class="field">
+                  <label for="invAddr" id="invAddrLabel" data-i18n="buyer.address">购方地址</label>
+                  <input id="invAddr" autocomplete="off" data-i18n="gr.street_ph" data-i18n-attr="placeholder" placeholder="街道门牌" />
+                  <span class="hint" id="invAddrHint" data-i18n="buyer.address_hint">公司或用于营业的客人，最好填名称和地址；没报也可以直接开票</span>
+                </div>
+                <div class="split">
+                  <div class="field"><label for="invAddrCity" data-i18n="gr.customer_city">城市</label><input id="invAddrCity" autocomplete="off" /></div>
+                  <div class="field"><label for="invAddrPostal" data-i18n="gr.customer_postal">邮编</label><input id="invAddrPostal" autocomplete="off" placeholder="1000-001" /></div>
+                </div>
+              </div>
               <div class="field hidden" id="invGrLinkWrap">
                 <label data-i18n="ft.link_gr">挂发货单（可选）</label>
                 <div id="invGrLinked"></div>
@@ -914,14 +931,6 @@
                     <option value="customer" data-i18n="gt.purpose.customer">外送客户</option>
                   </select>
                   <p class="hint" id="gtPurposeHint"></p>
-                </div>
-                <div class="field">
-                  <label data-i18n="gr.addr.role.customer">收货地址</label>
-                  <input id="invGrAddress" data-i18n="gr.street_ph" data-i18n-attr="placeholder" placeholder="街道门牌" />
-                </div>
-                <div class="split">
-                  <div class="field"><label data-i18n="gr.customer_city">城市</label><input id="invGrCity" /></div>
-                  <div class="field"><label data-i18n="gr.customer_postal">邮编</label><input id="invGrPostal" /></div>
                 </div>
                 <div class="field">
                   <label data-i18n="gr.addr.role.ship_from">装货地</label>
@@ -1086,6 +1095,14 @@
             <div class="field"><label>NIF</label><input id="cNif" placeholder="123456789" /></div>
             <div class="field"><label data-i18n="common.name">名称</label><input id="cName" placeholder="Cliente Demo" /></div>
           </div>
+          <div class="field">
+                  <label for="cAddr" data-i18n="buyer.address">购方地址</label>
+                  <input id="cAddr" autocomplete="off" data-i18n="gr.street_ph" data-i18n-attr="placeholder" placeholder="街道门牌" />
+                </div>
+                <div class="split">
+                  <div class="field"><label for="cAddrCity" data-i18n="gr.customer_city">城市</label><input id="cAddrCity" autocomplete="off" /></div>
+                  <div class="field"><label for="cAddrPostal" data-i18n="gr.customer_postal">邮编</label><input id="cAddrPostal" autocomplete="off" placeholder="1000-001" /></div>
+                </div>
           <div class="actions">
             <button type="button" id="btnSaveCustomer" data-i18n="common.save">保存</button>
             <button type="button" class="secondary" id="btnCancelCustomer" data-i18n="common.cancel">取消</button>
@@ -1103,7 +1120,7 @@
           </div>
           <div class="table-scroll">
             <table class="list-table">
-              <thead><tr><th>NIF</th><th data-i18n="common.name">名称</th><th class="col-actions"></th></tr></thead>
+              <thead><tr><th>NIF</th><th data-i18n="common.name">名称</th><th data-i18n="buyer.address">购方地址</th><th class="col-actions"></th></tr></thead>
               <tbody id="customersTbody"></tbody>
             </table>
           </div>
@@ -1624,6 +1641,23 @@
         <p class="hint hidden" id="correctSaftHint" data-i18n="annul.saft_exported">这张票所在月份的 SAF-T 已经导出过。作废后请重新导出该月 SAF-T，如已提交税务局，请按税务局的流程更正。</p>
         <div class="field"><label for="correctNif" data-i18n="buyer.nif">购方 NIF</label><input id="correctNif" inputmode="numeric" autocomplete="off" data-i18n="buyer.nif_ph" data-i18n-attr="placeholder" /></div>
         <div class="field"><label for="correctName" data-i18n="buyer.name">购方名称</label><input id="correctName" autocomplete="off" /></div>
+        <div id="correctAddrFields">
+                <div class="field hidden" id="correctBusinessWrap">
+                  <label class="check-row" style="display:flex;align-items:center;gap:0.5rem;cursor:pointer">
+                    <input type="checkbox" id="correctBusiness" />
+                    <span data-i18n="buyer.business">客人用于营业</span>
+                  </label>
+                </div>
+                <div class="field">
+                  <label for="correctAddr" data-i18n="buyer.address">购方地址</label>
+                  <input id="correctAddr" autocomplete="off" data-i18n="gr.street_ph" data-i18n-attr="placeholder" placeholder="街道门牌" />
+                  <span class="hint" id="correctAddrHint" data-i18n="buyer.address_hint">公司或用于营业的客人，最好填名称和地址；没报也可以直接开票</span>
+                </div>
+                <div class="split">
+                  <div class="field"><label for="correctAddrCity" data-i18n="gr.customer_city">城市</label><input id="correctAddrCity" autocomplete="off" /></div>
+                  <div class="field"><label for="correctAddrPostal" data-i18n="gr.customer_postal">邮编</label><input id="correctAddrPostal" autocomplete="off" placeholder="1000-001" /></div>
+                </div>
+        </div>
         <div class="field"><label for="correctReason" data-i18n="correct.reason">更正原因</label><input id="correctReason" maxlength="50" autocomplete="off" placeholder="NIF do cliente errado" /></div>
       </div>
       <div class="sheet-foot">
@@ -3017,6 +3051,8 @@
       invoiceDetailRow(FiscalAdminI18n.t('col.doc_no'), inv.invoice_no) +
       invoiceDetailRow(FiscalAdminI18n.t('buyer.nif'), inv.customer_tax_id) +
       invoiceDetailRow(FiscalAdminI18n.t('buyer.name'), inv.customer_name) +
+      invoiceDetailRow(FiscalAdminI18n.t('buyer.address'), escHtml(formatAddress(knownAddress(inv.customer)) || '—') +
+        (inv.buyer_details_missing ? ' <span class="badge wait">' + escHtml(FiscalAdminI18n.t('buyer.details_missing')) + '</span>' : '')) +
       invoiceDetailRow(FiscalAdminI18n.t('col.source'), formatInvoiceOrderCell(inv)) +
       invoiceDetailRow(FiscalAdminI18n.t('pay.label'), formatInvoicePaymentLabel(inv)) +
       invoiceDetailRow(FiscalAdminI18n.t('col.amount'), fmtMoney(inv.gross_total)) +
@@ -3539,33 +3575,65 @@
     ).join('');
   }
 
-  function fillCustomerNameFromCatalog(nif, nameEl) {
-    const c = catalogCustomers.find(x => x.customer_tax_id === nifDigits(nif));
-    if (c && nameEl && !customerNameMissing(c)) nameEl.value = c.company_name;
+  /** The name on a document; empty when it only stands in for a missing one (domain.BuyerName). */
+  function documentBuyerName(nif, name) {
+    return !name || name === nif || name === 'Consumidor Final' ? '' : name;
   }
+  /** The address parts that are known; the server stores "Desconhecido" for the others. */
+  function knownAddress(c) {
+    const known = v => (v && v !== 'Desconhecido' ? v : '');
+    return { address_detail: known(c && c.address_detail), city: known(c && c.city), postal_code: known(c && c.postal_code) };
+  }
+  function formatAddress(a) {
+    return [a.address_detail, (a.postal_code + ' ' + a.city).trim()].filter(Boolean).join(', ');
+  }
+  /** ONLY writer of an address input group (#prefix, #prefixCity, #prefixPostal; readShipPoint reads it). */
+  function writeAddress(prefix, a) {
+    $('#' + prefix).value = a.address_detail;
+    $('#' + prefix + 'City').value = a.city;
+    $('#' + prefix + 'Postal').value = a.postal_code;
+  }
+
+  /** Fills the saved name, and the saved address where none is typed. What was filled in for one NIF is
+   *  taken out again when the NIF becomes another one. */
+  function fillCustomerFromCatalog(nifEl, nameEl, addrPrefix) {
+    const nif = nifDigits(nifEl.value);
+    const was = nifEl._filled;
+    if (was && was.nif !== nif) {
+      if (nameEl.value === was.name) nameEl.value = '';
+      if (formatAddress(readShipPoint(addrPrefix) || NO_ADDRESS) === was.address) writeAddress(addrPrefix, NO_ADDRESS);
+      nifEl._filled = null;
+    }
+    const c = catalogCustomers.find(x => x.customer_tax_id === nif);
+    if (!c) return;
+    if (!customerNameMissing(c)) nameEl.value = c.company_name;
+    if (!readShipPoint(addrPrefix)) writeAddress(addrPrefix, knownAddress(c));
+    nifEl._filled = { nif, name: c.company_name, address: formatAddress(knownAddress(c)) };
+  }
+  const NO_ADDRESS = { address_detail: '', city: '', postal_code: '' };
 
   /** ONLY test for a saved customer without a name: the server stores the NIF instead (domain.BuyerName). */
   function customerNameMissing(c) {
     return c.company_name === c.customer_tax_id;
   }
 
-  /** ONLY NIF field binder: blur → Mod-11 toast; change → catalog name fill. */
-  function bindCustomerNifAutofill(nifEl, nameEl) {
+  /** ONLY NIF field binder: blur → Mod-11 toast; change → catalog name and address fill. */
+  function bindCustomerNifAutofill(nifEl, nameEl, addrPrefix) {
     if (!nifEl || nifEl.dataset.nifBound) return;
     nifEl.dataset.nifBound = '1';
     nifEl.addEventListener('blur', () => {
       const err = customerNifInputError(nifEl.value);
       if (err) toast(err, 'error');
-      else if (nameEl) fillCustomerNameFromCatalog(nifEl.value, nameEl);
+      else fillCustomerFromCatalog(nifEl, nameEl, addrPrefix);
     });
-    nifEl.addEventListener('change', () => fillCustomerNameFromCatalog(nifEl.value, nameEl));
+    nifEl.addEventListener('change', () => fillCustomerFromCatalog(nifEl, nameEl, addrPrefix));
   }
 
   async function ensureCustomerCatalog() {
-    if (catalogCustomers.length) {
-      renderCustomerNifDatalist();
-      return;
-    }
+    if (catalogCustomers.length) renderCustomerNifDatalist();
+    else await reloadCustomerCatalog();
+  }
+  async function reloadCustomerCatalog() {
     try {
       const data = await j('GET', buildCustomersQueryPath('', 1, CUSTOMER_LIST_PAGE_SIZE));
       catalogCustomers = data.customers || [];
@@ -3715,13 +3783,18 @@
     });
   }
   const PRODUCT_SAFT_FIELDS = { 'product.saft_name': 'pSaft', 'product.product_code': 'pCode' };
-  const CUSTOMER_SAFT_FIELDS = { 'customer.company_name': 'cName' };
+  const CUSTOMER_SAFT_FIELDS = {
+    'customer.company_name': 'cName', 'customer.address_detail': 'cAddr', 'customer.city': 'cAddrCity', 'customer.postal_code': 'cAddrPostal'
+  };
+  const CORRECT_SAFT_FIELDS = {
+    'customer.company_name': 'correctName', 'customer.address_detail': 'correctAddr', 'customer.city': 'correctAddrCity', 'customer.postal_code': 'correctAddrPostal'
+  };
   const TAXPAYER_SAFT_FIELDS = {
     'taxpayer.legal_name': 'legal', 'taxpayer.address_detail': 'addr', 'taxpayer.city': 'city', 'taxpayer.postal_code': 'postal'
   };
   const ORDER_SAFT_FIELDS = {
     'customer.company_name': 'invName',
-    'customer.address_detail': 'invGrAddress', 'customer.city': 'invGrCity', 'customer.postal_code': 'invGrPostal',
+    'customer.address_detail': 'invAddr', 'customer.city': 'invAddrCity', 'customer.postal_code': 'invAddrPostal',
     'ship_from.address_detail': 'invShipFrom', 'ship_from.city': 'invShipFromCity', 'ship_from.postal_code': 'invShipFromPostal',
     'ship_to.address_detail': 'invShipTo', 'ship_to.city': 'invShipToCity', 'ship_to.postal_code': 'invShipToPostal'
   };
@@ -4770,7 +4843,7 @@
   }
 
   const ORDER_TEXT_FIELDS = ['invNif', 'invName',
-    'invGrAddress', 'invGrCity', 'invGrPostal',
+    'invAddr', 'invAddrCity', 'invAddrPostal',
     'invShipFrom', 'invShipFromCity', 'invShipFromPostal',
     'invShipTo', 'invShipToCity', 'invShipToPostal'];
 
@@ -4778,6 +4851,8 @@
   function resetOrderForm() {
     syncRecoveryMode();
     ORDER_TEXT_FIELDS.concat('invTendered').forEach(id => { $('#' + id).value = ''; });
+    $('#invNif')._filled = null;
+    $('#invBusiness').checked = false;
     clearTransferPrefill();
     clearTransportAddressInvalid();
     clearSAFTTextField(ORDER_SAFT_FIELDS);
@@ -4785,7 +4860,7 @@
     setSelectValue($('#invPay'), 'CASH');
     setSelectValue($('#docType'), pickEnabledDocType(DEFAULT_SALE_DOC, enabledManualDocTypes(setupStatusCache), DEFAULT_SALE_DOC));
     refreshMovementStartDefaults();
-    syncRecipientVatFromNif(); // #invRecipientVat
+    syncBuyerFields(); // #invRecipientVat
   }
 
   /** The form as typed. Cash received only when it is not simply the total. */
@@ -4798,6 +4873,7 @@
       purpose: $('#invMovementPurpose').value,
       tendered: tendered.value === tendered.dataset.tenderDue ? '' : tendered.value,
       recipientVat: $('#invRecipientVat').checked,
+      business: $('#invBusiness').checked,
       movement: movementStartTouched ? [movementDatePicker.getValue(), movementTimePicker.getValue()] : null,
       deliveryNotes: linkedDeliveryNotes()
     };
@@ -4811,6 +4887,8 @@
     if (enabledManualDocTypes(setupStatusCache).includes(f.docType)) setSelectValue($('#docType'), f.docType);
     syncGrFieldsVisibility();
     setText(); // the type may have filled in the shop as recipient
+    syncBuyerFields();
+    $('#invBusiness').checked = !!f.business;
     $('#invTendered').value = f.tendered;
     $('#invRecipientVat').checked = f.recipientVat;
     if (f.movement) {
@@ -5282,7 +5360,7 @@
     }
     if (!list.length) {
       const term = String(q || '').trim();
-      tbody.innerHTML = '<tr><td colspan="3" class="hint">' +
+      tbody.innerHTML = '<tr><td colspan="4" class="hint">' +
         (term ? FiscalAdminI18n.t('customers.empty_match') : FiscalAdminI18n.t('customers.empty')) + '</td></tr>';
       return;
     }
@@ -5291,7 +5369,7 @@
         (customerNameMissing(c)
           ? '<span class="badge wait">' + escHtml(FiscalAdminI18n.t('customers.name_missing')) + '</span>'
           : escHtml(c.company_name)) +
-        '</td><td class="col-actions">' + (isIdentifiedNif(c.customer_tax_id)
+        '</td><td>' + escHtml(formatAddress(knownAddress(c)) || '—') + '</td><td class="col-actions">' + (isIdentifiedNif(c.customer_tax_id)
           ? '<button type="button" class="secondary btn-sm" data-edit-customer="' + escHtml(c.customer_tax_id) + '">' +
             escHtml(FiscalAdminI18n.t('common.edit')) + '</button>'
           : '—') + '</td></tr>'
@@ -5312,6 +5390,8 @@
     $('#cNif').value = c ? c.customer_tax_id : '';
     $('#cNif').readOnly = !!c;
     $('#cName').value = c && !customerNameMissing(c) ? c.company_name : '';
+    $('#cNif')._filled = null;
+    writeAddress('cAddr', knownAddress(c));
     clearSAFTTextField(CUSTOMER_SAFT_FIELDS);
     $('#customerForm').classList.remove('hidden');
     $(c ? '#cName' : '#cNif').focus();
@@ -5864,13 +5944,7 @@
         $('#invName').focus();
         return;
       }
-      const customerAddr = {
-        address_detail: ($('#invGrAddress').value || '').trim(),
-        city: ($('#invGrCity').value || '').trim(),
-        postal_code: ($('#invGrPostal').value || '').trim(),
-        country: 'PT'
-      };
-      const custPart = ptAddressDefect(customerAddr);
+      const custPart = ptAddressDefect(readShipPoint('invAddr'));
       if (custPart) {
         reportTransportAddressDefect('customer', custPart);
         return;
@@ -5985,10 +6059,9 @@
       body.delivery_note_ids = linkedDeliveryNotes().map(n => n.document_id);
     }
     if (isPf && currentOrder.validUntil) body.valid_until = currentOrder.validUntil;
+    if (!$('#invAddrFields').classList.contains('hidden')) Object.assign(body, readBuyerAddress('invAddr'));
+    if ($('#invBusiness').checked) body.recipient_is_vat_payer = true;
     if (isGr || isGt) {
-      body.customer_address = ($('#invGrAddress').value || '').trim();
-      body.customer_city = ($('#invGrCity').value || '').trim();
-      body.customer_postal_code = ($('#invGrPostal').value || '').trim();
       if (shipFrom) body.ship_from = shipFrom; // omitted → server uses store address
       if (shipTo) body.ship_to = shipTo;       // omitted → server uses customer address
       body.movement_start_at = movementStart;
@@ -6009,14 +6082,9 @@
       if (currentOrder !== issuing) throw er; // signed out meanwhile
       focusSAFTTextField(er, ORDER_SAFT_FIELDS);
       if (er && er.error === 'price_changed') applyCurrentPrices(er.prices || []);
-      if (er && er.error === 'transport_address_incomplete' && er.field && er.part) {
+      if (er && er.error === 'transport_address_incomplete') {
         clearTransportAddressInvalid();
-        const id = transportAddressInputId(String(er.field), String(er.part));
-        const el = id ? $('#' + id) : null;
-        if (el) {
-          el.classList.add('field-invalid');
-          try { el.focus(); el.select && el.select(); } catch (_) { /* */ }
-        }
+        markAddressPart(transportAddressPrefix(er.field), er.part);
       }
       throw er;
     }
@@ -6025,6 +6093,8 @@
       return;
     }
     newBlankOrder(nextRecovery());
+    if (nif) reloadCustomerCatalog(); // the sale may have saved the buyer
+    if (res.buyer_details_missing) toast(FiscalAdminI18n.fmt('buyer.missing_reminder', { no: res.invoice_no }), 'info');
     addRecentInvoice({
       documentId: res.document_id,
       invoiceNo: res.invoice_no || docType,
@@ -6734,10 +6804,12 @@
     });
     const c = inv.customer || {};
     $('#invNif').value = isIdentifiedNif(c.tax_id) ? c.tax_id : '';
-    $('#invName').value = c.company_name && c.company_name !== 'Consumidor Final' ? c.company_name : '';
+    fillCustomerFromCatalog($('#invNif'), $('#invName'), 'invAddr');
+    if (!readShipPoint('invAddr')) writeAddress('invAddr', knownAddress(c)); // a GR says where the goods went
+    $('#invName').value = documentBuyerName(c.tax_id, c.company_name) || $('#invName').value;
     if (inv.document_type === 'CM') syncSaleDocTypeSuggestion($('#docType'), $('#invNif'));
     else setSelectValue($('#docType'), 'FT');
-    syncRecipientVatFromNif();
+    syncBuyerFields();
     saveOrderDraft();
     showView('order');
   }
@@ -6788,12 +6860,24 @@
   function openCorrectModal(inv) {
     correctTarget = { inv, requestId: 'correct-' + inv.document_id + '-' + Date.now() };
     $('#correctNif').value = isIdentifiedNif(inv.customer_tax_id) ? inv.customer_tax_id : '';
-    $('#correctName').value = inv.customer_name === 'Consumidor Final' ? '' : inv.customer_name || '';
+    $('#correctName').value = documentBuyerName(inv.customer_tax_id, inv.customer_name);
+    $('#correctNif')._filled = null;
+    writeAddress('correctAddr', knownAddress(inv.customer));
+    clearSAFTTextField(CORRECT_SAFT_FIELDS);
+    syncCorrectFields();
+    $('#correctBusiness').checked = !!inv.buyer_is_business;
     $('#correctReason').value = '';
     $('#correctSaftHint').classList.toggle('hidden', !inv.saft_exported);
     $('#correctModal').classList.remove('hidden');
     $('#correctNif').focus();
     $('#correctNif').select();
+  }
+  function syncCorrectFields() {
+    if (!correctTarget) return;
+    const type = correctTarget.inv.document_type;
+    const nif = $('#correctNif').value;
+    $('#correctAddrFields').classList.toggle('hidden', type === 'FS' || !isIdentifiedNif(nif));
+    syncBusinessChoice('correctBusiness', type, nif);
   }
   function closeCorrectModal() {
     correctTarget = null;
@@ -6810,9 +6894,19 @@
       $('#correctReason').focus();
       return;
     }
-    const res = await j('POST', '/local/v1/fiscal-documents/' + encodeURIComponent(inv.document_id) + '/correct', {
-      request_id: requestId, station_id: requireStation(), reason, customer_nif: nif, customer_name: $('#correctName').value.trim()
-    });
+    clearSAFTTextField(CORRECT_SAFT_FIELDS);
+    let res;
+    try {
+      res = await j('POST', '/local/v1/fiscal-documents/' + encodeURIComponent(inv.document_id) + '/correct', {
+        request_id: requestId, station_id: requireStation(), reason, customer_nif: nif, customer_name: $('#correctName').value.trim(),
+        recipient_is_vat_payer: $('#correctBusiness').checked,
+        ...($('#correctAddrFields').classList.contains('hidden') ? {} : readBuyerAddress('correctAddr'))
+      });
+    } catch (er) {
+      focusSAFTTextField(er, CORRECT_SAFT_FIELDS);
+      throw er;
+    }
+    if (nif) reloadCustomerCatalog();
     closeCorrectModal();
     toast(FiscalAdminI18n.fmt('correct.ok', { old: inv.invoice_no, no: res.invoice_no }), 'success');
     await showIssuedDocument(res.document_id);
@@ -6885,9 +6979,13 @@
     orderEntry.focus();
   });
 
-  bindCustomerNifAutofill($('#invNif'), $('#invName'));
-  ['input', 'change', 'blur'].forEach(ev => $('#invNif').addEventListener(ev, syncRecipientVatFromNif));
-  bindCustomerNifAutofill($('#cNif'), $('#cName'));
+  bindCustomerNifAutofill($('#invNif'), $('#invName'), 'invAddr');
+  bindCustomerNifAutofill($('#correctNif'), $('#correctName'), 'correctAddr');
+  ['input', 'change', 'blur'].forEach(ev => {
+    $('#invNif').addEventListener(ev, syncBuyerFields);
+    $('#correctNif').addEventListener(ev, syncCorrectFields);
+  });
+  bindCustomerNifAutofill($('#cNif'), $('#cName'), 'cAddr');
   bindSaleDocTypeSuggestion($('#docType'), $('#invNif'));
   bindCashTenderUI($('#invPay'), $('#invCashTenderWrap'), $('#invTendered'), $('#invChange'), orderCashTenderDue);
   fillProductVatSelect();
@@ -6944,7 +7042,8 @@
       clearSAFTTextField(CUSTOMER_SAFT_FIELDS);
       try {
         // The save replaces the whole record, so an edit sends back the fields this form does not show.
-        const { address_detail, city, postal_code, country, email } = editingCustomer || {};
+        const { country, email } = editingCustomer || {};
+        const { address_detail, city, postal_code } = readShipPoint('cAddr') || NO_ADDRESS;
         await j('POST', '/local/v1/customers', {
           address_detail, city, postal_code, country, email,
           customer_tax_id: tax,
@@ -6956,8 +7055,7 @@
       }
       toast(FiscalAdminI18n.t('customers.toast.saved'), 'success');
       $('#customerForm').classList.add('hidden');
-      catalogCustomers = [];
-      await ensureCustomerCatalog();
+      await reloadCustomerCatalog();
       await refreshCustomers();
   });
 
@@ -7164,13 +7262,34 @@
     } else {
       clearTransferPrefill();
     }
-    syncRecipientVatFromNif();
+    syncBuyerFields();
   }
 
   /** ONLY writer of #invRecipientVat: ticked iff the buyer NIF is identified (empty / invalid → unticked). */
   function syncRecipientVatFromNif() {
     const box = $('#invRecipientVat');
     if (box) box.checked = isIdentifiedNif($('#invNif') ? $('#invNif').value : '');
+  }
+
+  /** A person's NIF does not say whether they buy for business: they are asked (mirrors ptnif.IsPerson). */
+  function syncBusinessChoice(id, docType, nif) {
+    const show = (docType === 'FT' || docType === 'FR') && isIdentifiedNif(nif) && /^[1-4]/.test(nifDigits(nif));
+    $('#' + id + 'Wrap').classList.toggle('hidden', !show);
+    if (!show) $('#' + id).checked = false;
+  }
+  /** ONLY sync of the buyer block with document type and NIF: GR/GT ask where the goods go, FT/FR the
+   *  buyer's own address, which may stay empty. */
+  function syncBuyerFields() {
+    syncRecipientVatFromNif();
+    const dt = $('#docType').value;
+    const nif = $('#invNif').value;
+    const delivery = dt === 'GR' || dt === 'GT';
+    $('#invAddrFields').classList.toggle('hidden', !delivery && !((dt === 'FT' || dt === 'FR') && isIdentifiedNif(nif)));
+    $('#invAddrHint').classList.toggle('hidden', delivery);
+    const label = $('#invAddrLabel');
+    label.dataset.i18n = delivery ? 'gr.addr.role.customer' : 'buyer.address';
+    label.textContent = FiscalAdminI18n.t(label.dataset.i18n);
+    syncBusinessChoice('invBusiness', dt, nif);
   }
 
   /** Store buyer written by the GT transfer prefill; ONLY undone by clearTransferPrefill. */
@@ -7194,7 +7313,7 @@
     if (purposeWrap) purposeWrap.classList.toggle('hidden', dt !== 'GT');
     if (dt === 'GT') syncGtPurposeUI();
     else clearTransferPrefill();
-    syncRecipientVatFromNif();
+    syncBuyerFields();
     // Refresh defaults only when GR/GT fields first appear (not on every re-sync).
     if (show && !grFieldsWereShown) refreshMovementStartDefaults();
     grFieldsWereShown = show;
@@ -7284,8 +7403,8 @@
     syncPayRow();
   }
   const PT_POSTAL_RE = /^\d{4}-\d{3}$/;
-  /** ONLY reader of a GR/GT load/unload point group (street / city / postal).
-   *  All three empty → null: the server defaults to the store (load) or customer (unload) address. */
+  /** ONLY reader of an address input group (street / city / postal).
+   *  All three empty → null: for GR/GT the server then defaults to the store (load) or customer (unload) address. */
   function readShipPoint(prefix) {
     const v = (sel) => (($(sel) && $(sel).value) || '').trim();
     const a = { address_detail: v('#' + prefix), postal_code: v('#' + prefix + 'Postal'), city: v('#' + prefix + 'City'), country: 'PT' };
@@ -7298,19 +7417,25 @@
     if (!PT_POSTAL_RE.test((a.postal_code || '').trim())) return 'postal_code';
     return '';
   }
-  function transportAddressInputId(role, part) {
-    if (role === 'customer') {
-      return ({ detail: 'invGrAddress', city: 'invGrCity', postal_code: 'invGrPostal' })[part] || '';
-    }
-    const prefix = role === 'ship_from' ? 'invShipFrom' : role === 'ship_to' ? 'invShipTo' : '';
-    if (!prefix) return '';
-    if (part === 'detail') return prefix;
-    if (part === 'city') return prefix + 'City';
-    if (part === 'postal_code') return prefix + 'Postal';
-    return '';
+  function transportAddressPrefix(role) {
+    return ({ customer: 'invAddr', ship_from: 'invShipFrom', ship_to: 'invShipTo' })[role] || '';
+  }
+  /** ONLY mark + focus of one part of an address input group. */
+  function markAddressPart(prefix, part) {
+    const suffix = ({ detail: '', city: 'City', postal_code: 'Postal' })[part];
+    if (!prefix || suffix === undefined) return;
+    const el = $('#' + prefix + suffix);
+    el.classList.add('field-invalid');
+    el.focus();
+    el.select();
+  }
+  /** The buyer's address as the issue and correct requests take it. */
+  function readBuyerAddress(prefix) {
+    const a = readShipPoint(prefix) || NO_ADDRESS;
+    return { customer_address: a.address_detail, customer_city: a.city, customer_postal_code: a.postal_code };
   }
   function clearTransportAddressInvalid() {
-    ['invGrAddress', 'invGrCity', 'invGrPostal',
+    ['invAddr', 'invAddrCity', 'invAddrPostal',
       'invShipFrom', 'invShipFromCity', 'invShipFromPostal',
       'invShipTo', 'invShipToCity', 'invShipToPostal'].forEach((id) => {
       const el = $('#' + id);
@@ -7325,12 +7450,7 @@
       need: FiscalAdminI18n.t('gr.addr.part.' + part)
     });
     toast(msg, 'error');
-    const id = transportAddressInputId(role, part);
-    const el = id ? $('#' + id) : null;
-    if (el) {
-      el.classList.add('field-invalid');
-      try { el.focus(); el.select && el.select(); } catch (_) { /* */ }
-    }
+    markAddressPart(transportAddressPrefix(role), part);
   }
 
   // ONLY movement-start control: FiscalUI date picker + FiscalUI time picker (24h Lisbon wall).

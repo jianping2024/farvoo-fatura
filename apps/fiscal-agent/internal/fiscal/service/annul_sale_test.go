@@ -28,7 +28,7 @@ func correct(svc *service.FiscalService, reqID, docID, nif, name string) (*domai
 	r := annulReq(reqID, docID)
 	r.Reason = "NIF do cliente errado"
 	return svc.CorrectSale(context.Background(), domain.CorrectSaleRequest{
-		AnnulRequest: r, CustomerNIF: nif, CustomerName: name, StationID: "st-uat",
+		AnnulRequest: r, Buyer: domain.Buyer{NIF: nif, Name: name, Address: domain.Address{Detail: "Rua 2", City: "Porto", PostalCode: "4000-001"}}, StationID: "st-uat",
 		FiscalTerminalID: domain.LoopbackFiscalTerminalID, FiscalTerminalLabel: "127.0.0.1",
 	})
 }
@@ -108,7 +108,7 @@ func TestAnnulSaleRefusals(t *testing.T) {
 	}
 	_, err = annul(svc, "a-1", inv.DocumentID)
 	wantCode(t, err, service.ErrCodeNotePermission)
-	_, err = correct(svc, "c-1", inv.DocumentID, "503504564", "")
+	_, err = correct(svc, "c-1", inv.DocumentID, "503504564", "Certa Lda")
 	wantCode(t, err, service.ErrCodeNotePermission)
 	if _, err := db.SQL.Exec(`UPDATE operators SET can_issue_nc = 1 WHERE id = 'op-demo-cashier'`); err != nil {
 		t.Fatal(err)
@@ -118,7 +118,7 @@ func TestAnnulSaleRefusals(t *testing.T) {
 	}
 	_, err = annul(svc, "a-2", inv.DocumentID)
 	wantCode(t, err, service.ErrCodeAnnulHasNotes)
-	_, err = correct(svc, "c-2", inv.DocumentID, "503504564", "")
+	_, err = correct(svc, "c-2", inv.DocumentID, "503504564", "Certa Lda")
 	wantCode(t, err, service.ErrCodeAnnulHasNotes)
 	mustEqual(t, "documents", queryText(t, db, `SELECT COUNT(*) FROM invoices`), "2")
 }
@@ -155,7 +155,7 @@ func TestCorrectSaleReissuesTheSameSale(t *testing.T) {
 	mustEqual(t, "old signed content", queryText(t, db, signedRow, inv.DocumentID), signed)
 	mustEqual(t, "lines", queryText(t, db, soldLines, fixed.DocumentID), queryText(t, db, soldLines, inv.DocumentID))
 	mustEqual(t, "payments", queryText(t, db, paidRows, fixed.DocumentID), queryText(t, db, paidRows, inv.DocumentID))
-	mustEqual(t, "buyer", queryText(t, db, `SELECT customer_tax_id, company_name, address_detail FROM invoice_customer_snapshots WHERE invoice_id = ?`, fixed.DocumentID), "503504564|Certa Lda|Desconhecido")
+	mustEqual(t, "buyer", queryText(t, db, `SELECT customer_tax_id, company_name, address_detail FROM invoice_customer_snapshots WHERE invoice_id = ?`, fixed.DocumentID), "503504564|Certa Lda|Rua 2")
 	mustEqual(t, "link", queryText(t, db, `SELECT document_type, document_status, replaces_invoice_id, supply_date, received_gross_total FROM invoices WHERE id = ?`, fixed.DocumentID),
 		"FT|SIGNED|"+inv.DocumentID+"|2026-01-15|12.50")
 	mustEqual(t, "receipts", queryText(t, db, `SELECT group_concat(s) FROM (SELECT i.document_status||':'||r.amount||':'||(r.original_invoice_id = ?) AS s
@@ -211,7 +211,7 @@ func TestCorrectSaleIsAllOrNothing(t *testing.T) {
 	const all = `SELECT (SELECT group_concat(id||document_status||print_status||received_gross_total) FROM invoices), (SELECT group_concat(last_number||last_hash) FROM series),
 		(SELECT group_concat(job_status) FROM local_print_jobs), (SELECT COUNT(*) FROM idempotency_keys)`
 	before := queryText(t, db, all)
-	_, err = correct(svc, "c-1", inv.DocumentID, "503504564", "")
+	_, err = correct(svc, "c-1", inv.DocumentID, "503504564", "Certa Lda")
 	wantCode(t, err, service.ErrCodeSeriesMissing)
 	mustEqual(t, "database", queryText(t, db, all), before)
 }

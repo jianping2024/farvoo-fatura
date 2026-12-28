@@ -47,6 +47,7 @@ type CustomerBlock struct {
 	TaxID       string `json:"tax_id"`
 	CompanyName string `json:"company_name"`
 	Country     string `json:"country"`
+	Address     string `json:"address,omitempty"`
 }
 
 type LineBlock struct {

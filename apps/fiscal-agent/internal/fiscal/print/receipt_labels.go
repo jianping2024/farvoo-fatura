@@ -10,6 +10,7 @@ import "farvoo-fiscal-agent/internal/fiscal/locale"
 type ReceiptLabels struct {
 	ClientePrefix     string
 	NIFClientePrefix  string
+	AddressPrefix     string
 	OriginalDocPrefix string
 	PrevBillPrefix    string // consulta de mesa: the one it came from
 	InvoiceDataTitle  string // consulta de mesa: blanks for the customer who wants a NIF on the invoice
@@ -53,6 +54,7 @@ func receiptLabels(invoiceLocale string) ReceiptLabels {
 		return ReceiptLabels{
 			ClientePrefix:     "Customer: ",
 			NIFClientePrefix:  "Customer NIF: ",
+			AddressPrefix:     "Address: ",
 			OriginalDocPrefix: "Original doc: ",
 			PrevBillPrefix:    "Previous bill: ",
 			InvoiceDataTitle:  "Fill in for the invoice",
@@ -91,6 +93,7 @@ func receiptLabels(invoiceLocale string) ReceiptLabels {
 		return ReceiptLabels{
 			ClientePrefix:     "Cliente: ",
 			NIFClientePrefix:  "NIF Cliente: ",
+			AddressPrefix:     "Morada: ",
 			OriginalDocPrefix: "Documento original: ",
 			PrevBillPrefix:    "Consulta anterior: ",
 			InvoiceDataTitle:  "Dados para a fatura",

@@ -30,6 +30,7 @@ type BuildInput struct {
 	CustomerTaxID             string
 	CustomerName              string
 	CustomerCountry           string
+	CustomerAddress           string // "" when not known
 	Lines                     []LineAmounts
 	Buckets                   []compliance.TaxBucket
 	NetTotal                  string
@@ -150,6 +151,7 @@ func BuildPayload(in BuildInput) (*Payload, string, error) {
 			TaxID:       in.CustomerTaxID,
 			CompanyName: in.CustomerName,
 			Country:     in.CustomerCountry,
+			Address:     in.CustomerAddress,
 		},
 		Lines:      lines,
 		TaxSummary: taxRows,

@@ -219,8 +219,7 @@ type AnnulRequest struct {
 // CorrectSaleRequest annuls an FT, FS or FR and issues it again to the right buyer.
 type CorrectSaleRequest struct {
 	AnnulRequest
-	CustomerNIF         string
-	CustomerName        string
+	Buyer               Buyer
 	StationID           string
 	FiscalTerminalID    string
 	FiscalTerminalLabel string
@@ -309,4 +308,6 @@ type IssueResult struct {
 	PrintStatus     PrintStatus    `json:"PrintStatus"`
 	IssuedAt        time.Time      `json:"IssuedAt"`
 	IdempotentHit   bool           `json:"IdempotentHit"`
+
+	BuyerDetailsMissing bool `json:"BuyerDetailsMissing"` // a reminder, see domain.BuyerDetailsMissing
 }

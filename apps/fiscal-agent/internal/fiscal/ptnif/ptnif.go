@@ -63,3 +63,18 @@ func NormalizeBuyer(raw string) (string, error) {
 	}
 	return nif, nil
 }
+
+// IsPerson reports a natural person's NIF (first digit 1 to 4); all others belong to entities.
+func IsPerson(nif string) bool {
+	return nif != "" && nif[0] >= '1' && nif[0] <= '4'
+}
+
+// IsNonResident reports the ranges given to buyers living or established abroad.
+func IsNonResident(nif string) bool {
+	for _, p := range []string{"45", "71", "78", "98"} {
+		if strings.HasPrefix(nif, p) {
+			return true
+		}
+	}
+	return false
+}

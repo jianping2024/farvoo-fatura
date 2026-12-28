@@ -508,6 +508,11 @@ func (s *FiscalService) IssueDocument(ctx context.Context, req domain.IssueReque
 	if req.Recovery, err = s.checkRecovery(req.StoreID, req.OperatorID, req.Recovery); err != nil {
 		return nil, err
 	}
+	if req.Recovery == nil { // a recovered document says what the original said
+		if err := s.completeBuyer(docType, &req.Snapshot); err != nil {
+			return nil, err
+		}
+	}
 	if _, err := s.db.ActiveSeries(req.StoreID, string(docType), store.SeriesPurpose(req.Recovery)); errors.Is(err, store.ErrSeriesMissing) {
 		return nil, coded(ErrCodeSeriesMissing, err.Error())
 	} else if err != nil {
@@ -543,7 +548,9 @@ func (s *FiscalService) IssueDocument(ctx context.Context, req domain.IssueReque
 		return nil, err
 	}
 	s.auditRecovery(rec, req.OperatorID, req.Recovery)
-	return issueResult(rec), nil
+	res := issueResult(rec)
+	res.BuyerDetailsMissing = domain.BuyerDetailsMissing(docType, req.Snapshot.Customer, domain.BuyerIsBusiness(req.Snapshot.DisplayMeta))
+	return res, nil
 }
 
 func issueResult(rec *store.IssueRecord) *domain.IssueResult {

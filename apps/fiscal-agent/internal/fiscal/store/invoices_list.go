@@ -97,6 +97,8 @@ type InvoiceDetail struct {
 	MovementPurpose          string                `json:"movement_purpose,omitempty"`
 	LinkedDeliveryInvoiceNos []string              `json:"linked_delivery_invoice_nos,omitempty"`
 	Customer                 *domain.CustomerInput `json:"customer,omitempty"`
+	BuyerIsBusiness          bool                  `json:"buyer_is_business,omitempty"`
+	BuyerDetailsMissing      bool                  `json:"buyer_details_missing,omitempty"` // a business buyer without name or address
 	ItemLines                []InvoiceItemLine     `json:"item_lines,omitempty"` // PF / CM / GR: source of "issue FT from"
 	CanIssueSaleFrom         bool                  `json:"can_issue_sale_from,omitempty"`
 	// Sale documents and receipts (see SaleCorrectionState).
@@ -269,6 +271,7 @@ func (d *DB) GetInvoiceDetail(invoiceID string) (*InvoiceDetail, error) {
 		SourceSaleID:     sourceID,
 		SourceSystem:     sourceSystem,
 		TableDisplayName: table,
+		BuyerIsBusiness:  buyerIsBusiness(displayMeta),
 		PaymentMethod:    pay,
 		InvoiceDate:      day,
 		RecoveredFrom:    from.Mark(string(rec.DocumentType)),

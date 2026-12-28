@@ -161,7 +161,7 @@ func (t Ticket) Sale() (TicketSale, error) {
 	if table := strings.TrimSpace(t.TableDisplayName); table != "" {
 		sale.DisplayMeta["table_display_name"] = table
 	}
-	if err := domain.ApplyBuyer(&sale, t.CustomerNIF, t.CustomerName); err != nil {
+	if err := domain.ApplyBuyer(&sale, domain.Buyer{NIF: t.CustomerNIF, Name: t.CustomerName}); err != nil {
 		return TicketSale{}, ingestErr(CodeValidationFailed, err.Error())
 	}
 	for i, ln := range t.Lines {

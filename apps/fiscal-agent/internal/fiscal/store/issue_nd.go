@@ -165,6 +165,7 @@ func (d *DB) IssueND(ctx context.Context, signer Signer, p IssueNDParams) (*Issu
 		CustomerTaxID:             cust.TaxID,
 		CustomerName:              cust.CompanyName,
 		CustomerCountry:           cust.Country,
+		CustomerAddress:           cust.address(),
 		Lines:                     toPrintLines(correctivePrintLines(ndLines)),
 		Buckets:                   total.Buckets,
 		NetTotal:                  netStr,

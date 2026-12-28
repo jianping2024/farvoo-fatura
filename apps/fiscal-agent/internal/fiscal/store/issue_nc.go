@@ -190,6 +190,7 @@ func (d *DB) IssueNC(ctx context.Context, signer Signer, p IssueNCParams) (*Issu
 		CustomerTaxID:             cust.TaxID,
 		CustomerName:              cust.CompanyName,
 		CustomerCountry:           cust.Country,
+		CustomerAddress:           cust.address(),
 		Lines:                     toPrintLines(correctivePrintLines(ncLines)),
 		Buckets:                   total.Buckets,
 		NetTotal:                  netStr,
@@ -428,4 +429,14 @@ func tableNameFromMeta(displayMetaJSON string) string {
 		return meta.TableDisplayName
 	}
 	return ""
+}
+
+func buyerIsBusiness(displayMetaJSON string) bool {
+	var meta map[string]string
+	return json.Unmarshal([]byte(displayMetaJSON), &meta) == nil && domain.BuyerIsBusiness(meta)
+}
+
+// address is the buyer's address as printed; "" when it is not known.
+func (c origCustomerRow) address() string {
+	return domain.CustomerInput{AddressDetail: c.AddressDetail, City: c.City, PostalCode: c.PostalCode, Country: c.Country}.Address().String()
 }

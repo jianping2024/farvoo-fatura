@@ -70,6 +70,9 @@ func (s *FiscalService) GetInvoiceDetail(documentID string) (*store.InvoiceDetai
 	if d.Customer, err = s.db.LoadInvoiceCustomer(documentID); err != nil {
 		return d, err
 	}
+	if d.Customer != nil && d.DocumentStatus != domain.WorkStatusAnnulled {
+		d.BuyerDetailsMissing = domain.BuyerDetailsMissing(d.DocumentType, *d.Customer, d.BuyerIsBusiness)
+	}
 	// PF / CM / GR can seed a sale invoice (domain link rules); ItemLines are its prefill.
 	switch d.DocumentType {
 	case domain.DocumentPF:

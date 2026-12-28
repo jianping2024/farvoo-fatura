@@ -94,6 +94,7 @@ async function issueSale(docType, amount, requestId, proformaId) {
     document_type: docType,
     customer_nif: '509442013',
     customer_name: 'Cliente PF',
+    customer_address: 'Rua do Cliente 5', customer_city: 'Porto', customer_postal_code: '4000-001',
     payment_method: 'CASH',
     lines: pfLines(amount),
   };
