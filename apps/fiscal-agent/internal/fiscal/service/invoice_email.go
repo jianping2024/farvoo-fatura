@@ -12,6 +12,7 @@ import (
 	"farvoo-fiscal-agent/internal/fiscal/compliance"
 	"farvoo-fiscal-agent/internal/fiscal/domain"
 	"farvoo-fiscal-agent/internal/fiscal/fiscalsigning"
+	"farvoo-fiscal-agent/internal/fiscal/print"
 	"farvoo-fiscal-agent/internal/fiscal/ptnif"
 	"farvoo-fiscal-agent/internal/fiscal/store"
 
@@ -106,7 +107,7 @@ func buildVATSummary(lines []store.InvoiceEmailSnapshotLine) []fiscalsigning.Inv
 	for _, k := range keys {
 		a := m[k]
 		out = append(out, fiscalsigning.InvoiceEmailVATSummary{
-			VATRate:    k.rate,
+			VATRate:    print.VATPercent(k.rate),
 			TaxCode:    k.code,
 			TaxableNet: compliance.Money2(a.net),
 			TaxAmount:  compliance.Money2(a.tax),
@@ -162,7 +163,11 @@ func (s *FiscalService) EmailInvoice(ctx context.Context, in EmailInvoiceInput) 
 
 	hash4, err := compliance.QRHashChars(snap.Hash)
 	if err != nil {
-		hash4 = ""
+		return nil, err
+	}
+	certification, err := print.CertificationText(snap.DocumentType, snap.Hash, snap.SoftwareCertificateNumber)
+	if err != nil {
+		return nil, err
 	}
 
 	lines := make([]fiscalsigning.InvoiceEmailLine, 0, len(snap.Lines))
@@ -177,8 +182,10 @@ func (s *FiscalService) EmailInvoice(ctx context.Context, in EmailInvoiceInput) 
 			UnitPriceGross:     l.UnitPriceGross,
 			LineNet:            l.LineNet,
 			LineTax:            l.LineTax,
+			LineBeforeDiscount: l.LineBeforeDiscount,
+			DiscountAmount:     l.DiscountAmount,
 			LineGross:          l.LineGross,
-			VATRate:            l.VATRate,
+			VATRate:            print.VATPercent(l.VATRate),
 			TaxCode:            l.TaxCode,
 			TaxExemptionCode:   l.TaxExemptionCode,
 			TaxExemptionReason: l.TaxExemptionReason,
@@ -187,7 +194,7 @@ func (s *FiscalService) EmailInvoice(ctx context.Context, in EmailInvoiceInput) 
 	payments := make([]fiscalsigning.InvoiceEmailPayment, 0, len(snap.Payments))
 	for _, p := range snap.Payments {
 		payments = append(payments, fiscalsigning.InvoiceEmailPayment{
-			Method: p.Method,
+			Method: print.PaymentMethodName("pt", p.Method), // the PDF is in Portuguese
 			Amount: p.Amount,
 		})
 	}
@@ -236,6 +243,8 @@ func (s *FiscalService) EmailInvoice(ctx context.Context, in EmailInvoiceInput) 
 			GrossTotal:        snap.GrossTotal,
 			OriginalInvoiceNo: snap.OriginalInvoiceNo,
 			CreditReason:      snap.CreditReason,
+			CertificationText: certification,
+			NatureNotice:      print.NatureNotice(snap.DocumentType),
 		},
 		Lines:      lines,
 		VATSummary: buildVATSummary(snap.Lines),

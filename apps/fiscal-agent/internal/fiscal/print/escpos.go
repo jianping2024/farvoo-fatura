@@ -243,8 +243,8 @@ func RenderESCPOSWithTemplate(p *Payload, tpl *TemplateConfig) []byte {
 					w("Destinatario nao sujeito a IVA")
 				}
 			}
-			if !isInvoiceDocument(p.DocumentType) {
-				w(notAnInvoice)
+			if notice := NatureNotice(p.DocumentType); notice != "" {
+				w(notice)
 			}
 			if dt := formatIssuedAt(p.IssuedAt); dt != "" {
 				w(dt)

@@ -78,7 +78,7 @@ func seedTestInvoiceForEmail(t *testing.T, db *store.DB, docID, docType, invoice
 		id, invoice_id, line_number, product_code, product_description, display_name,
 		quantity, unit_of_measure, unit_price_gross, line_before_discount, discount_amount, unit_price_net, line_gross, line_net, line_tax,
 		vat_rate, tax_code
-	) VALUES ('line-'||?, ?, 1, 'P1', 'Prato do Dia', 'Prato do Dia', '1', 'UN', '12.30', '12.30', '0.00', '10.00', '12.30', '10.00', '2.30', '23', 'NOR')`,
+	) VALUES ('line-'||?, ?, 1, 'P1', 'Prato do Dia', 'Prato do Dia', '1', 'UN', '13.67', '13.67', '1.37', '10.00', '12.30', '10.00', '2.30', '0.23', 'NOR')`,
 		docID, docID)
 	if err != nil {
 		t.Fatal(err)
@@ -136,6 +136,10 @@ func TestEmailInvoice_OriginalSecondCopyAndSaveCustomer(t *testing.T) {
 	}
 	if len(got[0].VATSummary) != 1 || got[0].VATSummary[0].TaxAmount != "2.30" {
 		t.Fatalf("unexpected vat summary: %+v", got[0].VATSummary)
+	}
+
+	if ln := got[0].Lines[0]; ln.LineBeforeDiscount != "13.67" || ln.DiscountAmount != "1.37" || ln.LineGross != "12.30" || ln.VATRate != "23" || got[0].VATSummary[0].VATRate != "23" {
+		t.Fatalf("discount or VAT rate: %+v %+v", ln, got[0].VATSummary)
 	}
 
 	cust, err := db.GetCustomerByTaxID("517535009")
@@ -217,5 +221,41 @@ func TestEmailInvoice_RejectsGRAndFinalConsumerSaveAndLogsFailure(t *testing.T) 
 	}
 	if len(logs) != 1 || logs[0].Status != "failed" || logs[0].ErrorCode != "rate_limited" {
 		t.Fatalf("unexpected failed log: %+v", logs)
+	}
+}
+
+// The PDF prints the same mandatory texts as paper: they are sent, not rewritten in the cloud.
+func TestEmailInvoice_SendsMandatoryTexts(t *testing.T) {
+	const notInvoice = "Este documento não serve de fatura"
+	for docType, want := range map[string][2]string{
+		"FT": {"AKU4-Processado por programa certificado n.º 1234/AT", ""},
+		"NC": {"AKU4-Processado por programa certificado n.º 1234/AT", ""},
+		"PF": {"AKU4-Processado por programa certificado n.º 1234/AT", notInvoice},
+		"RG": {"AKU4-Emitido por programa certificado n.º 1234/AT", notInvoice},
+	} {
+		dir := t.TempDir()
+		db, err := store.Open(filepath.Join(dir, "fiscal.db"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer db.Close()
+		seedTestInvoiceForEmail(t, db, "doc", docType, docType+" 2026/1", "517535009")
+		if _, err := db.SQL.Exec(`UPDATE invoice_payments SET method = 'CASH'`); err != nil {
+			t.Fatal(err)
+		}
+		var got fiscalsigning.InvoiceEmailRequest
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_ = json.NewDecoder(r.Body).Decode(&got)
+			_ = json.NewEncoder(w).Encode(map[string]any{"ok": true})
+		}))
+		defer srv.Close()
+		svc := New(db, nil, nil, dir, "store-1")
+		svc.SetCloudProvision(CloudProvision{APIBase: srv.URL, JWT: "jwt-1"})
+		if _, err := svc.EmailInvoice(context.Background(), EmailInvoiceInput{StoreID: "store-1", DocumentID: "doc", To: "a@b.pt", OperatorID: "op-1"}); err != nil {
+			t.Fatal(docType, err)
+		}
+		if text := [2]string{got.Document.CertificationText, got.Document.NatureNotice}; text != want || got.Payments[0].Method != "Numerário" {
+			t.Errorf("%s: %q, payment %q", docType, text, got.Payments[0].Method)
+		}
 	}
 }

@@ -53,6 +53,8 @@ type InvoiceEmailDocument struct {
 	GrossTotal        string `json:"gross_total"`
 	OriginalInvoiceNo string `json:"original_invoice_no,omitempty"`
 	CreditReason      string `json:"credit_reason,omitempty"`
+	CertificationText string `json:"certification_text"`      // printed as it is, like on paper
+	NatureNotice      string `json:"nature_notice,omitempty"` // same; empty on invoices, NC and ND
 }
 
 // InvoiceEmailLine is one frozen line item inside InvoiceEmailRequest.
@@ -66,6 +68,8 @@ type InvoiceEmailLine struct {
 	UnitPriceGross     string `json:"unit_price_gross"`
 	LineNet            string `json:"line_net"`
 	LineTax            string `json:"line_tax"`
+	LineBeforeDiscount string `json:"line_before_discount"`
+	DiscountAmount     string `json:"discount_amount"`
 	LineGross          string `json:"line_gross"`
 	VATRate            string `json:"vat_rate"`
 	TaxCode            string `json:"tax_code"`
@@ -81,7 +85,7 @@ type InvoiceEmailVATSummary struct {
 	TaxAmount  string `json:"tax_amount"`
 }
 
-// InvoiceEmailPayment is one payment row inside InvoiceEmailRequest.
+// InvoiceEmailPayment is one payment row inside InvoiceEmailRequest; Method is the name to print.
 type InvoiceEmailPayment struct {
 	Method string `json:"method"`
 	Amount string `json:"amount"`
