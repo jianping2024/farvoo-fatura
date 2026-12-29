@@ -852,6 +852,7 @@
       </div>
       <div id="dbNotice" class="clock-notice danger hidden" role="alert">
         <span id="dbNoticeText"></span>
+        <button type="button" class="secondary settings-admin-only hidden" id="btnDbNoticeExport" data-i18n="storage.export">设置外部备份</button>
         <button type="button" class="secondary settings-admin-only" id="btnDbNoticeSeen" data-i18n="db.seen">知道了</button>
       </div>
       <section class="view" id="view-order">
@@ -1514,7 +1515,7 @@
                 <p class="hint" data-i18n="backup.auto_hint">有改动时每小时自动备份一次，退出程序时再备份一次。自动备份保留最近 48 份，另外每天一份，保留 30 天。</p>
                 <p id="backupLast"></p>
                 <p class="hint" id="backupFolder"></p>
-                <div class="field"><label for="backupSecond" data-i18n="backup.second">第二个备份位置（U 盘或另一块硬盘）</label><input id="backupSecond" autocomplete="off" spellcheck="false" placeholder="E:\backup" /><span class="hint" id="backupSecondHint"></span></div>
+                <div class="field"><label for="backupSecond" data-i18n="backup.second">第二个备份位置（U 盘或另一块硬盘）</label><input id="backupSecond" autocomplete="off" spellcheck="false" placeholder="E:\backup" /><span class="hint" id="backupSecondHint"></span><p class="hint" data-i18n="storage.where">建议用 U 盘或另一块硬盘，并定期带一份离开店里。用网盘时，数据要存放在欧盟境内。</p></div>
                 <div class="panel-footer" style="border:0;padding-top:0"><button type="button" id="btnBackupSecond" class="btn-sm" data-i18n="backup.second_save">保存位置</button></div>
                 <h3 style="margin:1rem 0 0.5rem;font-size:0.95rem" data-i18n="backup.list">可以恢复的备份</h3>
                 <table class="list-table">
@@ -2648,9 +2649,14 @@
     dbNoticeEvents = n.events || [];
     const lines = dbNoticeEvents.map(e => formatMdHms(e.at) + ' ' + dbEventText(e));
     if (n.stopped) lines.push(FiscalAdminI18n.fmt('db.stopped', { list: n.stopped.join(', ') }));
-    if (n.backup_late) lines.push(FiscalAdminI18n.t('db.backup_late'));
+    if (n.backup_late && !n.refusing) lines.push(FiscalAdminI18n.t('db.backup_late'));
+    const urgent = !!lines.length || n.disk_free_mb != null;
+    if (n.disk_free_mb != null) lines.push(FiscalAdminI18n.fmt(n.refusing ? 'storage.refusing' : 'storage.low', { mb: n.disk_free_mb }));
+    if (n.external && !(n.refusing && n.external === 'missing')) lines.push(FiscalAdminI18n.t('storage.external_' + n.external));
     $('#dbNoticeText').textContent = lines.join('\n');
     $('#dbNotice').classList.toggle('hidden', !lines.length);
+    $('#dbNotice').classList.toggle('danger', urgent);
+    $('#btnDbNoticeExport').classList.toggle('hidden', !n.external && !n.refusing);
     $('#btnDbNoticeSeen').classList.toggle('hidden', !dbNoticeEvents.length);
   }
   setInterval(async () => {
@@ -2661,6 +2667,14 @@
     applySetupStatusFromResponse(await j('POST', '/local/v1/setup/integrity/seen', { ids: dbNoticeEvents.map(e => e.id) }));
     await refreshBackups();
   });
+
+  /** ONLY way from a notice or a refusal to the place of the backups. */
+  async function openBackupFolder() {
+    await showView('settings');
+    $('#settingsNav [data-settings-nav="advanced"]').click();
+    $('#backupSecond').focus({ preventScroll: true });
+  }
+  $('#btnDbNoticeExport').onclick = () => openBackupFolder().catch(reportError);
 
   async function confirmClock() {
     if (!await askConfirm(clockQuestion(await j('GET', '/local/v1/clock')))) return false;
@@ -2678,6 +2692,20 @@
    *  Each returns the fields to add, or null for no. */
   const ASK_AND_RETRY = {
     clock_unverified: async () => await confirmClock() ? {} : null,
+    storage_full: async () => {
+      const admin = canManageProvisioning();
+      const go = await askConfirm({ title: FiscalAdminI18n.t('storage.full_title'), body: FiscalAdminI18n.t(admin ? 'storage.full_body' : 'storage.full_ask_admin'),
+        submitLabel: FiscalAdminI18n.t(admin ? 'storage.export' : 'db.seen') });
+      if (go && admin) await openBackupFolder();
+      return null; // the order stays as it is: issue it again after the export
+    },
+    quantity_unusual: async (body, refused) => {
+      const ln = body.lines[refused.line - 1];
+      return await askConfirm({ body: FiscalAdminI18n.fmt('confirm.quantity', { n: refused.line, name: currentOrder.lines[refused.line - 1].name || ln.product_code || '', qty: ln.quantity }),
+        submitLabel: FiscalAdminI18n.t('confirm.quantity_right') }) ? { confirm_quantity_lines: (body.confirm_quantity_lines || []).concat(refused.line) } : null;
+    },
+    total_zero: async () => await askConfirm({ body: FiscalAdminI18n.t('confirm.total_zero'), submitLabel: FiscalAdminI18n.t('confirm.total_zero_right') })
+      ? { confirm_zero_total: true } : null,
     debit_over_original: async () => await askConfirm({ body: FiscalAdminI18n.t('confirm.debit_over'), submitLabel: FiscalAdminI18n.t('confirm.amount_right') })
       ? { confirm_over_original: true } : null,
     delivery_already_invoiced: async (body) => await askConfirm({ body: await deliveryInvoicedText(body), submitLabel: FiscalAdminI18n.t('confirm.invoice_again') })
@@ -2741,7 +2769,7 @@
       // Reset or upgraded while signed in: the way back in is the sign-in page, which asks for a new PIN.
       if (r.status === 403 && code === 'pin_change_required' && appShellIsOn()) await forceLogout(FiscalUI.formatError(t));
       if (body && Object.hasOwn(ASK_AND_RETRY, code)) {
-        const answer = await ASK_AND_RETRY[code](body);
+        const answer = await ASK_AND_RETRY[code](body, t);
         if (answer) return j(method, path, Object.assign({}, body, answer), opts);
       }
       throw t;
@@ -2894,7 +2922,6 @@
   }
 
   /** last GET /local/v1/fiscal-documents page — ONLY invoice row source for detail drawer. */
-  let invoiceListCache = [];
   /** ONLY date-range control for invoice list (FiscalUI.createDateRangeFilter). */
   let invoiceDateFilterCtrl = null;
   let saftDateRangeCtrl = null;
@@ -2946,7 +2973,6 @@
     productListPage = 1;
     customerListPage = 1;
     auditLogPage = 1;
-    invoiceListCache = [];
 
     setInvoiceListDocType('');
     setInvoiceFilterPanelOpen(false);
@@ -3360,9 +3386,7 @@
 
   async function openInvoiceDetail(documentId) {
     await ensureSetupStatus();
-    let inv = invoiceListCache.find(i => i.document_id === documentId) || { document_id: documentId };
-    const detail = await j('GET', '/local/v1/fiscal-documents/' + encodeURIComponent(documentId));
-    inv = Object.assign({}, inv, detail);
+    const inv = await j('GET', '/local/v1/fiscal-documents/' + encodeURIComponent(documentId));
     if (!inv.document_id) {
       toast(FiscalAdminI18n.t('errors.document_not_found'), 'error');
       return;
@@ -5922,7 +5946,6 @@
     const q = ($('#invoiceSearch') && $('#invoiceSearch').value) || '';
     const data = await j('GET', buildInvoicesQueryPath(range, q, invoiceListPage, invoiceListPageSize, invoiceListDocType));
     const list = data.invoices || [];
-    invoiceListCache = list;
     invoiceListPage = data.page || invoiceListPage;
     if (invoiceListPaginationCtrl) {
       invoiceListPaginationCtrl.update({
@@ -6183,6 +6206,7 @@
       orderEntry.unlock(false);
       if (currentOrder !== issuing) throw er; // signed out meanwhile
       focusSAFTTextField(er, ORDER_SAFT_FIELDS);
+      if (er && er.error === 'quantity_unusual') focusOrderQuantity(er.line - 1);
       if (er && er.error === 'price_changed') applyCurrentPrices(er.prices || []);
       if (er && er.error === 'transport_address_incomplete') {
         clearTransportAddressInvalid();
@@ -6719,7 +6743,7 @@
     else if (k === 'OK') { void tryLogin(); }
     else if (pin.length < 6) pin += k;
     $$('#pinDots i').forEach((d, i) => d.classList.toggle('on', i < pin.length));
-    if (pin.length === 6 && /^\d$/.test(k)) setTimeout(() => void tryLogin(), 200);
+    if (pin.length === 6 && /^\d$/.test(k)) void tryLogin();
   }
   $('#pVat').onchange = () => { syncProductExemption('').catch(reportError); };
   $('#pinPad').addEventListener('click', e => {
@@ -8184,7 +8208,8 @@
     $('#backupLast').textContent = t('backup.last') + ': ' + (backups.last_backup ? formatMdHms(backups.last_backup) : t('backup.never')) +
       (backups.last_error ? ' · ' + t('db.backup_late') : '');
     $('#backupFolder').textContent = t('backup.folder') + ': ' + backups.folder;
-    $('#backupSecondHint').textContent = backups.second_error ? t('backup.second_failed') : backups.second_folder ? '' : t('backup.second_missing');
+    $('#backupSecondHint').textContent = backups.second_same_disk ? t('storage.external_same_disk') : backups.second_error ? t('backup.second_failed') :
+      backups.second_folder ? '' : t('backup.second_missing');
     const files = backupsAll ? backups.files : backups.files.slice(0, BACKUPS_SHOWN);
     $('#backupTbody').innerHTML = files.map((f, i) => '<tr><td>' + escHtml(backupTime(f)) + '</td><td>' + escHtml(t('backup.kind.' + (f.kind || 'manual'))) +
       '</td><td>' + (f.bytes / 1048576).toFixed(1) + ' MB</td><td class="col-actions"><button type="button" class="secondary btn-sm" data-restore="' + i + '">' +
@@ -8201,7 +8226,16 @@
   }
   $('#btnBackupAll').onclick = () => { backupsAll = true; renderBackups(); };
   $('#btnBackupSecond').onclick = () => withBusy($('#btnBackupSecond'), FiscalAdminI18n.t('common.saving'), async () => {
-    showBackups(await j('PUT', '/local/v1/setup/backup-folder', { folder: $('#backupSecond').value.trim() }));
+    let failed = null;
+    try {
+      await j('PUT', '/local/v1/setup/backup-folder', { folder: $('#backupSecond').value.trim() });
+    } catch (e) {
+      if (e.error !== 'backup_failed') throw e; // the folder was not taken
+      failed = e;
+    }
+    await Promise.all([refreshBackups(), refreshSetupStatus()]); // the notice goes when it is solved
+    if (backups.second_same_disk) throw { text: FiscalAdminI18n.t('storage.external_same_disk') };
+    if (failed && !backups.second_error) throw failed;
     if (backups.second_error) throw { text: FiscalAdminI18n.t('backup.second_failed') };
     toast(FiscalAdminI18n.t(backups.second_folder ? 'backup.second_ok' : 'backup.second_off'), 'success');
   });

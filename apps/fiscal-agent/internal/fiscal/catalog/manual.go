@@ -3,6 +3,7 @@ package catalog
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"farvoo-fiscal-agent/internal/fiscal/compliance"
@@ -10,6 +11,8 @@ import (
 	"farvoo-fiscal-agent/internal/fiscal/refusal"
 	"farvoo-fiscal-agent/internal/fiscal/store"
 	"farvoo-fiscal-agent/internal/fiscal/vatpercent"
+
+	"github.com/shopspring/decimal"
 )
 
 // ManualLineInput is one manual FT line: catalog code and/or temp fields.
@@ -49,6 +52,8 @@ type ManualIssueInput struct {
 	DeliveryNoteIDs     []string       // optional; FT → GR links
 	ConfirmReinvoice    bool           // a linked GR may already be invoiced
 	ConfirmInvoiceAgain bool           // the credited invoice may already be issued again
+	ConfirmQuantityLines []int         // 1-based lines whose unusual quantity was checked
+	ConfirmZeroTotal    bool           // an invoice of €0 is meant
 	SupplyDate          string         // optional; sale → day of the supply YYYY-MM-DD
 	CorrectsInvoiceID   string         // optional; sale → the credited invoice it corrects
 	ValidUntil          string         // optional; PF only YYYY-MM-DD
@@ -75,6 +80,26 @@ type PriceChangedError struct {
 
 func (e *PriceChangedError) Error() string {
 	return fmt.Sprintf("catalog: total is %s, not the %s shown", e.Total, e.Shown)
+}
+
+// unusualQuantity is our own number: a barcode scanned into the quantity has 8 digits or more.
+var unusualQuantity = decimal.NewFromInt(1000)
+
+// confirmUnusual asks once about what is legal but usually a typing mistake.
+func confirmUnusual(in ManualIssueInput, lines []domain.SaleLine, total decimal.Decimal) error {
+	for i, ln := range lines {
+		qty, err := compliance.ParseDecimal(ln.Quantity)
+		if err != nil {
+			return refusal.AtLine(i+1, err)
+		}
+		if qty.GreaterThanOrEqual(unusualQuantity) && !slices.Contains(in.ConfirmQuantityLines, i+1) {
+			return refusal.AtLine(i+1, refusal.New(refusal.QuantityUnusual, "catalog: quantity %s needs confirming", ln.Quantity))
+		}
+	}
+	if total.IsZero() && !in.ConfirmZeroTotal && domain.IsSaleDocumentType(domain.DocumentType(strings.ToUpper(strings.TrimSpace(in.DocumentType)))) {
+		return refusal.New(refusal.TotalZero, "catalog: an invoice of 0 needs confirming")
+	}
+	return nil
 }
 
 // BuildManualSaleSnapshot is the ONLY builder for manual FT → IssueDocument.
@@ -159,6 +184,9 @@ func BuildManualSaleSnapshot(db *store.DB, in ManualIssueInput) (domain.SaleSnap
 	_, sum, err := domain.SaleMoney(outLines)
 	if err != nil {
 		return domain.SaleSnapshot{}, fmt.Errorf("catalog: %w", err)
+	}
+	if err := confirmUnusual(in, outLines, sum.Gross); err != nil {
+		return domain.SaleSnapshot{}, err
 	}
 	total := compliance.Money2(sum.Gross)
 	if shown := strings.TrimSpace(in.ExpectedTotal); shown != "" {

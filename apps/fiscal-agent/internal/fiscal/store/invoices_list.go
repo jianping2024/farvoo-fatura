@@ -67,6 +67,10 @@ type InvoiceDetail struct {
 	SourceSaleID        string                `json:"source_sale_id,omitempty"`
 	TableDisplayName    string                `json:"table_display_name,omitempty"`
 	PaymentMethod       string                `json:"payment_method,omitempty"` // see primaryPaymentMethodSubquery
+	SystemEntryDate     string                `json:"system_entry_date"`
+	PreviousHash        string                `json:"previous_hash"`
+	CustomerTaxID       string                `json:"customer_tax_id"`
+	CustomerName        string                `json:"customer_name"`
 	CreditedGrossTotal  string                `json:"credited_gross_total,omitempty"`
 	RemainingGrossTotal string                `json:"remaining_gross_total,omitempty"`
 	Lines               []CreditLineRemaining `json:"lines,omitempty"`
@@ -258,11 +262,13 @@ func (d *DB) GetInvoiceDetail(invoiceID string) (*InvoiceDetail, error) {
 	if err != nil {
 		return nil, err
 	}
-	var gross, net, tax, sourceID, sourceSystem, displayMeta, day string
+	var gross, net, tax, sourceID, sourceSystem, displayMeta, day, entered, previousHash, buyerNIF, buyerName string
 	var from RecoveredFrom
 	err = d.SQL.QueryRow(`SELECT gross_total, net_total, tax_payable, IFNULL(source_sale_id,''), IFNULL(source_system,''), IFNULL(display_meta_json,''),
-		i.invoice_date, `+recoveredFromSelect+` FROM invoices i WHERE id = ?`, invoiceID).
-		Scan(&gross, &net, &tax, &sourceID, &sourceSystem, &displayMeta, &day, &from.Source, &from.No)
+		i.system_entry_date, IFNULL(i.previous_hash,''), IFNULL(cs.customer_tax_id,''), IFNULL(cs.company_name,''),
+		i.invoice_date, `+recoveredFromSelect+` FROM invoices i LEFT JOIN invoice_customer_snapshots cs ON cs.invoice_id = i.id WHERE i.id = ?`, invoiceID).
+		Scan(&gross, &net, &tax, &sourceID, &sourceSystem, &displayMeta,
+			&entered, &previousHash, &buyerNIF, &buyerName, &day, &from.Source, &from.No)
 	if err != nil {
 		return nil, err
 	}
@@ -281,6 +287,10 @@ func (d *DB) GetInvoiceDetail(invoiceID string) (*InvoiceDetail, error) {
 		TableDisplayName: table,
 		BuyerIsBusiness:  buyerIsBusiness(displayMeta),
 		PaymentMethod:    pay,
+		SystemEntryDate:  entered,
+		PreviousHash:     previousHash,
+		CustomerTaxID:    buyerNIF,
+		CustomerName:     buyerName,
 		InvoiceDate:      day,
 		RecoveredFrom:    from.Mark(string(rec.DocumentType)),
 	}, nil

@@ -236,6 +236,8 @@ func handleIssueManualFT(w http.ResponseWriter, r *http.Request, deps HandlerDep
 		DeliveryNoteIDs     []string                  `json:"delivery_note_ids"`
 		ConfirmReinvoice    bool                      `json:"confirm_reinvoice"`
 		ConfirmInvoiceAgain bool                      `json:"confirm_invoice_again"`
+		ConfirmQuantity     []int                     `json:"confirm_quantity_lines"`
+		ConfirmZeroTotal    bool                      `json:"confirm_zero_total"`
 		SupplyDate          string                    `json:"supply_date"`
 		CorrectsInvoiceID   string                    `json:"corrects_invoice_id"`
 		ConsultaIDs         []string                  `json:"consulta_ids"`
@@ -277,6 +279,7 @@ func handleIssueManualFT(w http.ResponseWriter, r *http.Request, deps HandlerDep
 		TableDisplayName: body.TableDisplayName, ExpectedTotal: body.ExpectedTotal, Lines: body.Lines,
 		ProformaID: body.ProformaID, DeliveryNoteIDs: body.DeliveryNoteIDs, ConfirmReinvoice: body.ConfirmReinvoice, ConsultaIDs: body.ConsultaIDs,
 		SupplyDate: body.SupplyDate, CorrectsInvoiceID: body.CorrectsInvoiceID, ConfirmInvoiceAgain: body.ConfirmInvoiceAgain,
+		ConfirmQuantityLines: body.ConfirmQuantity, ConfirmZeroTotal: body.ConfirmZeroTotal,
 		ValidUntil: body.ValidUntil,
 		ShipFrom:   body.ShipFrom, ShipTo: body.ShipTo,
 		MovementStartAt: body.MovementStartAt, RecipientIsVATPayer: body.RecipientIsVATPayer,

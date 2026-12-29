@@ -46,7 +46,10 @@ func (d *DB) backupBase() string {
 }
 
 // BackupDir is where backups go: next to the database.
-func (d *DB) BackupDir() string { return filepath.Join(filepath.Dir(d.Path), "backups") }
+func (d *DB) BackupDir() string { return filepath.Join(d.Dir(), "backups") }
+
+// Dir is the folder of the database.
+func (d *DB) Dir() string { return filepath.Dir(d.Path) }
 
 func (d *DB) newBackupPath(dir, kind string) string {
 	if kind != "" {
@@ -55,19 +58,21 @@ func (d *DB) newBackupPath(dir, kind string) string {
 	return filepath.Join(dir, fmt.Sprintf("%s-%s%s-%s.db", d.backupBase(), kind, time.Now().UTC().Format(backupTimeLayout), uuidShort()))
 }
 
-// BackupFiscalDB is the ONLY fiscal SQLite snapshot path (D6.3): VACUUM INTO, under its own name only
+// BackupFiscalDB is the ONLY fiscal SQLite snapshot path (D6.3): VACUUM INTO a file in dir, under its own name only
 // once it is complete. It reads through its own connection, so invoicing goes on meanwhile.
-func (d *DB) BackupFiscalDB(kind string) (*BackupFile, error) {
+func (d *DB) BackupFiscalDB(dir, kind string) (*BackupFile, error) {
 	if d == nil || d.SQL == nil {
 		return nil, fmt.Errorf("store: db not open")
 	}
 	if strings.TrimSpace(d.Path) == "" {
 		return nil, fmt.Errorf("store: db path unknown")
 	}
-	if err := os.MkdirAll(d.BackupDir(), 0o700); err != nil {
-		return nil, err
+	if dir == d.BackupDir() { // any other folder is somebody's: a missing one is a drive not plugged in
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			return nil, err
+		}
 	}
-	path := d.newBackupPath(d.BackupDir(), kind)
+	path := d.newBackupPath(dir, kind)
 	if err := vacuumInto(d.Path, path); err != nil {
 		return nil, err
 	}

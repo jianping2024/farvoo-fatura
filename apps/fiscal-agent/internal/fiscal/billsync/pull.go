@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -42,7 +43,10 @@ func (p *Puller) PullAndIngest(ctx context.Context) (processed int, err error) {
 		return 0, err
 	}
 	for _, job := range jobs {
-		if err := p.ingestAndAck(ctx, job); err != nil {
+		if err := p.ingestAndAck(ctx, job); errors.Is(err, ErrWait) {
+			log.Printf("bill-sync: job=%s waits: %v", job.ID, err)
+			continue
+		} else if err != nil {
 			return processed, err
 		}
 		processed++
@@ -77,6 +81,9 @@ func (p *Puller) fetchPending(ctx context.Context) ([]CloudJob, error) {
 
 func (p *Puller) ingestAndAck(ctx context.Context, job CloudJob) error {
 	res, err := p.ProcessJob(ctx, job)
+	if errors.Is(err, ErrWait) {
+		return err
+	}
 	if err != nil {
 		code, msg := CodePersistFailed, err.Error()
 		if ie := AsIngestError(err); ie != nil {

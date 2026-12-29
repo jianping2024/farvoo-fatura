@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 
 	_ "modernc.org/sqlite"
 )
@@ -21,7 +22,8 @@ type DB struct {
 	// Path is the SQLite file path passed to Open (for VACUUM INTO backup).
 	Path string
 
-	clock clockGuard
+	clock   clockGuard
+	storage atomic.Pointer[func() error]
 }
 
 // Open opens (or creates) the fiscal SQLite file and applies migrations.
@@ -49,6 +51,22 @@ func Open(path string) (*DB, error) {
 		return nil, fmt.Errorf("store: purge audit_log: %w", err)
 	}
 	return d, nil
+}
+
+// SetStorageGate sets what is asked before a new document: is there room to keep it? nil: nobody.
+func (d *DB) SetStorageGate(gate func() error) {
+	if gate == nil {
+		d.storage.Store(nil)
+		return
+	}
+	d.storage.Store(&gate)
+}
+
+func (d *DB) assertStorage() error {
+	if gate := d.storage.Load(); gate != nil {
+		return (*gate)()
+	}
+	return nil
 }
 
 // Close closes the underlying connection.
@@ -142,7 +160,7 @@ func (d *DB) backupBeforeUpgrade() error {
 			return err
 		}
 		if done == 0 {
-			_, err := d.BackupFiscalDB(BackupUpgrade)
+			_, err := d.BackupFiscalDB(d.BackupDir(), BackupUpgrade)
 			return err
 		}
 	}

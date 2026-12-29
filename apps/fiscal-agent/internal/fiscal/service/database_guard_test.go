@@ -173,8 +173,8 @@ func TestDatabaseCheckIsQuietInNormalUse(t *testing.T) {
 	p.issue(1)
 	mustEqual(t, "after a power cut", p.kinds(), "")
 	mustEqual(t, "series", p.status("FT2026DEMO01"), "ACTIVE -")
-	if st, err := p.svc.SetupStatus("", "op-demo-cashier"); err != nil || st.Database != nil {
-		t.Fatalf("%+v %v", st.Database, err)
+	if n := p.notice(); n.Events != nil || n.Stopped != nil || n.BackupLate {
+		t.Fatalf("%+v", n)
 	}
 }
 
@@ -226,8 +226,8 @@ func TestOldDatabaseCopiedBack(t *testing.T) {
 	if err := p.svc.MarkDatabaseEventsSeen([]string{b.Events[0].ID}, "op-demo-cashier"); err != nil {
 		t.Fatal(err)
 	}
-	if st, _ := p.svc.SetupStatus("", "op-demo-cashier"); st.Database != nil {
-		t.Fatalf("%+v", st.Database)
+	if n := p.notice(); n.Events != nil || n.Stopped != nil || n.BackupLate {
+		t.Fatalf("%+v", n)
 	}
 	p.stop()
 	p.start()
@@ -558,8 +558,8 @@ func TestFailedBackupIsReportedAndSellingGoesOn(t *testing.T) {
 	if _, err := p.svc.BackupFiscalDB("op-demo-cashier"); err != nil {
 		t.Fatal(err)
 	}
-	if st, _ := p.svc.SetupStatus("", "op-demo-cashier"); st.Database != nil {
-		t.Fatalf("%+v", st.Database)
+	if n := p.notice(); n.Events != nil || n.Stopped != nil || n.BackupLate {
+		t.Fatalf("%+v", n)
 	}
 }
 

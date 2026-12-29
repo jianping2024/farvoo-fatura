@@ -121,6 +121,10 @@ func handleGetFiscalDocument(w http.ResponseWriter, r *http.Request, deps Handle
 		"table_display_name": detail.TableDisplayName,
 		"payment_method":     detail.PaymentMethod,
 		"invoice_date":       detail.InvoiceDate,
+		"system_entry_date":  detail.SystemEntryDate,
+		"previous_hash":      detail.PreviousHash,
+		"customer_tax_id":    detail.CustomerTaxID,
+		"customer_name":      detail.CustomerName,
 		"issued_at":          detail.IssuedAt.UTC().Format(time.RFC3339),
 		"hash":               detail.Hash,
 	}
