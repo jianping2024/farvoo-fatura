@@ -217,7 +217,7 @@ func mapBillSyncErr(err error) error {
 		if re.Code == refusal.ClockUnverified { // staff can fix this one: the restaurant names it
 			return billsync.NewIngestError(re.Code, re.Error())
 		}
-		if re.Code == refusal.StorageFull { // it goes on by itself after the export
+		if re.Code == refusal.StorageFull || re.Code == refusal.IntegrityStop { // it goes on by itself once that is solved
 			return fmt.Errorf("%w: %w", billsync.ErrWait, err)
 		}
 		return billsync.NewIngestError(billsync.CodeValidationFailed, re.Error())

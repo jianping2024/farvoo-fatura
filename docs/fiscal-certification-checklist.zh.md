@@ -110,6 +110,7 @@
 | C8.12 | 日期或时间可疑先确认（8632/2014 第 3.4.2、3.4.3 点） | 所有单据都停；同系列不能开更早日期 | 自动 | `store/clock_guard_test.go`、`service/clock_test.go`；规则见 [`fiscal-clock-check.zh.md`](fiscal-clock-check.zh.md) |
 | C8.13 | 已开过票的 GR 再开票、ND 超过原票 | 先提示，确认后才开 | 自动 | `service/clock_test.go`、`fiscal-gr-regression.mjs`、`fiscal-m6-regression.mjs` |
 | C8.14 | 磁盘到上限时强制外部存档（8632/2014 第 3.2.10 点） | 不到 100 MB 又没有 24 小时内的外部备份：不开新单，导出后继续 | 自动 + 手测 | `service/storage_guard_test.go`；规则见 [`fiscal-m6-backup-swap.zh.md`](fiscal-m6-backup-swap.zh.md) 1.1；**手测** Windows 真机 |
+| C8.16 | 数据被改动后不能继续使用，直到软件商出技术报告（DL 28/2019 第 11 条 2(c)） | 所有开单、补录、作废都停；只有签名的报告能解除 | 自动 | `service/integrity_stop_test.go`；规则见 [`fiscal-m6-backup-swap.zh.md`](fiscal-m6-backup-swap.zh.md) 2.1 |
 | C8.15 | 数量 1000 起、€0 发票 | 先提示，确认后才开 | 自动 | `service/unusual_order_test.go` |
 
 ---

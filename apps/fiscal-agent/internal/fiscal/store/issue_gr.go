@@ -354,6 +354,11 @@ func (d *DB) AnnulGR(ctx context.Context, p AnnulGRParams) (*IssueRecord, error)
 	sum := sha256.Sum256([]byte(p.StoreID + "|ANNUL-GR|" + p.DocumentID))
 	businessKey := "gr-annul:" + hex.EncodeToString(sum[:16])
 
+	settled, err := d.announceAnnulment(p.DocumentID)
+	if err != nil {
+		return nil, err
+	}
+	defer settled()
 	tx, err := d.SQL.Begin()
 	if err != nil {
 		return nil, err
@@ -367,6 +372,9 @@ func (d *DB) AnnulGR(ctx context.Context, p AnnulGRParams) (*IssueRecord, error)
 			return nil, err
 		}
 		return rec, nil
+	}
+	if err := assertIntegrity(tx); err != nil {
+		return nil, err
 	}
 
 	var docType, docStatus, invoiceNo, atcud, hash, qr, createdAt string

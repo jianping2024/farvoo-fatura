@@ -67,6 +67,11 @@ func (d *DB) AnnulIssued(_ context.Context, p AnnulParams) (*IssueRecord, error)
 	}{p.DocumentID, p.Reason})
 	businessKey := p.StoreID + "|annul|" + p.DocumentID
 
+	settled, err := d.announceAnnulment(p.DocumentID)
+	if err != nil {
+		return nil, err
+	}
+	defer settled()
 	tx, err := d.SQL.Begin()
 	if err != nil {
 		return nil, err
@@ -98,6 +103,9 @@ func (d *DB) AnnulIssued(_ context.Context, p AnnulParams) (*IssueRecord, error)
 // annulInTx is the ONLY status write to A for an invoice with its receipts, a note or a receipt. It
 // returns the local time of the change.
 func (d *DB) annulInTx(tx *sql.Tx, p AnnulParams) (string, error) {
+	if err := assertIntegrity(tx); err != nil {
+		return "", err
+	}
 	orig, err := loadOriginalInvoice(tx, p.StoreID, p.DocumentID)
 	if err != nil {
 		return "", err
@@ -303,6 +311,11 @@ func (d *DB) CorrectSale(_ context.Context, signer Signer, p CorrectSaleParams) 
 	}{p.DocumentID, p.Reason, p.Buyer.TaxID, p.Buyer.CompanyName, p.Buyer.Address().String()})
 	businessKey := p.StoreID + "|correct-sale|" + p.DocumentID + "|" + p.RequestID
 
+	settled, err := d.announceAnnulment(p.DocumentID)
+	if err != nil {
+		return nil, err
+	}
+	defer settled()
 	tx, err := d.SQL.Begin()
 	if err != nil {
 		return nil, err

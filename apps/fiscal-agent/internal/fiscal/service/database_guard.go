@@ -16,7 +16,9 @@ import (
 	"farvoo-fiscal-agent/internal/fiscal/domain"
 	"farvoo-fiscal-agent/internal/fiscal/protect"
 	"farvoo-fiscal-agent/internal/fiscal/refusal"
+	"farvoo-fiscal-agent/internal/fiscal/software"
 	"farvoo-fiscal-agent/internal/fiscal/store"
+	"farvoo-fiscal-agent/internal/fiscal/techreport"
 	"github.com/google/uuid"
 )
 
@@ -24,6 +26,7 @@ const (
 	guardTick   = time.Minute // how much a power cut can hide from the next check
 	backupEvery = time.Hour
 	backupLate  = 24 * time.Hour
+	checkEvery  = 24 * time.Hour // while the program keeps running
 )
 
 // databaseGuard checks the database on start and exit, keeps the checkpoint of it up to date and makes
@@ -35,6 +38,7 @@ type databaseGuard struct {
 	backedUp    int64             // the same for the last backup
 	started     time.Time
 	lastAttempt time.Time
+	lastCheck   time.Time
 	prefs       backupPrefs
 	disk        diskProbe
 	restart     func()
@@ -167,7 +171,7 @@ func (s *FiscalService) StartDatabaseGuard(restart func()) error {
 	}
 	g.lastExternal.Store(g.prefs.LastExternal.UnixNano())
 	began := time.Now()
-	c, err := s.db.CheckDatabase(loadCheckpoint(guardFile(s.db.Path, s.dataDir, checkpointSuffix), s.dataDir), request)
+	c, _, err := s.db.CheckDatabase(loadCheckpoint(guardFile(s.db.Path, s.dataDir, checkpointSuffix), s.dataDir), request)
 	if err != nil {
 		return err
 	}
@@ -184,9 +188,10 @@ func (s *FiscalService) StartDatabaseGuard(restart func()) error {
 		}
 	}
 	g.started, g.restart, g.backedUp = time.Now(), restart, -1
-	g.lastAttempt = g.prefs.LastBackup
+	g.lastAttempt, g.lastCheck = g.prefs.LastBackup, g.started
 	g.stop, g.done = make(chan struct{}), make(chan struct{})
 	s.db.SetStorageGate(s.storageGate)
+	s.db.SetAnnulmentWatch(s.watchAnnulment)
 	go func(stop, done chan struct{}) {
 		defer close(done)
 		if s.storageGate() != nil {
@@ -230,6 +235,7 @@ func (s *FiscalService) StopDatabaseGuard() {
 	}
 	g.checkpoint = nil
 	s.db.SetStorageGate(nil)
+	s.db.SetAnnulmentWatch(nil)
 }
 
 func (s *FiscalService) guardOnce(now time.Time) {
@@ -238,6 +244,11 @@ func (s *FiscalService) guardOnce(now time.Time) {
 	defer g.mu.Unlock()
 	if err := s.extendCheckpoint(); err != nil {
 		log.Printf("fiscal: checkpoint: %v", err)
+	}
+	if now.Sub(g.lastCheck) >= checkEvery {
+		if _, err := s.checkLocked(now); err != nil {
+			log.Printf("fiscal: daily check: %v", err)
+		}
 	}
 	if s.backupDue(now) {
 		if _, err := s.backupLocked(store.BackupAuto); err != nil {
@@ -270,6 +281,56 @@ func (s *FiscalService) extendCheckpoint() error {
 	}
 	s.guard.seenChanges = n
 	return nil
+}
+
+// checkLocked does while running what the start does: compare the database with the checkpoint.
+// nil: the guard is not started.
+func (s *FiscalService) checkLocked(now time.Time) (*store.SeriesIntegrityReport, error) {
+	g := &s.guard
+	if g.checkpoint == nil {
+		return nil, nil
+	}
+	g.lastCheck = now
+	next, rep, err := s.db.CheckDatabase(g.checkpoint, nil)
+	if err != nil {
+		return nil, err
+	}
+	next.KeepAnnounced(g.checkpoint)
+	if err := s.saveCheckpoint(next); err != nil {
+		return nil, err
+	}
+	g.checkpoint = next
+	g.seenChanges = -1 // documents may have been issued meanwhile
+	return rep, nil
+}
+
+// watchAnnulment puts an annulment into the checkpoint before it is made, so that one made by another
+// program is told apart, also after a power cut.
+func (s *FiscalService) watchAnnulment(list []store.Annulment) (func(), error) {
+	g := &s.guard
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.checkpoint == nil {
+		return func() {}, nil
+	}
+	if err := s.extendCheckpoint(); err != nil { // the series may be new
+		return nil, err
+	}
+	g.checkpoint.AnnounceAnnulments(list)
+	if err := s.saveCheckpoint(g.checkpoint); err != nil {
+		return nil, err
+	}
+	return func() {
+		g.mu.Lock()
+		defer g.mu.Unlock()
+		if g.checkpoint == nil {
+			return
+		}
+		err := s.db.SettleAnnulments(g.checkpoint, list)
+		if err = errors.Join(err, s.saveCheckpoint(g.checkpoint)); err != nil {
+			log.Printf("fiscal: checkpoint after annulling: %v", err) // still announced: no false alarm
+		}
+	}, nil
 }
 
 func (s *FiscalService) rotateCheckpoint() error {
@@ -389,6 +450,7 @@ func (s *FiscalService) checkBackupFolder(folder string) error {
 type DatabaseNotice struct {
 	Events     []store.IntegrityEvent `json:"events,omitempty"`       // nobody has taken note yet
 	Stopped    []string               `json:"stopped,omitempty"`      // series the check stopped
+	Altered    bool                   `json:"altered,omitempty"`      // nothing is issued before the producer's report
 	BackupLate bool                   `json:"backup_late,omitempty"`  // no good backup, or no copy in the second folder
 	External   string                 `json:"external,omitempty"`     // why backups do not leave this disk
 	DiskFreeMB *uint64                `json:"disk_free_mb,omitempty"` // only when it is getting full
@@ -404,13 +466,17 @@ func (s *FiscalService) databaseNotice() (*DatabaseNotice, error) {
 	if err != nil {
 		return nil, err
 	}
-	n := &DatabaseNotice{BackupLate: s.backupIsLate()}
+	open, err := s.db.OpenAlterations()
+	if err != nil {
+		return nil, err
+	}
+	n := &DatabaseNotice{BackupLate: s.backupIsLate(), Altered: len(open) > 0}
 	var seen []string
 	for _, e := range events {
 		seen = append(seen, e.Detail.Seen...)
 	}
 	for _, e := range events {
-		if e.Kind != store.EventSeen && !slices.Contains(seen, e.ID) {
+		if e.Kind != store.EventSeen && e.Kind != store.EventReport && !slices.Contains(seen, e.ID) {
 			n.Events = append(n.Events, e)
 		}
 	}
@@ -420,7 +486,7 @@ func (s *FiscalService) databaseNotice() (*DatabaseNotice, error) {
 		}
 	}
 	s.storageNotice(n)
-	if n.Events == nil && n.Stopped == nil && !n.BackupLate && n.External == "" && n.DiskFreeMB == nil {
+	if n.Events == nil && n.Stopped == nil && !n.Altered && !n.BackupLate && n.External == "" && n.DiskFreeMB == nil {
 		return nil, nil
 	}
 	return n, nil
@@ -508,6 +574,33 @@ func (s *FiscalService) ListBackups() (*Backups, error) {
 // MarkDatabaseEventsSeen takes the notice about these events away; the record stays.
 func (s *FiscalService) MarkDatabaseEventsSeen(ids []string, operatorID string) error {
 	return s.db.MarkIntegrityEventsSeen(ids, operatorID)
+}
+
+// Anomaly is the file about the open alterations a store sends to the producer. The program sends nothing.
+func (s *FiscalService) Anomaly() (*techreport.Anomaly, error) {
+	list, err := s.ListBackups()
+	if err != nil {
+		return nil, err
+	}
+	a, err := s.db.Anomaly(s.storeID, list.Files)
+	if err != nil {
+		return nil, err
+	}
+	a.ProgramVersion = software.Version()
+	return a, nil
+}
+
+// ImportReport takes the producer's technical report and lets the store go on.
+func (s *FiscalService) ImportReport(file []byte, operatorID string) error {
+	if err := s.db.ImportReport(s.storeID, operatorID, file); err != nil {
+		return err
+	}
+	s.guard.mu.Lock()
+	defer s.guard.mu.Unlock()
+	if s.guard.checkpoint == nil {
+		return nil
+	}
+	return s.extendCheckpoint() // the report must survive a backup put back
 }
 
 // RestoreRequest is input for RestoreBackup. PIN is the operator's own, asked again.

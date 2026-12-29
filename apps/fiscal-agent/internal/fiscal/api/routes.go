@@ -234,6 +234,12 @@ func registerFiscalRoutes(mux *http.ServeMux, deps HandlerDeps) {
 	mux.HandleFunc("POST /local/v1/setup/integrity/seen", g(func(w http.ResponseWriter, r *http.Request) {
 		handleIntegritySeen(w, r, deps)
 	}))
+	mux.HandleFunc("GET /local/v1/setup/integrity/anomaly", g(func(w http.ResponseWriter, _ *http.Request) {
+		handleAnomaly(w, deps)
+	}))
+	mux.HandleFunc("POST /local/v1/setup/integrity/report", g(func(w http.ResponseWriter, r *http.Request) {
+		handleImportReport(w, r, deps)
+	}))
 	mux.HandleFunc("POST /local/v1/setup/integrity/verify", g(func(w http.ResponseWriter, r *http.Request) {
 		handleVerifyIntegrity(w, r, deps)
 	}))

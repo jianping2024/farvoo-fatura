@@ -26,8 +26,11 @@ type Checkpoint struct {
 	Events  []IntegrityEvent   `json:"events,omitempty"` // an older database put back does not know the latest ones
 }
 
-// checkpointVersion changes with signedDocuments: digests of another version cannot be compared.
-const checkpointVersion = 3
+const (
+	checkpointVersion = 4
+	digestVersion     = 3 // first checkpoint version with today's signedDocuments: older digests cannot be compared
+	annulmentVersion  = 4 // first one whose Annulled holds only what this program annulled
+)
 
 // CheckpointSeries is a series and what its documents were.
 type CheckpointSeries struct {
@@ -36,6 +39,8 @@ type CheckpointSeries struct {
 	LastHash string  `json:"last_hash"`
 	Digest   string  `json:"digest"`
 	Annulled []int64 `json:"annulled,omitempty"`
+	// Annulments this program was about to make: a power cut leaves open whether they were.
+	Annulling []int64 `json:"annulling,omitempty"`
 }
 
 // noNonce is Checkpoint.Prev while the database gets its first nonce.
@@ -62,6 +67,7 @@ const (
 	EventMissing = "missing" // documents disappeared from the database in use
 	EventBroken  = "broken"  // numbers, chain or signatures do not hold
 	EventChanged = "changed" // content of an issued document is not what it was
+	EventReport  = "report"  // the producer's technical report on alterations (DL 28/2019 art. 11.º 2 c)
 	EventSeen    = "seen"    // an administrator took note
 )
 
@@ -79,16 +85,18 @@ type IntegrityEvent struct {
 type IntegrityDetail struct {
 	File   string        `json:"file,omitempty"` // the backup restored from Admin
 	Series []EventSeries `json:"series,omitempty"`
-	Seen   []string      `json:"seen,omitempty"` // event IDs
+	Seen   []string      `json:"seen,omitempty"`   // event IDs
+	Report string        `json:"report,omitempty"` // the file as imported
 }
 
 // EventSeries is one series in an event.
 type EventSeries struct {
 	Code         string  `json:"series_code"`
 	DocumentType string  `json:"document_type"`
-	Issued       int64   `json:"issued"` // highest number known to have been issued
-	Kept         int64   `json:"kept"`   // highest number still in the database
-	LostAnnulled []int64 `json:"lost_annulled,omitempty"`
+	Issued       int64   `json:"issued"`                  // highest number known to have been issued
+	Kept         int64   `json:"kept"`                    // highest number still in the database
+	LostAnnulled []int64 `json:"lost_annulled,omitempty"` // were annulled and are valid now
+	NewAnnulled  []int64 `json:"new_annulled,omitempty"`  // annulled by another program
 	Problem      string  `json:"problem,omitempty"`
 	FirstBad     int64   `json:"first_bad,omitempty"`
 	Bad          int     `json:"bad,omitempty"`
@@ -112,15 +120,11 @@ func (d *DB) addIntegrityEvents(events ...IntegrityEvent) error {
 	return nil
 }
 
-func (d *DB) hasIntegrityEvent(id string) (bool, error) {
-	var n int
-	err := d.SQL.QueryRow(`SELECT COUNT(1) FROM integrity_events WHERE id = ?`, id).Scan(&n)
-	return n > 0, err
-}
-
 // IntegrityEvents returns every event, newest first.
-func (d *DB) IntegrityEvents() ([]IntegrityEvent, error) {
-	rows, err := d.SQL.Query(`SELECT id, at, kind, operator_id, reason, detail_json FROM integrity_events ORDER BY at DESC, rowid DESC`)
+func (d *DB) IntegrityEvents() ([]IntegrityEvent, error) { return integrityEvents(d.SQL, "") }
+
+func integrityEvents(q querier, where string) ([]IntegrityEvent, error) {
+	rows, err := q.Query(`SELECT id, at, kind, operator_id, reason, detail_json FROM integrity_events ` + where + ` ORDER BY at DESC, rowid DESC`)
 	if err != nil {
 		return nil, err
 	}
@@ -183,20 +187,20 @@ type RestoreRequest struct {
 }
 
 // CheckDatabase compares the database with the last checkpoint (nil: none on this PC), records what it
-// finds, suspends the series whose documents were lost, and returns the new checkpoint. The caller
+// finds, suspends the series whose documents were lost, and returns the new checkpoint with the report on it. The caller
 // replaces the nonce with RotateCheckpoint. Repeating it after a power cut changes nothing.
-func (d *DB) CheckDatabase(old *Checkpoint, restore *RestoreRequest) (*Checkpoint, error) {
+func (d *DB) CheckDatabase(old *Checkpoint, restore *RestoreRequest) (*Checkpoint, *SeriesIntegrityReport, error) {
 	nonce, err := d.meta(metaKeyNonce)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	handover, err := d.meta(metaKeyHandover)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if old != nil {
 		if err := d.addIntegrityEvents(old.Events...); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
 	known := map[string]*CheckpointSeries{}
@@ -209,9 +213,9 @@ func (d *DB) CheckDatabase(old *Checkpoint, restore *RestoreRequest) (*Checkpoin
 			knownDocuments = knownDocuments || s.LastNumber > 0
 		}
 	}
-	rep, err := d.VerifySeriesIntegrity(VerifySeriesIntegrityOptions{BlockOnFail: true, marks: marks, firstCheck: old == nil && nonce == ""})
+	rep, err := d.VerifySeriesIntegrity(VerifySeriesIntegrityOptions{BlockOnFail: true, marks: marks})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	swapped := restore != nil
@@ -229,14 +233,14 @@ func (d *DB) CheckDatabase(old *Checkpoint, restore *RestoreRequest) (*Checkpoin
 		err = d.recordChanges(old, rep)
 	}
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	next := &Checkpoint{Version: checkpointVersion, Nonce: nonce}
 	if err := d.fillCheckpoint(next, rep); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return next, nil
+	return next, rep, nil
 }
 
 // recordRestore records an older or foreign copy of the database put into use. After EventRestore every
@@ -336,6 +340,9 @@ func (d *DB) recordChanges(old *Checkpoint, rep *SeriesIntegrityReport) error {
 		}
 		e := EventSeries{Code: r.SeriesCode, DocumentType: r.DocumentType, Issued: max(k.LastNumber, r.ExpectedNumber), Kept: r.ExpectedNumber,
 			LostAnnulled: lostAnnulments(k.Annulled, r.scan)}
+		if old.Version >= annulmentVersion {
+			e.NewAnnulled = newAnnulments(&k, r.scan)
+		}
 		if r.scan.mark.hash != k.LastHash {
 			missing = append(missing, e)
 			if r.Status != seriesClosed {
@@ -343,7 +350,7 @@ func (d *DB) recordChanges(old *Checkpoint, rep *SeriesIntegrityReport) error {
 					return err
 				}
 			}
-		} else if (old.Version == checkpointVersion && r.scan.mark.digest != k.Digest) || len(e.LostAnnulled) > 0 {
+		} else if (old.Version >= digestVersion && r.scan.mark.digest != k.Digest) || len(e.LostAnnulled) > 0 || len(e.NewAnnulled) > 0 {
 			changed = append(changed, e)
 		}
 	}
@@ -368,8 +375,19 @@ func lostAnnulments(was []int64, scan *documentScan) []int64 {
 	return out
 }
 
+// newAnnulments returns the documents annulled without this program having said so.
+func newAnnulments(was *CheckpointSeries, scan *documentScan) []int64 {
+	var out []int64
+	for _, n := range scan.annulled {
+		if !slices.Contains(was.Annulled, n) && !slices.Contains(was.Annulling, n) {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
 func (d *DB) fillCheckpoint(c *Checkpoint, rep *SeriesIntegrityReport) error {
-	list, err := d.allSeries()
+	list, err := allSeries(d.SQL)
 	if err != nil {
 		return err
 	}
@@ -398,11 +416,7 @@ func (d *DB) stampCheckpoint(c *Checkpoint) (err error) {
 // ExtendCheckpoint adds what was issued since. It never goes back: documents that disappeared meanwhile
 // stay in the checkpoint, so the next CheckDatabase reports them.
 func (d *DB) ExtendCheckpoint(c *Checkpoint) error {
-	list, err := d.allSeries()
-	if err != nil {
-		return err
-	}
-	annulled, err := d.annulledNumbers()
+	list, err := allSeries(d.SQL)
 	if err != nil {
 		return err
 	}
@@ -412,18 +426,15 @@ func (d *DB) ExtendCheckpoint(c *Checkpoint) error {
 		k.LastNumber = 0
 		if i := slices.IndexFunc(c.Series, func(o CheckpointSeries) bool { return o.ID == s.ID }); i >= 0 {
 			k.setPlace(c.Series[i].place())
-			k.Annulled = c.Series[i].Annulled
+			k.Annulled, k.Annulling = c.Series[i].Annulled, c.Series[i].Annulling
 		}
 		if s.LastNumber > k.LastNumber {
-			scan, err := d.scanDocuments(s.ID, k.place(), 0, nil)
+			scan, err := scanDocuments(d.SQL, s.ID, k.place(), 0, nil)
 			if err != nil {
 				return err
 			}
 			k.setPlace(scan.end)
 		}
-		k.Annulled = append(slices.Clone(k.Annulled), annulled[s.ID]...)
-		slices.Sort(k.Annulled)
-		k.Annulled = slices.Compact(k.Annulled)
 		next = append(next, k)
 	}
 	for _, o := range c.Series {
@@ -435,22 +446,44 @@ func (d *DB) ExtendCheckpoint(c *Checkpoint) error {
 	return d.stampCheckpoint(c)
 }
 
-func (d *DB) annulledNumbers() (map[string][]int64, error) {
-	rows, err := d.SQL.Query(`SELECT series_id, sequence_number FROM invoices WHERE document_status = 'A'`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := map[string][]int64{}
-	for rows.Next() {
-		var id string
-		var n int64
-		if err := rows.Scan(&id, &n); err != nil {
-			return nil, err
+// AnnounceAnnulments notes what is about to be annulled. Save the checkpoint before it happens.
+func (c *Checkpoint) AnnounceAnnulments(list []Annulment) {
+	for _, a := range list {
+		if i := slices.IndexFunc(c.Series, func(s CheckpointSeries) bool { return s.ID == a.SeriesID }); i >= 0 {
+			c.Series[i].Annulling = append(slices.Clone(c.Series[i].Annulling), a.Number)
 		}
-		out[id] = append(out[id], n)
 	}
-	return out, rows.Err()
+}
+
+// SettleAnnulments replaces what was announced by what became of it.
+func (d *DB) SettleAnnulments(c *Checkpoint, list []Annulment) error {
+	for _, a := range list {
+		i := slices.IndexFunc(c.Series, func(s CheckpointSeries) bool { return s.ID == a.SeriesID })
+		if i < 0 {
+			continue
+		}
+		var done bool
+		if err := d.SQL.QueryRow(`SELECT document_status = 'A' FROM invoices WHERE series_id = ? AND sequence_number = ?`, a.SeriesID, a.Number).Scan(&done); err != nil {
+			return err
+		}
+		k := &c.Series[i]
+		if at := slices.Index(k.Annulling, a.Number); at >= 0 {
+			k.Annulling = slices.Delete(slices.Clone(k.Annulling), at, at+1)
+		}
+		if at, known := slices.BinarySearch(k.Annulled, a.Number); done && !known {
+			k.Annulled = slices.Insert(slices.Clone(k.Annulled), at, a.Number)
+		}
+	}
+	return nil
+}
+
+// KeepAnnounced carries what is being annulled right now into the checkpoint of a check while running.
+func (c *Checkpoint) KeepAnnounced(old *Checkpoint) {
+	for i := range c.Series {
+		if at := slices.IndexFunc(old.Series, func(s CheckpointSeries) bool { return s.ID == c.Series[i].ID }); at >= 0 {
+			c.Series[i].Annulling = old.Series[at].Annulling
+		}
+	}
 }
 
 // RotateCheckpoint gives database and checkpoint a new common nonce, so that every copy made before is

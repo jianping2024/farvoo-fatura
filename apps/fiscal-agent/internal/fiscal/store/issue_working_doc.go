@@ -250,6 +250,11 @@ func (d *DB) annulWorkingDoc(docType domain.DocumentType, notAllowed error, p An
 	sum := sha256.Sum256([]byte(p.StoreID + "|ANNUL-" + string(docType) + "|" + p.DocumentID))
 	businessKey := strings.ToLower(string(docType)) + "-annul:" + hex.EncodeToString(sum[:16])
 
+	settled, err := d.announceAnnulment(p.DocumentID)
+	if err != nil {
+		return nil, err
+	}
+	defer settled()
 	tx, err := d.SQL.Begin()
 	if err != nil {
 		return nil, err
@@ -263,6 +268,9 @@ func (d *DB) annulWorkingDoc(docType domain.DocumentType, notAllowed error, p An
 			return nil, err
 		}
 		return rec, nil
+	}
+	if err := assertIntegrity(tx); err != nil {
+		return nil, err
 	}
 
 	var gotType, docStatus, invoiceNo, atcud, hash, qr, createdAt string

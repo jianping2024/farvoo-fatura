@@ -353,7 +353,7 @@ func TestDatabaseChangedByAnotherProgram(t *testing.T) {
 		p := newPC(t, 3)
 		p.offline(func() { p.exec(`UPDATE invoice_lines SET product_description = 'Outro' WHERE rowid = 1`) })
 		mustEqual(t, "events", p.kinds(), "changed")
-		p.issue(1) // shown, not stopped
+		p.refuses(refusal.IntegrityStop)
 		p.stop()
 		p.start()
 		mustEqual(t, "once", p.kinds(), "changed")
@@ -375,7 +375,7 @@ func TestDatabaseChangedByAnotherProgram(t *testing.T) {
 		p := newPC(t, 3)
 		p.offline(func() { p.exec(`UPDATE invoices SET gross_total = '1.00' WHERE sequence_number = 2`) })
 		mustEqual(t, "events", p.kinds(), "broken changed")
-		p.refuses(refusal.SeriesSuspended)
+		p.refuses(refusal.IntegrityStop)
 	})
 	t.Run("last document removed", func(t *testing.T) {
 		p := newPC(t, 3)
@@ -386,7 +386,7 @@ func TestDatabaseChangedByAnotherProgram(t *testing.T) {
 		})
 		mustEqual(t, "events", p.kinds(), "missing")
 		mustEqual(t, "series", p.status("FT2026DEMO01"), "SUSPENDED 3")
-		p.refuses(refusal.SeriesSuspended)
+		p.refuses(refusal.IntegrityStop)
 	})
 	t.Run("document in the middle removed", func(t *testing.T) {
 		p := newPC(t, 3)
@@ -395,11 +395,11 @@ func TestDatabaseChangedByAnotherProgram(t *testing.T) {
 			p.exec(`DELETE FROM invoices WHERE sequence_number = 2`)
 		})
 		mustEqual(t, "events", p.kinds(), "broken changed")
-		p.refuses(refusal.SeriesSuspended)
+		p.refuses(refusal.IntegrityStop)
 	})
 }
 
-func TestFirstCheckShowsOldDamageWithoutStopping(t *testing.T) {
+func TestDamageFoundByTheFirstCheckStops(t *testing.T) {
 	p := newPC(t, 3)
 	p.stop()
 	db, err := store.Open(p.path())
@@ -416,10 +416,10 @@ func TestFirstCheckShowsOldDamageWithoutStopping(t *testing.T) {
 	}
 	p.start()
 	mustEqual(t, "events", p.kinds(), "broken")
-	p.issue(1)
+	p.refuses(refusal.IntegrityStop)
 	p.stop()
 	p.start()
-	p.issue(1)
+	p.refuses(refusal.IntegrityStop)
 	mustEqual(t, "once", p.kinds(), "broken")
 }
 
