@@ -60,7 +60,7 @@ func TestBuildManualSaleSnapshot_tempLine(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if snap.Lines[0].ProductCode != "TEMP-1" {
+	if snap.Lines[0].ProductCode != "TEMP" {
 		t.Fatalf("%+v", snap.Lines[0])
 	}
 }

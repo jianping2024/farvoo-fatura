@@ -19,6 +19,8 @@ type ManualLineInput struct {
 	SaftName       string `json:"saft_name"`
 	UnitPriceGross string `json:"unit_price_gross"`
 	VATRatePercent string `json:"vat_rate_percent"`
+	// Line taken over from an issued PF / CM / GR: the code it has there. Price and name are the line's own.
+	SourceProductCode string `json:"source_product_code"`
 	// Temp line at 0%; a catalog line takes the product's code.
 	TaxExemptionCode string `json:"tax_exemption_code"`
 	Quantity         string `json:"quantity"`
@@ -121,7 +123,9 @@ func BuildManualSaleSnapshot(db *store.DB, in ManualIssueInput) (domain.SaleSnap
 			if display == "" || saft == "" || price == "" || vatPercent == "" {
 				return domain.SaleSnapshot{}, refusal.AtLine(i+1, refusal.New(refusal.TempLineIncomplete, "catalog: temp line needs display_name, saft_name, unit_price_gross, vat_rate_percent"))
 			}
-			code = fmt.Sprintf("TEMP-%d", i+1)
+			if code = strings.TrimSpace(ln.SourceProductCode); code == "" {
+				code = "TEMP" // store.productCodeFor gives each typed name its own number
+			}
 		}
 		norm, err := vatpercent.Normalize(vatPercent)
 		if err != nil {

@@ -5236,12 +5236,14 @@
     exemptionOnlyProduct = exemptionOnly ? product.product_code : '';
     clearSAFTTextField(PRODUCT_SAFT_FIELDS);
     setProductFieldsLocked(readOnly);
+    const nameLocked = mode === 'edit' && !!product && !readOnly && product.name_locked;
+    if (nameLocked) $('#pSaft').disabled = true;
     saveBtn.classList.toggle('hidden', readOnly && !exemptionOnly);
     if (mode === 'edit' && product) {
       $('#productPickerTitle').textContent = FiscalAdminI18n.t(readOnly ? 'picker.title.readonly' : 'picker.title.edit');
       saveBtn.textContent = FiscalAdminI18n.t('common.save');
       fillProductFields(product);
-      $('#productFormHint').textContent = FiscalAdminI18n.t(exemptionOnly ? 'picker.hint.exemption' : readOnly ? 'picker.hint.readonly' : 'picker.hint.edit');
+      $('#productFormHint').textContent = FiscalAdminI18n.t(exemptionOnly ? 'picker.hint.exemption' : readOnly ? 'picker.hint.readonly' : nameLocked ? 'picker.hint.name_locked' : 'picker.hint.edit');
     } else {
       $('#productPickerTitle').textContent = FiscalAdminI18n.t('products.new');
       saveBtn.textContent = FiscalAdminI18n.t(miss ? 'picker.save_add' : 'common.save');
@@ -6036,6 +6038,7 @@
       const out = {
         display_name: ln.name,
         saft_name: ln.saft_name || ln.name,
+        source_product_code: ln.source_code || '',
         unit_price_gross: String(ln.price),
         vat_rate_percent: String(ln.vat || '23.00'),
         tax_exemption_code: ln.exemption || '',
@@ -6795,6 +6798,7 @@
     currentOrder.lines = (inv.item_lines || []).map(ln => ({
       name: ln.display_name,
       saft_name: ln.saft_name,
+      source_code: ln.product_code,
       price: Number(ln.unit_price_gross),
       vat: ln.vat_rate_percent,
       exemption: ln.tax_exemption_code || '',

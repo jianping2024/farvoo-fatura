@@ -32,7 +32,7 @@ func TestUpsertLocalFiscalProduct_andRemoteGuard(t *testing.T) {
 	if err != nil || row.Source != "LOCAL" {
 		t.Fatalf("local upsert: %v %+v", err, row)
 	}
-	_, _, err = db.UpsertFiscalProductByCode(ProductUpsertInput{
+	_, err = db.UpsertFiscalProductByCode(ProductUpsertInput{
 		ProductCode: "LOCAL-1", DisplayName: "Xa", SaftName: "Xa", UnitPriceGross: "1.00", VATRate: "23.00",
 	})
 	if err != nil {
@@ -42,7 +42,7 @@ func TestUpsertLocalFiscalProduct_andRemoteGuard(t *testing.T) {
 	if got.DisplayName != "Tea" {
 		t.Fatalf("REMOTE must not overwrite LOCAL: %+v", got)
 	}
-	_, _, err = db.UpsertFiscalProductByCode(ProductUpsertInput{
+	_, err = db.UpsertFiscalProductByCode(ProductUpsertInput{
 		ProductCode: "R-1", DisplayName: "Bolo", SaftName: "Bolo", UnitPriceGross: "2.00", VATRate: "23.00",
 	})
 	if err != nil {

@@ -47,7 +47,9 @@ idempotency → series 占号 → invoice(+lines/snapshot/payments) → ORIGINAL
 
 **换机本机停用唯一路径：** `service.PrepareMachineSwap` →（可选 backup）→ `ClearLocalActivation` ← `POST /local/v1/setup/prepare-swap`。新机激活仍走 `ActivateFromCloud` / `ActivateFiscal`。
 
-**REMOTE 商品同步唯一写路径：** `ProcessBillSyncJob`（开票成功后）→ `UpsertFiscalProductByCode`（不覆盖 LOCAL）。
+**REMOTE 商品同步唯一写路径：** `ProcessBillSyncJob`（开票成功后）→ `UpsertFiscalProductByCode`（不覆盖 LOCAL；餐厅改名后用另一个编码）。
+
+**商品编码唯一规则：** `productCodeFor`（新单 `insertSaleLines` 和 `UpsertFiscalProductByCode` 都用它）；开过单据的编码不改名，LOCAL 改名由 `UpsertLocalFiscalProduct` 拒绝（`product_name_locked`）。
 
 **LOCAL 商品唯一写路径：** `UpsertLocalFiscalProduct`（API `POST /local/v1/products`），条码同事务经 `setProductBarcodes`。
 
