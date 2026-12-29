@@ -1,6 +1,9 @@
 package domain
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 // IssuedOriginalDocumentStatuses is the shared status set for reprint gate and bill-sync "already invoiced".
 var IssuedOriginalDocumentStatuses = []DocumentStatus{
@@ -9,6 +12,13 @@ var IssuedOriginalDocumentStatuses = []DocumentStatus{
 	DocumentCreditedFull,
 	DocumentDebitedPartial,
 	DocumentDebitedFull,
+}
+
+// CanCorrect is the ONLY gate for a credit or debit note on a document: a sale that is neither annulled nor
+// fully credited (Despacho 8632/2014 3.3.7). A note of one kind does not stop one of the other.
+func CanCorrect(docType, docStatus string) bool {
+	return IsSaleDocumentType(DocumentType(docType)) && DocumentStatus(docStatus) != DocumentCreditedFull &&
+		slices.Contains(IssuedOriginalDocumentStatuses, DocumentStatus(docStatus))
 }
 
 // IsReprintableDocumentStatus reports whether an ORIGINAL sale/NC/ND/RG may enqueue a REPRINT job.

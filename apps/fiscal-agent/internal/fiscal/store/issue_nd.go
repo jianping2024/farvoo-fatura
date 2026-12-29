@@ -288,15 +288,7 @@ func (d *DB) IssueND(ctx context.Context, signer Signer, p IssueNDParams) (*Issu
 }
 
 func validateDebitOriginal(orig *origInvoiceRow) error {
-	switch orig.DocType {
-	case string(domain.DocumentFT), string(domain.DocumentFS), string(domain.DocumentFR):
-	default:
-		return ErrDebitNotAllowed
-	}
-	switch orig.DocStatus {
-	case string(domain.DocumentSigned), string(domain.DocumentDebitedPartial), string(domain.DocumentDebitedFull):
-		// DEBITED_FULL kept for legacy rows; further ND still allowed (no original-gross ceiling).
-	default:
+	if !domain.CanCorrect(orig.DocType, orig.DocStatus) {
 		return ErrDebitNotAllowed
 	}
 	return nil

@@ -314,14 +314,7 @@ func (d *DB) IssueNC(ctx context.Context, signer Signer, p IssueNCParams) (*Issu
 }
 
 func validateCreditOriginal(orig *origInvoiceRow) error {
-	switch orig.DocType {
-	case string(domain.DocumentFT), string(domain.DocumentFS), string(domain.DocumentFR):
-	default:
-		return ErrCreditNotAllowed
-	}
-	switch orig.DocStatus {
-	case string(domain.DocumentSigned), string(domain.DocumentCreditedPartial):
-	default:
+	if !domain.CanCorrect(orig.DocType, orig.DocStatus) {
 		return ErrCreditNotAllowed
 	}
 	return nil

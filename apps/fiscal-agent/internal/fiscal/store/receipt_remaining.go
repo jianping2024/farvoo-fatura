@@ -30,12 +30,13 @@ type receiptQuerier interface {
 }
 
 func receiptRemaining(q receiptQuerier, invoiceID string) (*ReceiptInvoiceRemaining, error) {
-	var gross, credited, received string
+	var gross, credited, debited, received string
 	err := q.QueryRow(`SELECT gross_total,
 		COALESCE(credited_gross_total,'0.00'),
+		COALESCE(debited_gross_total,'0.00'),
 		COALESCE(received_gross_total,'0.00')
 		FROM invoices WHERE id = ?`, invoiceID).
-		Scan(&gross, &credited, &received)
+		Scan(&gross, &credited, &debited, &received)
 	if err != nil {
 		return nil, err
 	}
@@ -46,7 +47,10 @@ func receiptRemaining(q receiptQuerier, invoiceID string) (*ReceiptInvoiceRemain
 	grossDec, _ := compliance.ParseDecimal(gross)
 	creditedDec, _ := compliance.ParseDecimal(credited)
 	receivedDec, _ := compliance.ParseDecimal(received)
-	remaining := grossDec.Sub(creditedDec).Sub(settled).Sub(receivedDec)
+	debitedDec, _ := compliance.ParseDecimal(debited)
+	// A credit takes back what was debited first; only the rest lowers what is owed on the invoice.
+	offInvoice := decimal.Max(creditedDec.Sub(debitedDec), decimal.Zero)
+	remaining := grossDec.Sub(offInvoice).Sub(settled).Sub(receivedDec)
 	if remaining.IsNegative() {
 		remaining = decimal.Zero
 	}

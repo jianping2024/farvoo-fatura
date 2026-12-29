@@ -28,7 +28,7 @@
 | 项 | 定法 |
 |----|------|
 | 可冲原票类型 | `document_type ∈ {FT, FS, FR}` |
-| 可冲原票状态 | `SIGNED` 或 `CREDITED_PARTIAL`；`CREDITED_FULL` 拒绝 |
+| 可冲原票状态 | 没作废、没全部冲销就可以，开过借记单也行（`domain.CanCorrect`）；`CREDITED_FULL` 拒绝 |
 | 引用关系 | **一张 NC 只引一张原票**；行级写 `invoice_line_references` |
 | 金额 | NC 行金额为**正数**（与 FT 相同符号约定）；`Σ 本 NC.gross` 加上原票已有 `credited_gross_total` 不得超过原票 `gross_total` |
 | 原票可改列 | **仅** `document_status`、`credited_gross_total`（对已签原票的唯一业务 UPDATE） |
@@ -236,7 +236,7 @@ M3 **不新增 migration**；使用现有表。
 
 | 条件 | UI |
 |------|-----|
-| 原票 `document_type ∈ {FT,FS,FR}` 且 `document_status ∈ {SIGNED, CREDITED_PARTIAL}` | 显示 **冲销** |
+| 原票 `document_type ∈ {FT,FS,FR}` 且没作废、没全部冲销（`domain.CanCorrect`） | 显示 **冲销** |
 | `CREDITED_FULL` | 隐藏冲销 |
 | 表单 | `reason`（必填）；P0 默认 **全额**（`credit_full: true`） |
 | 成功 | toast + 刷新详情/列表；原票状态更新可见 |
