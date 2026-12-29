@@ -908,7 +908,7 @@ func writeCoded(w http.ResponseWriter, err error) {
 			service.ErrCodeCreditNotAllowed, service.ErrCodeCreditAmountExceeded, service.ErrCodeIdempotencyConflict,
 			service.ErrCodeReceiptNotAllowed, service.ErrCodeReceiptAmountExceeded,
 			service.ErrCodeNoInvoices, service.ErrCodeReprintNotAllowed, service.ErrCodeClockRollback,
-			service.ErrCodeAnnulHasNotes, service.ErrCodeAnnulReinvoiced, service.ErrCodeDocumentAnnulled,
+			service.ErrCodeAnnulHasNotes, service.ErrCodeAnnulHasReceipt, service.ErrCodeAnnulReinvoiced, service.ErrCodeDocumentAnnulled,
 			service.ErrCodePriceChanged:
 			status = http.StatusConflict
 		case service.ErrCodeSAFTIntegrityError:

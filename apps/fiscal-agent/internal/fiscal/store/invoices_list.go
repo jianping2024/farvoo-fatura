@@ -78,6 +78,8 @@ type InvoiceDetail struct {
 	ReceivedGrossTotal       string                `json:"received_gross_total,omitempty"`
 	SettledAtIssueTotal      string                `json:"settled_at_issue_total,omitempty"`
 	RemainingReceivableTotal string                `json:"remaining_receivable_total,omitempty"`
+	ReceivableDocuments      []ReceivableDocument  `json:"receivable_documents,omitempty"` // sale: what the remaining total is for
+	PaidDocuments            []ReceivableDocument  `json:"paid_documents,omitempty"`       // RG: what it settles
 	SourceInvoiceNos         []string              `json:"source_invoice_nos,omitempty"` // PF, CM and GR of a sale
 	SourceSystem             string                `json:"source_system,omitempty"`
 	PreviousConsultaNo       string                `json:"previous_consulta_invoice_no,omitempty"`
@@ -101,6 +103,7 @@ type InvoiceDetail struct {
 	// Sale documents and receipts (see SaleCorrectionState).
 	CanAnnul           bool   `json:"can_annul,omitempty"`
 	AnnulBlockedByNote bool   `json:"annul_blocked_by_note,omitempty"`
+	AnnulBlockedByReceipts []string `json:"annul_blocked_by_receipts,omitempty"` // ND
 	ReplacesInvoiceNo  string `json:"replaces_invoice_no,omitempty"`
 	ReplacedByNo       string `json:"replaced_by_invoice_no,omitempty"`
 	SupplyDate         string `json:"supply_date,omitempty"`

@@ -236,7 +236,8 @@ const signedDocuments = `SELECT i.sequence_number, i.invoice_no, i.invoice_date,
 		FROM (SELECT * FROM invoice_lines WHERE invoice_id = i.id ORDER BY line_number) l),
 	(SELECT json_group_array(json_array(p.method, p.amount, p.paid_at))
 		FROM (SELECT * FROM invoice_payments WHERE invoice_id = i.id ORDER BY id) p),
-	COALESCE((SELECT json_array(r.original_invoice_no, r.amount) FROM invoice_receipt_references r WHERE r.receipt_invoice_id = i.id),
+	COALESCE(NULLIF((SELECT json_group_array(json_array(r.paid_invoice_no, r.amount))
+		FROM (SELECT * FROM invoice_receipt_references WHERE receipt_invoice_id = i.id ORDER BY line_number) r), '[]'),
 		(SELECT json_array(r.credited_invoice_id) FROM invoice_correction_references r WHERE r.sale_invoice_id = i.id), '')
 	FROM invoices i WHERE i.series_id = ? AND i.sequence_number > ? ORDER BY i.sequence_number`
 

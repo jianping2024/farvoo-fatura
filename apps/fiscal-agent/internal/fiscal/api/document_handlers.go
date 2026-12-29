@@ -152,6 +152,10 @@ func handleGetFiscalDocument(w http.ResponseWriter, r *http.Request, deps Handle
 		out["received_gross_total"] = detail.ReceivedGrossTotal
 		out["settled_at_issue_total"] = detail.SettledAtIssueTotal
 		out["remaining_receivable_total"] = detail.RemainingReceivableTotal
+		out["receivable_documents"] = detail.ReceivableDocuments
+	}
+	if len(detail.PaidDocuments) > 0 {
+		out["paid_documents"] = detail.PaidDocuments
 	}
 	if len(detail.SourceInvoiceNos) > 0 {
 		out["source_invoice_nos"] = detail.SourceInvoiceNos
@@ -218,6 +222,9 @@ func handleGetFiscalDocument(w http.ResponseWriter, r *http.Request, deps Handle
 	if domain.IsAnnullableIssuedType(detail.DocumentType) {
 		out["can_annul"] = detail.CanAnnul
 		out["annul_blocked_by_note"] = detail.AnnulBlockedByNote
+		if len(detail.AnnulBlockedByReceipts) > 0 {
+			out["annul_blocked_by_receipts"] = detail.AnnulBlockedByReceipts
+		}
 		out["status_reason"] = detail.StatusReason
 		out["status_changed_at"] = detail.StatusChangedAt
 		out["replaces_invoice_no"] = detail.ReplacesInvoiceNo

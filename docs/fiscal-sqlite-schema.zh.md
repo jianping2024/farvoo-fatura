@@ -587,11 +587,12 @@ MVP 不进 SAF-T `DocumentTotals/Payment`。`tendered` / `change_due` 为收银�
 
 | 列 | 类型 | 必填 | 说明 |
 |----|------|------|------|
-| id | TEXT PK | 是 | |
-| receipt_invoice_id | TEXT UQ FK | 是 | → invoices（RG） |
-| original_invoice_id | TEXT FK | 是 | → invoices（FT） |
-| original_invoice_no | TEXT | 是 | 完整 InvoiceNo |
-| amount | TEXT | 是 | 本张 RG 收款额 |
+| receipt_invoice_id | TEXT PK FK | 是 | → invoices（RG） |
+| line_number | INTEGER PK | 是 | 与 RG 的 invoice_lines 行号一致 |
+| original_invoice_id | TEXT FK | 是 | 所属发票 → invoices（FT/FS/FR） |
+| paid_invoice_id | TEXT FK | 是 | 实际付的单 → invoices（发票本身或它的 ND） |
+| paid_invoice_no | TEXT | 是 | 完整 InvoiceNo |
+| amount | TEXT | 是 | 本行收款额 |
 
 **唯一写法：** `store.IssueRG` 事务内 INSERT；读者 `store.ReceiptOriginalForDocument`。
 

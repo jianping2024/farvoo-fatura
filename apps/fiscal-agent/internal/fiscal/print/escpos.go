@@ -312,6 +312,12 @@ func RenderESCPOSWithTemplate(p *Payload, tpl *TemplateConfig) []byte {
 		case "items_table":
 			align(0)
 			rule()
+			if strings.EqualFold(p.DocumentType, string(domain.DocumentRG)) { // what it settles, not goods
+				for _, ln := range p.Lines {
+					w(moneyRow(ln.DisplayName, ln.LineGross, receiptWidth))
+				}
+				break
+			}
 			w(moneyRow(formatItemLinesHeader(L), L.Sum, receiptWidth))
 			rule()
 			for _, ln := range p.Lines {

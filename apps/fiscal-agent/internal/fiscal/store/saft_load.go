@@ -76,7 +76,7 @@ type SAFTInvoice struct {
 	SupplyDate                string               // TaxPointDate
 	OrderReferences           []SAFTOrderReference // PF, CM and GR; the annulled or credited document this one replaces
 	Recovered                 RecoveredFrom
-	Received                  []SAFTReceived // FT, FS, FR: nobody records money for a note
+	Received                  []SAFTReceived // FT, FS, FR and ND; a refund is not on record
 }
 
 // LoadSAFTInvoicesForPeriod is the ONLY reader for SAF-T source documents in a month.
@@ -148,7 +148,7 @@ func (d *DB) LoadSAFTInvoicesForPeriod(storeID, startDate, endDate string) ([]SA
 			}
 		}
 		out[i].Lines = lines
-		if domain.IsSaleDocumentType(domain.DocumentType(out[i].DocumentType)) {
+		if out[i].DocumentType != "NC" {
 			if out[i].Received, err = d.loadSAFTReceived(invoiceID); err != nil {
 				return nil, err
 			}
@@ -227,8 +227,7 @@ type SAFTPayment struct {
 	SourceID            string
 	GrossTotal          string
 	Customer            SAFTCustomer
-	OriginalInvoiceNo   string
-	OriginalInvoiceDate string
+	Lines               []SAFTPaymentLine
 	Status              string // N | A
 	StatusDate          string
 	StatusReason        string
@@ -236,6 +235,9 @@ type SAFTPayment struct {
 	Received            []SAFTReceived
 	Recovered           RecoveredFrom
 }
+
+// SAFTPaymentLine is an invoice or debit note a receipt settles, and how much of it.
+type SAFTPaymentLine struct{ InvoiceNo, InvoiceDate, Amount string }
 
 // SAFTWorkingDocument is one PF or CM for SAF-T WorkingDocuments.
 type SAFTWorkingDocument struct {
@@ -407,14 +409,11 @@ func (d *DB) LoadSAFTPaymentsForPeriod(storeID, startDate, endDate string) ([]SA
 		o.saft_user_code, i.gross_total,
 		cs.customer_tax_id, cs.company_name, cs.address_detail, cs.city, cs.postal_code, cs.country,
 		cs.account_id, cs.self_billing_indicator,
-		r.original_invoice_no,
-		oi.invoice_date, `+saftSaleStatusSelect+`, `+recoveredFromSelect+`
+		`+saftSaleStatusSelect+`, `+recoveredFromSelect+`
 		FROM invoices i
 		JOIN invoice_customer_snapshots cs ON cs.invoice_id = i.id
 		JOIN operators o ON o.id = i.source_id
 		JOIN operators so ON so.id = i.status_source_id
-		JOIN invoice_receipt_references r ON r.receipt_invoice_id = i.id
-		JOIN invoices oi ON oi.id = r.original_invoice_id
 		WHERE i.store_id = ? AND i.invoice_date >= ? AND i.invoice_date <= ?
 		AND i.document_type = 'RG'
 		ORDER BY i.invoice_date, i.created_at`, storeID, startDate, endDate)
@@ -431,7 +430,6 @@ func (d *DB) LoadSAFTPaymentsForPeriod(storeID, startDate, endDate string) ([]SA
 			&p.Customer.CustomerTaxID, &p.Customer.CompanyName, &p.Customer.AddressDetail,
 			&p.Customer.City, &p.Customer.PostalCode, &p.Customer.Country,
 			&p.Customer.AccountID, &p.Customer.SelfBillingIndicator,
-			&p.OriginalInvoiceNo, &p.OriginalInvoiceDate,
 			&p.Status, &p.StatusDate, &p.StatusReason, &p.StatusSourceID,
 			&p.Recovered.Source, &p.Recovered.No,
 		); err != nil {
@@ -447,8 +445,29 @@ func (d *DB) LoadSAFTPaymentsForPeriod(storeID, startDate, endDate string) ([]SA
 		if out[i].Received, err = d.loadSAFTReceived(out[i].ID); err != nil {
 			return nil, err
 		}
+		if out[i].Lines, err = d.loadSAFTPaymentLines(out[i].ID); err != nil {
+			return nil, err
+		}
 	}
 	return out, nil
+}
+
+func (d *DB) loadSAFTPaymentLines(receiptID string) ([]SAFTPaymentLine, error) {
+	rows, err := d.SQL.Query(`SELECT r.paid_invoice_no, i.invoice_date, r.amount FROM invoice_receipt_references r
+		JOIN invoices i ON i.id = r.paid_invoice_id WHERE r.receipt_invoice_id = ? ORDER BY r.line_number`, receiptID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []SAFTPaymentLine
+	for rows.Next() {
+		var ln SAFTPaymentLine
+		if err := rows.Scan(&ln.InvoiceNo, &ln.InvoiceDate, &ln.Amount); err != nil {
+			return nil, err
+		}
+		out = append(out, ln)
+	}
+	return out, rows.Err()
 }
 
 // SAFTExportRow is one saft_exports record.

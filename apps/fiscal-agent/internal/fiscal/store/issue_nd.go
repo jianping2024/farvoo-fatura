@@ -134,11 +134,7 @@ func (d *DB) IssueND(ctx context.Context, signer Signer, p IssueNDParams) (*Issu
 		return nil, err
 	}
 
-	payMethod, err := primaryPaymentMethod(tx, p.OriginalInvoiceID)
-	if err != nil {
-		return nil, err
-	}
-	payMethod = domain.NormalizePaymentMethod(payMethod)
+	payMethod := domain.PaymentAccount // nothing is paid with the note itself: a receipt says when it is
 
 	docID := uuid.NewString()
 	printJobID := uuid.NewString()

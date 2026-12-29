@@ -1,6 +1,8 @@
 package print
 
 import (
+	"os"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -97,5 +99,22 @@ func TestConsultaDeMesaFace(t *testing.T) {
 	}
 	if _, face := faceOf(t, "CM", "pt", func(in *BuildInput) { in.CustomerTaxID = "509442013" }); strings.Contains(face, "Dados para a fatura") {
 		t.Error("asks for a NIF it already has")
+	}
+}
+
+func TestReceiptNamesEveryDocumentItSettles(t *testing.T) {
+	_, face := faceOf(t, "RG", "pt", func(in *BuildInput) {
+		note := in.Lines[0]
+		in.Lines[0].DisplayName, in.Lines[0].LineGross = "Recibo FT FT2026DEMO01/123456", "20.00"
+		note.DisplayName, note.LineGross = "Recibo ND ND2026DEMO01/123456", "2.00"
+		in.Lines = append(in.Lines[:1:1], note)
+	})
+	for _, want := range []string{"Recibo FT FT2026DEMO01/123456 +20.00\n", "Recibo ND ND2026DEMO01/123456 +2.00\n"} {
+		if !regexp.MustCompile(want).MatchString(face) {
+			t.Errorf("%q missing in\n%s", want, face)
+		}
+	}
+	if os.Getenv("SHOW") != "" {
+		t.Log(face)
 	}
 }

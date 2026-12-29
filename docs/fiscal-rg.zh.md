@@ -8,14 +8,14 @@
 
 ## 1. 目标
 
-对已签 **FT**（挂账）开具 **RG**，证明事后收款；独立 RG 系列与 Hash 链；打印展示原 FT；幂等；原票 `received_gross_total` 与未收余额正确。
+对已签发票连同它的**借记单**开具 **RG**，证明事后收款；独立 RG 系列与 Hash 链；打印逐行写明收的是哪张单；幂等；原票 `received_gross_total` 与未收余额正确。
 
 ## 2. 非目标
 
 | 项 | 说明 |
 |----|------|
 | RC（IVA de caixa） | 不做 |
-| 对 FS / FR 开 RG | P0 禁止 |
+| 对 FS / FR 本身的金额开 RG | 禁止（开票时已付清）；只能收后来借记单加的钱 |
 | 无原票裸收据 | 禁止 |
 | PF / GR / GT | 后续里程碑 |
 | 用 RG 替代 FR | 禁止 |
@@ -24,10 +24,13 @@
 
 | 项 | 定法 |
 |----|------|
-| 可收原票 | **仅** `document_type = FT` |
-| 原票状态 | `SIGNED` / `CREDITED_PARTIAL` / `DEBITED_*`；`CREDITED_FULL` 且应收为 0 则拒绝 |
+| 可收原票 | FT；开过借记单的 FS / FR（`domain.CanReceive`） |
+| 原票状态 | 未作废即可；应收为 0 则拒绝 |
+| 借记单付款方式 | 一律 `ACCOUNT`：借记单本身不代表已收款，收款由 RG 证明 |
+| 收款顺序 | 先发票，再按先后顺序付借记单；每张单一行（Portaria 302/2016 4.4.4.14） |
+| 作废借记单 | 有有效收据收了它的钱时拒绝（`annul_has_receipt`），先作废收据 |
 | 挂账识别 | 付款方式 **`ACCOUNT`** 不计入「开票时已结清」；其它方式计入 |
-| 未收余额 | `gross − credited − settled_at_issue − received_via_rg`（见 §4） |
+| 未收余额 | `gross + debited − credited − settled_at_issue − received_via_rg`（见 §4） |
 | 金额 | 单次 RG ≤ 未收余额；允许多张分期 |
 | 系列 | 独立 `series.document_type = 'RG'` |
 | SAF-T | 表 4.4 Payments，`PaymentType=RG`；**不**进 SalesInvoices |
@@ -40,10 +43,11 @@
 settled_at_issue = Σ invoice_payments.amount WHERE method ≠ ACCOUNT
 received_via_rg  = invoices.received_gross_total   （IssueRG 事务内累加）
 credited         = invoices.credited_gross_total
-receivable       = max(0, gross − credited − settled_at_issue − received_via_rg)
+debited          = invoices.debited_gross_total
+receivable       = max(0, gross + debited − credited − settled_at_issue − received_via_rg)
 ```
 
-读者唯一：`store.ReceiptRemainingForInvoice`。  
+读者唯一：`store.ReceiptRemainingForInvoice`（同时给出每张单各欠多少）。冲销金额不超过借记金额时，视为冲掉借记，发票仍欠全额；超过时算在发票上。  
 写入原票 `received_gross_total` 唯一：`store.IssueRG` 事务内 UPDATE。
 
 ## 5. 唯一写路径
@@ -66,7 +70,7 @@ Admin UI / Local API
 
 ### `POST /local/v1/fiscal-documents/{documentId}/receipts`
 
-Path：`documentId` = 原 **FT** `invoices.id`。
+Path：`documentId` = 原发票（FT / FS / FR）`invoices.id`，不是借记单。
 
 | 字段 | 必填 | 说明 |
 |------|------|------|
@@ -85,7 +89,7 @@ Path：`documentId` = 原 **FT** `invoices.id`。
 见 `migrations/012_rg_receipt.sql`：
 
 - `invoices.received_gross_total`
-- `invoice_receipt_references`（receipt_invoice_id → original FT）
+- `invoice_receipt_references`（`032_receipt_lines.sql`）：每张收据每付一张单一行；`original_invoice_id` = 所属发票，`paid_invoice_id` = 实际付的发票或借记单
 
 ## 8. 回归
 
@@ -98,3 +102,4 @@ Path：`documentId` = 原 **FT** `invoices.id`。
 |------|------|
 | 2026-09-24 | 初稿定稿并落地 |
 | 2026-12-25 | 去重只按 request_id，不再按金额与付款方式 |
+| 2026-12-29 | 收据可收借记单的钱；余额加上借记金额；一张收据可写多张单 |

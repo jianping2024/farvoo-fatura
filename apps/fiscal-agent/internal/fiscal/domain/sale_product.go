@@ -37,9 +37,10 @@ var AdminInvoiceListDocumentTypes = []DocumentType{
 	DocumentFT, DocumentFS, DocumentFR, DocumentNC, DocumentND, DocumentRG, DocumentCM, DocumentPF, DocumentGR, DocumentGT,
 }
 
-// IsReceiptableOriginalDocumentType reports originals eligible for RG (FT only).
-func IsReceiptableOriginalDocumentType(dt DocumentType) bool {
-	return dt == DocumentFT
+// CanReceive reports sales a receipt (RG) may settle: an FT may be on account; FS and FR are paid at once, so
+// only what a debit note added later can be owed.
+func CanReceive(dt DocumentType, debitedGross string) bool {
+	return dt == DocumentFT || IsSaleDocumentType(dt) && strings.Trim(debitedGross, "0.") != ""
 }
 
 // ParseInvoiceListDocumentType validates document_type for GET /local/v1/fiscal-documents.
