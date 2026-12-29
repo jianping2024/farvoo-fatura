@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"farvoo-fiscal-agent/internal/fiscal/domain"
@@ -35,14 +36,18 @@ type databaseGuard struct {
 	started     time.Time
 	lastAttempt time.Time
 	prefs       backupPrefs
+	disk        diskProbe
 	restart     func()
 	stop, done  chan struct{}
+
+	lastExternal atomic.Int64 // prefs.LastExternal, readable without mu
 }
 
 // backupPrefs belongs to the PC, not to the database: a restored database must not bring back an old folder.
 type backupPrefs struct {
 	SecondFolder string    `json:"second_folder,omitempty"`
 	LastBackup   time.Time `json:"last_backup"`
+	LastExternal time.Time `json:"last_external"` // last one on another disk
 	LastError    string    `json:"last_error,omitempty"`
 	SecondError  string    `json:"second_error,omitempty"`
 }
@@ -160,6 +165,7 @@ func (s *FiscalService) StartDatabaseGuard(restart func()) error {
 			log.Printf("fiscal: backup settings unreadable: %v", err)
 		}
 	}
+	g.lastExternal.Store(g.prefs.LastExternal.UnixNano())
 	began := time.Now()
 	c, err := s.db.CheckDatabase(loadCheckpoint(guardFile(s.db.Path, s.dataDir, checkpointSuffix), s.dataDir), request)
 	if err != nil {
@@ -180,8 +186,12 @@ func (s *FiscalService) StartDatabaseGuard(restart func()) error {
 	g.started, g.restart, g.backedUp = time.Now(), restart, -1
 	g.lastAttempt = g.prefs.LastBackup
 	g.stop, g.done = make(chan struct{}), make(chan struct{})
+	s.db.SetStorageGate(s.storageGate)
 	go func(stop, done chan struct{}) {
 		defer close(done)
+		if s.storageGate() != nil {
+			s.guardOnce(time.Now()) // the drive may be there: do not keep the store waiting a minute
+		}
 		t := time.NewTicker(guardTick)
 		defer t.Stop()
 		for {
@@ -219,6 +229,7 @@ func (s *FiscalService) StopDatabaseGuard() {
 		}
 	}
 	g.checkpoint = nil
+	s.db.SetStorageGate(nil)
 }
 
 func (s *FiscalService) guardOnce(now time.Time) {
@@ -228,7 +239,7 @@ func (s *FiscalService) guardOnce(now time.Time) {
 	if err := s.extendCheckpoint(); err != nil {
 		log.Printf("fiscal: checkpoint: %v", err)
 	}
-	if now.Sub(g.lastAttempt) >= backupEvery && s.unsavedChanges() {
+	if s.backupDue(now) {
 		if _, err := s.backupLocked(store.BackupAuto); err != nil {
 			log.Printf("fiscal: backup: %v", err)
 		}
@@ -279,21 +290,20 @@ func (s *FiscalService) backup(kind string) (*store.BackupFile, error) {
 func (s *FiscalService) backupLocked(kind string) (*store.BackupFile, error) {
 	g := &s.guard
 	if g.checkpoint == nil { // not started: a tool or a test
-		return s.db.BackupFiscalDB(kind)
+		return s.db.BackupFiscalDB(s.db.BackupDir(), kind)
 	}
 	g.lastAttempt = time.Now()
 	before, err := s.db.Changes()
 	if err != nil {
 		return nil, err
 	}
-	f, err := s.db.BackupFiscalDB(kind)
+	f, err := s.writeBackup(kind)
 	g.prefs.LastError = errText(err)
 	if err != nil {
 		s.savePrefs()
 		return nil, err
 	}
 	g.prefs.LastBackup = f.At
-	s.copyToSecondFolder(f)
 	if err := s.db.PruneBackups(s.db.BackupDir(), time.Now()); err != nil {
 		log.Printf("fiscal: old backups: %v", err)
 	}
@@ -312,19 +322,6 @@ func (s *FiscalService) backupLocked(kind string) (*store.BackupFile, error) {
 		g.backedUp = g.seenChanges
 	}
 	return f, nil
-}
-
-func (s *FiscalService) copyToSecondFolder(f *store.BackupFile) {
-	p := &s.guard.prefs
-	p.SecondError = ""
-	if p.SecondFolder == "" {
-		return
-	}
-	err := s.db.CopyBackup(f, p.SecondFolder)
-	if err == nil {
-		err = s.db.PruneBackups(p.SecondFolder, time.Now())
-	}
-	p.SecondError = errText(err)
 }
 
 func (s *FiscalService) savePrefs() {
@@ -390,9 +387,12 @@ func (s *FiscalService) checkBackupFolder(folder string) error {
 
 // DatabaseNotice is what somebody has to act on; nil when there is nothing.
 type DatabaseNotice struct {
-	Events     []store.IntegrityEvent `json:"events,omitempty"`      // nobody has taken note yet
-	Stopped    []string               `json:"stopped,omitempty"`     // series the check stopped
-	BackupLate bool                   `json:"backup_late,omitempty"` // no good backup, or no copy in the second folder
+	Events     []store.IntegrityEvent `json:"events,omitempty"`       // nobody has taken note yet
+	Stopped    []string               `json:"stopped,omitempty"`      // series the check stopped
+	BackupLate bool                   `json:"backup_late,omitempty"`  // no good backup, or no copy in the second folder
+	External   string                 `json:"external,omitempty"`     // why backups do not leave this disk
+	DiskFreeMB *uint64                `json:"disk_free_mb,omitempty"` // only when it is getting full
+	Refusing   bool                   `json:"refusing,omitempty"`     // nothing is issued before an external backup
 }
 
 func (s *FiscalService) databaseNotice() (*DatabaseNotice, error) {
@@ -419,10 +419,26 @@ func (s *FiscalService) databaseNotice() (*DatabaseNotice, error) {
 			n.Stopped = append(n.Stopped, one.Code)
 		}
 	}
-	if n.Events == nil && n.Stopped == nil && !n.BackupLate {
+	s.storageNotice(n)
+	if n.Events == nil && n.Stopped == nil && !n.BackupLate && n.External == "" && n.DiskFreeMB == nil {
 		return nil, nil
 	}
 	return n, nil
+}
+
+// storageNotice adds what is wrong with the disk and with the place of the backups.
+func (s *FiscalService) storageNotice(n *DatabaseNotice) {
+	g := &s.guard
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.checkpoint == nil {
+		return
+	}
+	n.External = s.externalProblem(g.prefs.SecondFolder)
+	if level, free := s.diskState(); level != diskOK {
+		mb := free >> 20
+		n.DiskFreeMB, n.Refusing = &mb, s.storageGate() != nil
+	}
 }
 
 func (s *FiscalService) backupIsLate() bool {
@@ -446,6 +462,7 @@ type Backups struct {
 	LastBackup   *time.Time             `json:"last_backup"`
 	LastError    string                 `json:"last_error,omitempty"`
 	SecondError  string                 `json:"second_error,omitempty"`
+	SecondSame   bool                   `json:"second_same_disk,omitempty"` // no external copy: it is on the disk of the database
 	Files        []store.BackupFile     `json:"files"`
 	Restores     int                    `json:"restores"` // backups put back, ever
 	Events       []store.IntegrityEvent `json:"events"`
@@ -456,7 +473,8 @@ func (s *FiscalService) ListBackups() (*Backups, error) {
 	s.guard.mu.Lock()
 	p := s.guard.prefs
 	s.guard.mu.Unlock()
-	b := &Backups{Folder: s.db.BackupDir(), SecondFolder: p.SecondFolder, LastError: p.LastError, SecondError: p.SecondError}
+	b := &Backups{Folder: s.db.BackupDir(), SecondFolder: p.SecondFolder, LastError: p.LastError, SecondError: p.SecondError,
+		SecondSame: s.externalProblem(p.SecondFolder) == externalSameDisk}
 	var err error
 	if b.Files, err = s.db.ListBackups(b.Folder); err != nil {
 		b.LastError = err.Error() // the second folder may still have them

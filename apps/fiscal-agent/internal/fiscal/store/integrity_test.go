@@ -100,7 +100,7 @@ func TestBackupFiscalDB_VacuumInto(t *testing.T) {
 	}
 	defer db.Close()
 
-	f, err := db.BackupFiscalDB(store.BackupManual)
+	f, err := db.BackupFiscalDB(db.BackupDir(), store.BackupManual)
 	if err != nil {
 		t.Fatal(err)
 	}

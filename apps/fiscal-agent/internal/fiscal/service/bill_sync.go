@@ -206,7 +206,7 @@ func mapBillSyncErr(err error) error {
 	if err == nil {
 		return nil
 	}
-	if ie := billsync.AsIngestError(err); ie != nil {
+	if ie := billsync.AsIngestError(err); ie != nil || errors.Is(err, billsync.ErrWait) {
 		return err
 	}
 	var ce *CodedError
@@ -216,6 +216,9 @@ func mapBillSyncErr(err error) error {
 	if re := refusal.As(err); re != nil {
 		if re.Code == refusal.ClockUnverified { // staff can fix this one: the restaurant names it
 			return billsync.NewIngestError(re.Code, re.Error())
+		}
+		if re.Code == refusal.StorageFull { // it goes on by itself after the export
+			return fmt.Errorf("%w: %w", billsync.ErrWait, err)
 		}
 		return billsync.NewIngestError(billsync.CodeValidationFailed, re.Error())
 	}

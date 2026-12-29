@@ -109,6 +109,8 @@
 | C8.11 | NC / ND / RG 作废（8632/2014 第 3.3.7、3.3.8 点） | 原票金额和状态恢复；没确认原件收回、已重新开票的拒绝 | 自动 | `service/annul_note_test.go` |
 | C8.12 | 日期或时间可疑先确认（8632/2014 第 3.4.2、3.4.3 点） | 所有单据都停；同系列不能开更早日期 | 自动 | `store/clock_guard_test.go`、`service/clock_test.go`；规则见 [`fiscal-clock-check.zh.md`](fiscal-clock-check.zh.md) |
 | C8.13 | 已开过票的 GR 再开票、ND 超过原票 | 先提示，确认后才开 | 自动 | `service/clock_test.go`、`fiscal-gr-regression.mjs`、`fiscal-m6-regression.mjs` |
+| C8.14 | 磁盘到上限时强制外部存档（8632/2014 第 3.2.10 点） | 不到 100 MB 又没有 24 小时内的外部备份：不开新单，导出后继续 | 自动 + 手测 | `service/storage_guard_test.go`；规则见 [`fiscal-m6-backup-swap.zh.md`](fiscal-m6-backup-swap.zh.md) 1.1；**手测** Windows 真机 |
+| C8.15 | 数量 1000 起、€0 发票 | 先提示，确认后才开 | 自动 | `service/unusual_order_test.go` |
 
 ---
 

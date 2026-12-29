@@ -252,6 +252,9 @@ type docHead struct {
 // its original and the next number of the recovery series; anything else is of today.
 func (d *DB) openDocument(q rowQuerier, storeID, docType string, nowUTC time.Time, rec *domain.Recovery) (*docHead, error) {
 	h := &docHead{docType: docType, recovery: rec}
+	if err := d.assertStorage(); err != nil {
+		return nil, err
+	}
 	var tz string
 	if err := q.QueryRow(`SELECT timezone, tax_registration_number, legal_name, COALESCE(business_name,''),
 		address_detail, city, postal_code, tax_country_region FROM taxpayer_settings WHERE store_id = ?`, storeID).

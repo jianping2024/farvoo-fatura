@@ -100,6 +100,10 @@ func TestListInvoicesIncludesHashCustomerAndSource(t *testing.T) {
 	if detail.PaymentMethod != "CASH" {
 		t.Fatalf("detail payment_method: got %q want CASH", detail.PaymentMethod)
 	}
+	if detail.CustomerTaxID != it.CustomerTaxID || detail.CustomerName != it.CustomerName || detail.PreviousHash != it.PreviousHash ||
+		detail.SystemEntryDate != it.SystemEntryDate {
+		t.Fatalf("the detail knows less than the list: %+v", detail)
+	}
 }
 
 func TestListInvoicesFilterByInvoiceDateAndSearch(t *testing.T) {

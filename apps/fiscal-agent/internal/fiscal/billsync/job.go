@@ -26,6 +26,10 @@ type IngestError struct {
 
 func (e *IngestError) Error() string { return e.Message }
 
+// ErrWait is a job that nothing is wrong with, but that cannot be done now: it is not acked, so it stays
+// pending in the cloud and comes again with the next pull.
+var ErrWait = errors.New("billsync: not now")
+
 // NewIngestError builds a typed failure.
 func NewIngestError(code, msg string) error { return ingestErr(code, msg) }
 
