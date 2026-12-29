@@ -45,6 +45,9 @@ type IssueParams struct {
 	ProformaID          string           // optional; sale → one PF soft link
 	DeliveryNoteIDs     []string         // optional; FT → 1..N GR soft links
 	ConfirmReinvoice    bool             // a linked GR may already be invoiced
+	ConfirmInvoiceAgain bool             // the credited invoice may already be issued again
+	SupplyDate          string           // optional; see saleSupplyDate
+	CorrectsInvoiceID   string           // optional; the invoice credited in full that this sale corrects
 	ConsultaIDs         []string         // optional; sale → CMs picked by hand
 	TableSessionIDs     []string         // optional; restaurant meals paid for: the sale names all their CMs
 	Recovery            *domain.Recovery // set: the document was first issued elsewhere
@@ -133,6 +136,14 @@ func (d *DB) issueSaleInTx(tx *sql.Tx, signer Signer, p IssueParams, payloadHash
 	if err := assertReverseChargeBuyer(p.Snapshot.Customer, lines); err != nil {
 		return nil, err
 	}
+	credited, err := creditedSale(tx, p)
+	if err != nil {
+		return nil, err
+	}
+	supplyDate, err := saleSupplyDate(tx, p, credited, h.invoiceDate)
+	if err != nil {
+		return nil, err
+	}
 	grossStr := compliance.Money2(total.Gross)
 	netStr := compliance.Money2(total.Net)
 	taxStr := compliance.Money2(total.Tax)
@@ -213,7 +224,7 @@ func (d *DB) issueSaleInTx(tx *sql.Tx, signer Signer, p IssueParams, payloadHash
 		software.CertificateNumber, nullStr(p.Snapshot.SourceSystem), nullStr(p.Snapshot.SourceSaleID),
 		nullStr(p.Snapshot.ScopeType), nullStr(p.Snapshot.ScopeID),
 		nullStr(p.Snapshot.FiscalPurpose), nullStr(p.Snapshot.ExternalBillID),
-		displayMetaJSON(p.Snapshot.DisplayMeta), nowRFC, termID, termLabel, nullStr(replaces.ID), nullStr(replaces.Date))
+		displayMetaJSON(p.Snapshot.DisplayMeta), nowRFC, termID, termLabel, nullStr(replaces.ID), nullStr(supplyDate))
 	if err != nil {
 		return nil, fmt.Errorf("store: insert invoice: %w", err)
 	}
@@ -259,6 +270,10 @@ func (d *DB) issueSaleInTx(tx *sql.Tx, signer Signer, p IssueParams, payloadHash
 		return nil, refusal.New(refusal.DeliveryLinkNeedsFT, "store: delivery_note_ids only allowed on FT")
 	}
 
+	if err = linkCreditedSaleInTx(tx, credited, docID, nowRFC); err != nil {
+		return nil, err
+	}
+
 	sources, err := sourceDocumentsForSale(tx, docID)
 	if err != nil {
 		return nil, err
@@ -297,7 +312,8 @@ func (d *DB) issueSaleInTx(tx *sql.Tx, signer Signer, p IssueParams, payloadHash
 		HashControl:               hashControl,
 		InvoiceLocale:             p.InvoiceLocale,
 		ReplacedInvoiceNo:         replaces.InvoiceNo,
-		SupplyDate:                replaces.Date,
+		CorrectedInvoiceNo:        credited.InvoiceNo,
+		SupplyDate:                supplyDate,
 		SourceDocumentNos:         printedSources(sources),
 	})
 	if err != nil {
@@ -370,7 +386,9 @@ func salePayloadHash(p IssueParams) string {
 		DeliveryNoteIDs []string            `json:"delivery_note_ids,omitempty"`
 		ConsultaIDs     []string            `json:"consulta_ids,omitempty"`
 		TableSessionIDs []string            `json:"table_session_ids,omitempty"`
-	}{p.DocType, p.Snapshot, p.ProformaID, p.DeliveryNoteIDs, p.ConsultaIDs, p.TableSessionIDs}), p.Recovery)
+		SupplyDate      string              `json:"supply_date,omitempty"`
+		CorrectsID      string              `json:"corrects_invoice_id,omitempty"`
+	}{p.DocType, p.Snapshot, p.ProformaID, p.DeliveryNoteIDs, p.ConsultaIDs, p.TableSessionIDs, p.SupplyDate, p.CorrectsInvoiceID}), p.Recovery)
 }
 
 func businessIdempotencyKey(storeID string, s domain.SaleSnapshot) string {

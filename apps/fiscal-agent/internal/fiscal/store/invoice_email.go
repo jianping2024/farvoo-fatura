@@ -292,15 +292,30 @@ func (d *DB) GetInvoiceEmailSnapshot(invoiceID string) (*InvoiceEmailSnapshot, e
 		s.OriginalInvoiceNo = origNo
 		s.CreditReason = reason
 	}
-	// A corrected invoice names the annulled one and the day of the supply (Ofício-Circulado 25131/2026).
-	var supplyDate string
-	err = d.SQL.QueryRow(`SELECT `+quotedNo("old")+`, i.supply_date FROM invoices i JOIN invoices old ON old.id = i.replaces_invoice_id
-		WHERE i.id = ? AND i.document_type <> 'RG'`, invoiceID).Scan(&origNo, &supplyDate)
-	if err == nil {
-		s.OriginalInvoiceNo = origNo
-		s.CreditReason = "Substitui documento anulado. Data dos bens/serviços: " + supplyDate
-	} else if !errors.Is(err, sql.ErrNoRows) {
+	// A corrected invoice names the annulled or credited one; any sale names another day of the supply (Ofício-Circulado 25131/2026).
+	var annulledNo, creditedNo, supplyDate string
+	if err := d.SQL.QueryRow(`SELECT COALESCE(`+quotedNo("old")+`,''), COALESCE(`+quotedNo("cr")+`,''), COALESCE(i.supply_date,'')
+		FROM invoices i LEFT JOIN invoices old ON old.id = i.replaces_invoice_id
+		LEFT JOIN invoice_correction_references r ON r.sale_invoice_id = i.id LEFT JOIN invoices cr ON cr.id = r.credited_invoice_id
+		WHERE i.id = ?`, invoiceID).Scan(&annulledNo, &creditedNo, &supplyDate); err != nil {
 		return nil, err
+	}
+	if domain.IsSaleDocumentType(domain.DocumentType(s.DocumentType)) {
+		var notes []string
+		if creditedNo != "" {
+			s.OriginalInvoiceNo = creditedNo
+			notes = append(notes, "Corrige fatura creditada "+creditedNo)
+		}
+		if annulledNo != "" {
+			s.OriginalInvoiceNo = annulledNo
+			notes = append(notes, "Substitui documento anulado")
+		}
+		if supplyDate != "" {
+			notes = append(notes, "Data dos bens/serviços: "+supplyDate)
+		}
+		if len(notes) > 0 {
+			s.CreditReason = strings.Join(notes, ". ")
+		}
 	}
 	// The PDF prints this text where paper has its own line (Despacho 8632/2014 2.2.9, 2.2.11).
 	if recovered.Source != "" {

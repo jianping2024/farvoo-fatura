@@ -862,7 +862,8 @@ func TestAdminHTMLInvoiceListColumnsUnique(t *testing.T) {
 	if !strings.Contains(adminHTML, "inv.system_entry_date") {
 		t.Fatal("invoice list must display system_entry_date as 签发时刻")
 	}
-	if strings.Contains(adminHTML, "inv.invoice_date") {
+	list := adminHTML[strings.Index(adminHTML, "async function refreshInvoices"):]
+	if end := strings.Index(list, "\n  }\n"); end < 0 || strings.Contains(list[:end], "inv.invoice_date") {
 		t.Fatal("invoice list must not render invoice_date")
 	}
 }

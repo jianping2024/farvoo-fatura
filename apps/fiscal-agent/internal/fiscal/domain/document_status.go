@@ -57,3 +57,9 @@ func IssuedOriginalDocumentStatusSQLIn() string {
 	}
 	return strings.Join(parts, ",")
 }
+
+// CanInvoiceAgain: a sale credited in full may be issued again, naming the one it corrects
+// (Ofício-Circulado 25131/2026, 65-66).
+func CanInvoiceAgain(docType DocumentType, status DocumentStatus) bool {
+	return IsSaleDocumentType(docType) && status == DocumentCreditedFull
+}

@@ -44,6 +44,7 @@ type BuildInput struct {
 	OriginalInvoiceNo         string
 	CreditReason              string
 	ReplacedInvoiceNo         string // annulled document this one replaces
+	CorrectedInvoiceNo        string // invoice credited in full that this one corrects
 	SupplyDate                string // YYYY-MM-DD of the goods or services when not IssuedAt's day
 	SourceDocumentNos         []string // PF and GR the sale was made from
 	InvoiceLocale             string // en | pt from locale.InvoiceLocaleFromUI; empty → pt
@@ -170,6 +171,7 @@ func BuildPayload(in BuildInput) (*Payload, string, error) {
 			OriginalInvoiceNo: strings.TrimSpace(in.OriginalInvoiceNo),
 			CreditReason:      strings.TrimSpace(in.CreditReason),
 			ReplacedInvoiceNo: strings.TrimSpace(in.ReplacedInvoiceNo),
+			CorrectedInvoiceNo: strings.TrimSpace(in.CorrectedInvoiceNo),
 			SupplyDate:        strings.TrimSpace(in.SupplyDate),
 			SourceDocumentNos: in.SourceDocumentNos,
 			RecoveredFrom:     in.RecoveredFrom,

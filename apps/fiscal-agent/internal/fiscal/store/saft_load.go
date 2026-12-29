@@ -74,7 +74,7 @@ type SAFTInvoice struct {
 	StatusReason              string
 	StatusSourceID            string
 	SupplyDate                string               // TaxPointDate
-	OrderReferences           []SAFTOrderReference // PF, CM and GR; the annulled document this one replaces
+	OrderReferences           []SAFTOrderReference // PF, CM and GR; the annulled or credited document this one replaces
 	Recovered                 RecoveredFrom
 	Received                  []SAFTReceived // FT, FS, FR: nobody records money for a note
 }

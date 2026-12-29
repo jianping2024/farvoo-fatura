@@ -332,21 +332,25 @@ var saleSources = map[domain.DocumentType]saleSource{
 	domain.DocumentGR: {"invoice_delivery_references", "delivery_invoice_id"},
 }
 
-// SourceDocument is a PF, CM or GR a sale was made from. A recovered one goes by its original's number.
+// SourceDocument is a PF, CM or GR a sale was made from, or the credited invoice it corrects. A recovered
+// one goes by its original's number.
 type SourceDocument struct {
-	Type      domain.DocumentType
-	InvoiceNo string
-	Date      string
+	ID         string
+	Type       domain.DocumentType
+	InvoiceNo  string
+	Date       string
+	BuyerTaxID string
 }
 
 // sourceDocumentsForSale is the ONLY reader of the documents a sale was made from, oldest first: SAF-T,
 // the printed copy and the detail page name them from here.
 func sourceDocumentsForSale(q creditLineQuerier, saleID string) ([]SourceDocument, error) {
-	var links []string
+	links := []string{`SELECT credited_invoice_id FROM invoice_correction_references WHERE sale_invoice_id = ?1`}
 	for _, src := range saleSources {
 		links = append(links, `SELECT `+src.column+` FROM `+src.table+` WHERE sale_invoice_id = ?1`)
 	}
-	rows, err := q.Query(`SELECT s.document_type, `+quotedNo("s")+`, s.invoice_date FROM invoices s
+	rows, err := q.Query(`SELECT s.id, s.document_type, `+quotedNo("s")+`, s.invoice_date, cs.customer_tax_id FROM invoices s
+		JOIN invoice_customer_snapshots cs ON cs.invoice_id = s.id
 		WHERE s.id IN (`+strings.Join(links, " UNION ")+`) ORDER BY s.system_entry_date, s.document_type, s.sequence_number`, saleID)
 	if err != nil {
 		return nil, err
@@ -355,7 +359,7 @@ func sourceDocumentsForSale(q creditLineQuerier, saleID string) ([]SourceDocumen
 	var out []SourceDocument
 	for rows.Next() {
 		var src SourceDocument
-		if err := rows.Scan(&src.Type, &src.InvoiceNo, &src.Date); err != nil {
+		if err := rows.Scan(&src.ID, &src.Type, &src.InvoiceNo, &src.Date, &src.BuyerTaxID); err != nil {
 			return nil, err
 		}
 		out = append(out, src)
@@ -368,12 +372,12 @@ func (d *DB) SourceDocumentsForSale(saleID string) ([]SourceDocument, error) {
 	return sourceDocumentsForSale(d.SQL, saleID)
 }
 
-// printedSources are the numbers the paper names. The table bills of a restaurant are left out: a meal
+// printedSources are the numbers the paper names as sources: a corrected invoice has its own line. The table bills of a restaurant are left out: a meal
 // can have many, and SAF-T names them.
 func printedSources(sources []SourceDocument) []string {
 	var nos []string
 	for _, src := range sources {
-		if src.Type != domain.DocumentCM {
+		if src.Type != domain.DocumentCM && !domain.IsSaleDocumentType(src.Type) {
 			nos = append(nos, src.InvoiceNo)
 		}
 	}
