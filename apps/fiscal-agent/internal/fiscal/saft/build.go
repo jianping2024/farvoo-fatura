@@ -390,6 +390,7 @@ func writeInvoice(b *strings.Builder, inv store.SAFTInvoice) {
 	writeElem(b, "TaxPayable", inv.TaxPayable)
 	writeElem(b, "NetTotal", inv.NetTotal)
 	writeElem(b, "GrossTotal", inv.GrossTotal)
+	writeReceived(b, "Payment", inv.Received)
 	b.WriteString(`</DocumentTotals>`)
 	b.WriteString(`</Invoice>`)
 }
@@ -634,6 +635,17 @@ func writePayments(b *strings.Builder, payments []store.SAFTPayment) {
 	b.WriteString(`</Payments>`)
 }
 
+// writeReceived is the ONLY writer of money received: Payment in a sale, PaymentMethod in a receipt.
+func writeReceived(b *strings.Builder, name string, received []store.SAFTReceived) {
+	for _, r := range received {
+		b.WriteString("<" + name + ">")
+		writeElem(b, "PaymentMechanism", PaymentMechanism(r.Method))
+		writeElem(b, "PaymentAmount", r.Amount)
+		writeElem(b, "PaymentDate", r.Date)
+		b.WriteString("</" + name + ">")
+	}
+}
+
 func writePayment(b *strings.Builder, p store.SAFTPayment) {
 	b.WriteString(`<Payment>`)
 	writeElem(b, "PaymentRefNo", p.PaymentRefNo)
@@ -649,11 +661,7 @@ func writePayment(b *strings.Builder, p store.SAFTPayment) {
 	writeElem(b, "SourceID", p.StatusSourceID)
 	writeElem(b, "SourcePayment", source(p.Recovered))
 	b.WriteString(`</DocumentStatus>`)
-	b.WriteString(`<PaymentMethod>`)
-	writeElem(b, "PaymentMechanism", PaymentMechanism(p.PaymentMethod))
-	writeElem(b, "PaymentAmount", p.GrossTotal)
-	writeElem(b, "PaymentDate", p.PaymentDate)
-	b.WriteString(`</PaymentMethod>`)
+	writeReceived(b, "PaymentMethod", p.Received)
 	writeElem(b, "SourceID", p.SourceID)
 	writeElem(b, "SystemEntryDate", p.SystemEntryDate)
 	writeElem(b, "CustomerID", saftCustomer(p.Customer).ID)

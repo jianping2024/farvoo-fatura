@@ -452,7 +452,8 @@ func copyPayments(tx *sql.Tx, invoiceID string) ([]domain.PaymentInput, error) {
 // in the corrected invoice.
 func receiptsToReissue(tx *sql.Tx, p CorrectSaleParams) ([]IssueRGParams, error) {
 	rows, err := tx.Query(`SELECT i.id, i.invoice_no, COALESCE(i.supply_date, i.invoice_date), r.amount,
-		(SELECT method FROM invoice_payments WHERE invoice_id = i.id ORDER BY rowid LIMIT 1),
+		`+primaryPaymentMethodSubquery+`,
+		COALESCE((SELECT p.amount FROM invoice_payments p WHERE p.invoice_id = i.id AND p.method = 'CASH' LIMIT 1), ''),
 		COALESCE((SELECT json_extract(payload_json, '$.compliance.credit_reason') FROM local_print_jobs
 			WHERE invoice_id = i.id AND print_purpose = 'ORIGINAL' ORDER BY created_at LIMIT 1), 'Recibo')
 		FROM invoice_receipt_references r JOIN invoices i ON i.id = r.receipt_invoice_id
@@ -465,7 +466,7 @@ func receiptsToReissue(tx *sql.Tx, p CorrectSaleParams) ([]IssueRGParams, error)
 	for rows.Next() {
 		r := IssueRGParams{StoreID: p.StoreID, OperatorID: p.OperatorID, StationID: p.StationID, FiscalTerminalID: p.FiscalTerminalID,
 			FiscalTerminalLabel: p.FiscalTerminalLabel, InvoiceLocale: p.InvoiceLocale, NowUTC: p.NowUTC}
-		if err := rows.Scan(&r.replaces.ID, &r.replaces.InvoiceNo, &r.replaces.Date, &r.Amount, &r.PaymentMethod, &r.Reason); err != nil {
+		if err := rows.Scan(&r.replaces.ID, &r.replaces.InvoiceNo, &r.replaces.Date, &r.Amount, &r.PaymentMethod, &r.CashPart, &r.Reason); err != nil {
 			return nil, err
 		}
 		out = append(out, r)

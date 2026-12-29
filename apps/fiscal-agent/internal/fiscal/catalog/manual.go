@@ -40,6 +40,7 @@ type ManualIssueInput struct {
 	CustomerPostalCode  string
 	PaymentMethod       string
 	Tendered            string // CASH only; empty → no tendered/change
+	CashPart            string // MIXED only; the rest is Multibanco, empty → amounts not known
 	TableDisplayName    string
 	ExpectedTotal       string // total shown to the customer; empty → not checked
 	Lines               []ManualLineInput
@@ -170,6 +171,10 @@ func BuildManualSaleSnapshot(db *store.DB, in ManualIssueInput) (domain.SaleSnap
 	if !domain.IsKnownPaymentMethod(pay) {
 		return domain.SaleSnapshot{}, refusal.New(refusal.PaymentMethodInvalid, "catalog: unknown payment_method %q", pay)
 	}
+	payments, err := domain.TypedPayments(pay, total, in.CashPart)
+	if err != nil {
+		return domain.SaleSnapshot{}, err
+	}
 	sale := domain.SaleSnapshot{
 		SourceSystem:  "manual",
 		SourceSaleID:  req,
@@ -177,9 +182,7 @@ func BuildManualSaleSnapshot(db *store.DB, in ManualIssueInput) (domain.SaleSnap
 		ScopeID:       req,
 		FiscalPurpose: "sale",
 		Lines:         outLines,
-		Payments: []domain.PaymentInput{
-			{Method: pay, Amount: total},
-		},
+		Payments:      payments,
 	}
 	if err := domain.ApplyCashTenderToSale(&sale, in.Tendered); err != nil {
 		return domain.SaleSnapshot{}, fmt.Errorf("catalog: %w", err)

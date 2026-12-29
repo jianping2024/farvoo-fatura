@@ -37,6 +37,7 @@ type IssueRGParams struct {
 	Amount              string // empty when ReceiveFull
 	ReceiveFull         bool
 	PaymentMethod       string
+	CashPart            string // MIXED only, see domain.TypedPayments
 	Reason              string
 	InvoiceLocale       string
 	Recovery            *domain.Recovery // set: the document was first issued elsewhere
@@ -124,6 +125,10 @@ func (d *DB) issueReceiptInTx(tx *sql.Tx, signer Signer, p IssueRGParams, payMet
 		}
 	}
 	grossStr := compliance.Money2(rgGross)
+	payments, err := domain.TypedPayments(payMethod, grossStr, p.CashPart)
+	if err != nil {
+		return nil, err
+	}
 	netStr := grossStr // receipt: no VAT re-charge; tax already on FT
 	taxStr := "0.00"
 
@@ -198,7 +203,7 @@ func (d *DB) issueReceiptInTx(tx *sql.Tx, signer Signer, p IssueRGParams, payMet
 		NetTotal:                  netStr,
 		TaxPayable:                taxStr,
 		GrossTotal:                grossStr,
-		Payments:                  []domain.PaymentInput{{Method: payMethod, Amount: grossStr}},
+		Payments:                  payments,
 		ATCUD:                     h.atcud,
 		QRContent:                 qr,
 		Hash:                      hashB64,
@@ -265,10 +270,10 @@ func (d *DB) issueReceiptInTx(tx *sql.Tx, signer Signer, p IssueRGParams, payMet
 		return nil, err
 	}
 
-	if err = insertInvoicePayment(tx, docID, nowRFC, p.OperatorID, domain.PaymentInput{
-		Method: payMethod, Amount: grossStr,
-	}); err != nil {
-		return nil, err
+	for _, pay := range payments {
+		if err = insertInvoicePayment(tx, docID, nowRFC, p.OperatorID, pay); err != nil {
+			return nil, err
+		}
 	}
 
 	if err := refreshInvoiceBalance(tx, p.OriginalInvoiceID); err != nil {
@@ -337,12 +342,14 @@ func receiptPayloadHash(p IssueRGParams, payMethod, reason string) string {
 		Amount            string `json:"amount,omitempty"`
 		ReceiveFull       bool   `json:"receive_full"`
 		PaymentMethod     string `json:"payment_method"`
+		CashPart          string `json:"cash_part,omitempty"`
 		Reason            string `json:"reason"`
 	}{
 		OriginalInvoiceID: p.OriginalInvoiceID,
 		Amount:            strings.TrimSpace(p.Amount),
 		ReceiveFull:       p.ReceiveFull,
 		PaymentMethod:     payMethod,
+		CashPart:          strings.TrimSpace(p.CashPart),
 		Reason:            reason,
 	}
 	return recoveryHash(hashJSON(body), p.Recovery)

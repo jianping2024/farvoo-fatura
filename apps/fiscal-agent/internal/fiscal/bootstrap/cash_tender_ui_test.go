@@ -37,3 +37,17 @@ func TestCashTenderUniqueWriters(t *testing.T) {
 		}
 	}
 }
+
+// Both forms must send the cash part of a mixed payment; it is typed once and read once.
+func TestCashPartReachesBothRequests(t *testing.T) {
+	page := string(adminHTML)
+	for part, n := range map[string]int{
+		"cash_part: split.cashPart,":   2, // order body, receipt form
+		"cash_part: opts.cash_part,":   1, // receipt body
+		"function readCashPartOrToast": 1, "function syncCashPartWrap": 1,
+	} {
+		if got := strings.Count(page, part); got != n {
+			t.Errorf("%s: %d times, want %d", part, got, n)
+		}
+	}
+}

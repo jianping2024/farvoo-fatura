@@ -75,6 +75,7 @@ func (s *FiscalService) IssueReceipt(ctx context.Context, req domain.ReceiptRequ
 		Amount:              req.Amount,
 		ReceiveFull:         req.ReceiveFull,
 		PaymentMethod:       payMethod,
+		CashPart:            req.CashPart,
 		Reason:              reason,
 		InvoiceLocale:       s.invoiceLocale(),
 		Recovery:            req.Recovery,

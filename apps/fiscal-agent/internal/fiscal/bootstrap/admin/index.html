@@ -748,7 +748,7 @@
     }
     .order-total { display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem; }
     .order-total strong { font-size: 1.9rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
-    .order-change { display: flex; justify-content: space-between; align-items: baseline; margin: 0.4rem 0 0; }
+    .order-change { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; margin: 0.4rem 0 0; }
     .order-change strong { font-size: 1.15rem; font-variant-numeric: tabular-nums; }
     #view-order kbd {
       font: 600 0.7rem/1 var(--font); color: var(--muted); background: #f4f2ec; border: 1px solid var(--line);
@@ -973,6 +973,11 @@
                   <label for="invTendered"><span data-i18n="pay.tendered">实收金额</span> <kbd>F8</kbd></label>
                   <input id="invTendered" inputmode="decimal" autocomplete="off" data-select-on-focus placeholder="0.00" />
                   <p class="order-change"><span data-i18n="pay.change">找零</span><strong id="invChange">—</strong></p>
+                </div>
+                <div class="field hidden" id="invCashPartWrap">
+                  <label for="invCashPart"><span data-i18n="pay.cash_part">其中现金</span> <kbd>F8</kbd></label>
+                  <input id="invCashPart" inputmode="decimal" autocomplete="off" data-select-on-focus placeholder="可不填" data-i18n="pay.cash_part_hint" data-i18n-attr="placeholder" />
+                  <p class="order-change"><span data-i18n="pay.MULTIBANCO">Multibanco</span><strong id="invCashPartRest">—</strong></p>
                 </div>
               </div>
             </div>
@@ -1688,6 +1693,11 @@
           <label for="receiptPay" data-i18n="pay.label">付款方式</label>
           <select id="receiptPay"></select>
         </div>
+        <div class="field hidden" id="receiptCashPartWrap">
+          <label for="receiptCashPart"><span data-i18n="pay.cash_part">其中现金</span></label>
+          <input id="receiptCashPart" inputmode="decimal" autocomplete="off" data-select-on-focus placeholder="可不填" data-i18n="pay.cash_part_hint" data-i18n-attr="placeholder" />
+          <p class="order-change"><span data-i18n="pay.MULTIBANCO">Multibanco</span><strong id="receiptCashPartRest">—</strong></p>
+        </div>
         <div class="field">
           <label for="receiptReason" data-i18n="receipt.reason">备注</label>
           <input id="receiptReason" maxlength="200" />
@@ -2165,6 +2175,45 @@
     return { ok: true, tendered: centsToFixed2(tendCents) };
   }
 
+  /** ONLY sync for one "cash part of a mixed payment" wrap; the rest is Multibanco. */
+  function syncCashPartWrap(paySel, input, dueFn) {
+    const mixed = paySel.value === 'MIXED';
+    $('#' + input.id + 'Wrap').classList.toggle('hidden', !mixed);
+    if (!mixed) input.value = '';
+    const cash = parseMoneyCents(input.value);
+    const rest = parseMoneyCents(Number(dueFn()).toFixed(2)) - cash;
+    $('#' + input.id + 'Rest').textContent = cash >= 0 && rest >= 0 ? fmtMoney(rest / 100) : '—';
+  }
+
+  /** ONLY reader of the cash part. Left empty the document is issued all the same. */
+  function readCashPartOrToast(paySel, input, due) {
+    const raw = input.value.trim();
+    if (paySel.value !== 'MIXED' || !raw) return { ok: true, cashPart: '' };
+    const cash = parseMoneyCents(raw);
+    if (cash >= 0 && cash <= parseMoneyCents(Number(due).toFixed(2))) return { ok: true, cashPart: centsToFixed2(cash) };
+    toast(FiscalAdminI18n.t('errors.cash_part_invalid'), 'error');
+    input.focus();
+    return { ok: false };
+  }
+
+  function remindCashPart(method, cashPart) {
+    if (method === 'MIXED' && !cashPart) toast(FiscalAdminI18n.t('pay.toast.cash_part_missing'), 'info');
+  }
+
+  function syncOrderPayment() {
+    syncCashTenderWrap($('#invPay'), $('#invCashTenderWrap'), $('#invTendered'), $('#invChange'), orderCashTenderDue);
+    syncCashPartWrap($('#invPay'), $('#invCashPart'), orderCashTenderDue);
+  }
+
+  function receiptDue() {
+    return $('#receiptFull').checked ? Number(receiptTargetDetail && receiptTargetDetail.remaining_receivable_total) || 0
+      : (parseMoneyCents($('#receiptAmount').value) || 0) / 100;
+  }
+
+  function syncReceiptPayment() {
+    syncCashPartWrap($('#receiptPay'), $('#receiptCashPart'), receiptDue);
+  }
+
   /** ONLY pager copy for FiscalUI.createListPaginationBar. */
   function listPagerLabels() {
     return {
@@ -2270,7 +2319,7 @@
       paySel.value = cur;
     }
     syncSaleDocTypeSuggestion($('#docType'), $('#invNif'));
-    syncCashTenderWrap($('#invPay'), $('#invCashTenderWrap'), $('#invTendered'), $('#invChange'), orderCashTenderDue);
+    syncOrderPayment();
   }
 
   /** ONLY Admin locale apply: chrome + dynamic panes + lists + mode. */
@@ -2807,7 +2856,7 @@
     $('#orderCount').textContent = FiscalAdminI18n.fmt('order.count', {
       n: order.lines.length, qty: Math.round(order.lines.reduce((sum, ln) => sum + ln.qty, 0) * 10000) / 10000
     });
-    syncCashTenderWrap($('#invPay'), $('#invCashTenderWrap'), $('#invTendered'), $('#invChange'), orderCashTenderDue);
+    syncOrderPayment();
   }
 
   /** ONLY Admin MM/dd HH:mm:ss display (Europe/Lisbon). */
@@ -4855,7 +4904,7 @@
   /** ONLY reset of the invoice form (buyer, type, payment, transport): every new order starts empty. */
   function resetOrderForm() {
     syncRecoveryMode();
-    ORDER_TEXT_FIELDS.concat('invTendered').forEach(id => { $('#' + id).value = ''; });
+    ORDER_TEXT_FIELDS.concat('invTendered', 'invCashPart').forEach(id => { $('#' + id).value = ''; });
     $('#invNif')._filled = null;
     $('#invBusiness').checked = false;
     clearTransferPrefill();
@@ -4877,6 +4926,7 @@
       pay: $('#invPay').value,
       purpose: $('#invMovementPurpose').value,
       tendered: tendered.value === tendered.dataset.tenderDue ? '' : tendered.value,
+      cashPart: $('#invCashPart').value,
       recipientVat: $('#invRecipientVat').checked,
       business: $('#invBusiness').checked,
       movement: movementStartTouched ? [movementDatePicker.getValue(), movementTimePicker.getValue()] : null,
@@ -4895,6 +4945,8 @@
     syncBuyerFields();
     $('#invBusiness').checked = !!f.business;
     $('#invTendered').value = f.tendered;
+    $('#invCashPart').value = f.cashPart || '';
+    syncOrderPayment();
     $('#invRecipientVat').checked = f.recipientVat;
     if (f.movement) {
       movementDatePicker.setValue(f.movement[0]);
@@ -5060,6 +5112,7 @@
     else if ($('#orderRecoveryFields').contains(el)) return false; // several fields in a row
     else if (el.id === 'invNif') ok = assertCustomerNifOrToast(el.value);
     else if (el.id === 'invTendered') ok = readCashTenderedOrToast($('#invPay'), el, orderCashTenderDue()).ok;
+    else if (el.id === 'invCashPart') ok = readCashPartOrToast($('#invPay'), el, orderCashTenderDue()).ok;
     else if ($('#grFields').contains(el)) return false; // several address fields in a row
     if (!ok) el.select();
     return ok;
@@ -5136,7 +5189,10 @@
       F2: () => focusOrderQuantity(selectedLine),
       F4: () => { $('#invNif').focus(); $('#invNif').select(); },
       F6: focusPayment,
-      F8: () => { if ($('#invPay').value === 'CASH') { $('#invTendered').focus(); $('#invTendered').select(); } },
+      F8: () => {
+        const el = { CASH: $('#invTendered'), MIXED: $('#invCashPart') }[$('#invPay').value];
+        if (el) { el.focus(); el.select(); }
+      },
       F9: startIssue
     },
     onChange: saveOrderDraft,
@@ -5484,6 +5540,7 @@
       station_id: sid,
       receive_full: !!opts.receive_full,
       payment_method: opts.payment_method || 'CASH',
+      cash_part: opts.cash_part,
       reason: opts.reason || '',
       recovery: receiptRecovery.read()
     };
@@ -5506,6 +5563,7 @@
     const full = $('#receiptFull') && $('#receiptFull').checked;
     const wrap = $('#receiptAmountWrap');
     if (wrap) wrap.classList.toggle('hidden', !!full);
+    syncReceiptPayment();
   }
 
   function openReceiptModal(detail) {
@@ -5519,6 +5577,7 @@
     const pay = $('#receiptPay');
     pay.innerHTML = receiptPaymentOptionsHtml();
     pay.value = 'CASH';
+    $('#receiptCashPart').value = '';
     syncReceiptAmountWrap();
     receiptRecovery.open();
     $('#receiptModal').classList.remove('hidden');
@@ -5936,10 +5995,13 @@
     const isGr = docType === 'GR';
     const isGt = docType === 'GT';
     let tender = { ok: true, tendered: '' };
+    let split = { ok: true, cashPart: '' };
     let shipFrom = null, shipTo = null, movementStart = '';
     if (!isPf && !isCm && !isGr && !isGt) {
       tender = readCashTenderedOrToast($('#invPay'), $('#invTendered'), orderCashTenderDue());
       if (!tender.ok) return;
+      split = readCashPartOrToast($('#invPay'), $('#invCashPart'), orderCashTenderDue());
+      if (!split.ok) return;
       if (!confirmLargeChange(tender.tendered)) return;
     }
     if (isGr || isGt) {
@@ -6057,6 +6119,7 @@
       customer_name: name,
       payment_method: pay,
       tendered: tender.tendered,
+      cash_part: split.cashPart,
       expected_total: orderCashTenderDue().toFixed(2),
       lines
     };
@@ -6103,6 +6166,7 @@
     newBlankOrder(nextRecovery());
     if (nif) reloadCustomerCatalog(); // the sale may have saved the buyer
     if (res.buyer_details_missing) toast(FiscalAdminI18n.fmt('buyer.missing_reminder', { no: res.invoice_no, parts: buyerPartsText(res.buyer_details_missing) }), 'info');
+    remindCashPart(pay, split.cashPart);
     addRecentInvoice({
       documentId: res.document_id,
       invoiceNo: res.invoice_no || docType,
@@ -6928,6 +6992,8 @@
   $('#btnCorrectSubmit').onclick = () => withBusy($('#btnCorrectSubmit'), FiscalAdminI18n.t('common.submitting'), submitCorrectSale);
 
   $('#receiptFull').onchange = () => syncReceiptAmountWrap();
+  $('#receiptPay').addEventListener('change', syncReceiptPayment);
+  ['receiptAmount', 'receiptCashPart'].forEach(id => $('#' + id).addEventListener('input', syncReceiptPayment));
   $('#btnReceiptCancel').onclick = () => closeReceiptModal();
   $('#btnReceiptSubmit').onclick = () => withBusy($('#btnReceiptSubmit'), FiscalAdminI18n.t('common.submitting'), async () => {
     if (!receiptTargetDetail) return;
@@ -6937,13 +7003,17 @@
       toast(FiscalAdminI18n.t('receipt.toast.need_amount'), 'error');
       return;
     }
+    const split = readCashPartOrToast($('#receiptPay'), $('#receiptCashPart'), receiptDue());
+    if (!split.ok) return;
     await receiptInvoice(receiptTargetDetail.document_id, {
       receive_full: receiveFull,
       amount: amount,
       payment_method: ($('#receiptPay').value || 'CASH'),
+      cash_part: split.cashPart,
       reason: ($('#receiptReason').value || '').trim()
     });
     toast(FiscalAdminI18n.t('receipt.toast.ok'), 'success');
+    remindCashPart($('#receiptPay').value, split.cashPart);
     closeReceiptModal();
   });
 
@@ -6996,6 +7066,8 @@
   });
   bindCustomerNifAutofill($('#cNif'), $('#cName'), 'cAddr');
   bindSaleDocTypeSuggestion($('#docType'), $('#invNif'));
+  $('#invPay').addEventListener('change', syncOrderPayment);
+  $('#invCashPart').addEventListener('input', syncOrderPayment);
   bindCashTenderUI($('#invPay'), $('#invCashTenderWrap'), $('#invTendered'), $('#invChange'), orderCashTenderDue);
   fillProductVatSelect();
 

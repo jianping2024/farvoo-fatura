@@ -31,7 +31,7 @@ type InvoiceListItem struct {
 	CustomerName     string `json:"customer_name,omitempty"`
 	SourceSaleID     string `json:"source_sale_id,omitempty"`
 	TableDisplayName string `json:"table_display_name,omitempty"`
-	PaymentMethod    string `json:"payment_method,omitempty"` // first invoice_payments.method
+	PaymentMethod    string `json:"payment_method,omitempty"` // see primaryPaymentMethodSubquery
 	EmailSentCount   int    `json:"email_sent_count,omitempty"`
 	LastEmailStatus  string `json:"last_email_status,omitempty"`
 	LastEmailTo      string `json:"last_email_to,omitempty"`
@@ -66,7 +66,7 @@ type InvoiceDetail struct {
 	TaxPayable          string                `json:"tax_payable"`
 	SourceSaleID        string                `json:"source_sale_id,omitempty"`
 	TableDisplayName    string                `json:"table_display_name,omitempty"`
-	PaymentMethod       string                `json:"payment_method,omitempty"` // first invoice_payments.method
+	PaymentMethod       string                `json:"payment_method,omitempty"` // see primaryPaymentMethodSubquery
 	CreditedGrossTotal  string                `json:"credited_gross_total,omitempty"`
 	RemainingGrossTotal string                `json:"remaining_gross_total,omitempty"`
 	Lines               []CreditLineRemaining `json:"lines,omitempty"`
@@ -222,16 +222,14 @@ func (d *DB) ListInvoices(q InvoiceListQuery) (*InvoiceListResult, error) {
 }
 
 // primaryPaymentMethodSubquery is the ONLY SQL rule for Admin payment_method
-// (first invoice_payments row by rowid). Expects invoices aliased as `i`.
-const primaryPaymentMethodSubquery = `(SELECT p.method FROM invoice_payments p WHERE p.invoice_id = i.id ORDER BY p.rowid LIMIT 1)`
+// (MIXED when the document was paid in several ways). Expects invoices aliased as `i`.
+const primaryPaymentMethodSubquery = `(SELECT CASE WHEN COUNT(DISTINCT p.method) > 1 THEN 'MIXED' ELSE MIN(p.method) END
+	FROM invoice_payments p WHERE p.invoice_id = i.id)`
 
 // primaryPaymentMethod is the ONLY Go reader for a single invoice's Admin payment_method.
-func (d *DB) primaryPaymentMethod(invoiceID string) (string, error) {
+func primaryPaymentMethod(q rowQuerier, invoiceID string) (string, error) {
 	var method string
-	err := d.SQL.QueryRow(
-		`SELECT IFNULL((SELECT p.method FROM invoice_payments p WHERE p.invoice_id = ? ORDER BY p.rowid LIMIT 1), '')`,
-		invoiceID,
-	).Scan(&method)
+	err := q.QueryRow(`SELECT IFNULL(`+primaryPaymentMethodSubquery+`, '') FROM invoices i WHERE i.id = ?`, invoiceID).Scan(&method)
 	if err != nil {
 		return "", err
 	}
@@ -255,7 +253,7 @@ func (d *DB) GetInvoiceDetail(invoiceID string) (*InvoiceDetail, error) {
 	if err != nil {
 		return nil, err
 	}
-	pay, err := d.primaryPaymentMethod(invoiceID)
+	pay, err := primaryPaymentMethod(d.SQL, invoiceID)
 	if err != nil {
 		return nil, err
 	}

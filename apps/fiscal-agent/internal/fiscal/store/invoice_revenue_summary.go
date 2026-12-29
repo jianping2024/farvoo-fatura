@@ -59,9 +59,11 @@ func (d *DB) InvoiceRevenueSummary(q InvoiceRevenueSummaryQuery) (*InvoiceRevenu
 	}
 
 	payMethod := `UPPER(IFNULL(` + primaryPaymentMethodSubquery + `, ''))`
+	// Of a mixed payment only the cash row is cash.
+	cashPart := `(SELECT printf('%.2f', IFNULL(SUM(p.amount), 0)) FROM invoice_payments p WHERE p.invoice_id = i.id AND UPPER(p.method) = 'CASH')`
 	// Missing payment row is data corruption: exclude from cash/non-cash (do not invent CASH).
 	// Net identity holds for rows that have a known primary payment.
-	rows, err := d.SQL.Query(`SELECT i.document_type, `+payMethod+`, i.gross_total `+where, args...)
+	rows, err := d.SQL.Query(`SELECT i.document_type, `+payMethod+`, `+cashPart+`, i.gross_total `+where, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -70,8 +72,8 @@ func (d *DB) InvoiceRevenueSummary(q InvoiceRevenueSummaryQuery) (*InvoiceRevenu
 	var count int
 	var cash, nonCash decimal.Decimal
 	for rows.Next() {
-		var docType, method, grossStr string
-		if err := rows.Scan(&docType, &method, &grossStr); err != nil {
+		var docType, method, cashStr, grossStr string
+		if err := rows.Scan(&docType, &method, &cashStr, &grossStr); err != nil {
 			return nil, err
 		}
 		count++
@@ -82,20 +84,19 @@ func (d *DB) InvoiceRevenueSummary(q InvoiceRevenueSummaryQuery) (*InvoiceRevenu
 		if err != nil {
 			return nil, err
 		}
-		var signed decimal.Decimal
+		c, err := compliance.ParseDecimal(cashStr)
+		if err != nil {
+			return nil, err
+		}
 		switch docType {
 		case "FT", "FS", "FR", "ND":
-			signed = g
 		case "NC":
-			signed = g.Neg()
+			g, c = g.Neg(), c.Neg()
 		default:
 			continue
 		}
-		if method == "CASH" {
-			cash = cash.Add(signed)
-		} else {
-			nonCash = nonCash.Add(signed)
-		}
+		cash = cash.Add(c)
+		nonCash = nonCash.Add(g.Sub(c))
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
