@@ -38,7 +38,20 @@ type FiscalProductRow struct {
 	Source           string `json:"source"`
 	Active           int    `json:"active"`
 
+	// On a document already: saft_name can no longer change.
+	NameLocked bool `json:"name_locked"`
+
 	Barcodes []ProductBarcode `json:"barcodes"`
+}
+
+// productColumns and columns are the ONLY read of a catalogue row; the two lists go together.
+const productColumns = `id, product_code, IFNULL(display_name,''), saft_name, unit_price_gross, vat_rate, tax_code,
+	IFNULL(tax_exemption_code,''), source, active,
+	EXISTS (SELECT 1 FROM invoice_lines l WHERE l.product_code = fiscal_products.product_code)`
+
+func (r *FiscalProductRow) columns() []any {
+	return []any{&r.ID, &r.ProductCode, &r.DisplayName, &r.SaftName, &r.UnitPriceGross, &r.VATRate, &r.TaxCode,
+		&r.TaxExemptionCode, &r.Source, &r.Active, &r.NameLocked}
 }
 
 // LocalProductInput is input for UpsertLocalFiscalProduct (ONLY LOCAL product write).
@@ -77,26 +90,32 @@ func CleanProductText(code, displayName, saftName string) (string, string, error
 }
 
 // UpsertFiscalProductByCode is the ONLY product write used by bill sync ingest (REMOTE_SYNC).
-// Never overwrites LOCAL rows; refuses to create when code owned by LOCAL.
-func (d *DB) UpsertFiscalProductByCode(in ProductUpsertInput) (created, updated bool, err error) {
+// Returns the code the dish has here (productCodeFor): another one than the restaurant's when that is
+// already on documents under another name. Never overwrites LOCAL rows.
+func (d *DB) UpsertFiscalProductByCode(in ProductUpsertInput) (string, error) {
 	in.ProductCode = strings.TrimSpace(in.ProductCode)
 	if in.ProductCode == "" {
-		return false, false, refusal.New(refusal.ProductFieldsRequired, "store: product_code required")
+		return "", refusal.New(refusal.ProductFieldsRequired, "store: product_code required")
 	}
+	var err error
 	in.ProductCode, in.SaftName, err = CleanProductText(in.ProductCode, in.DisplayName, in.SaftName)
 	if err != nil {
-		return false, false, err
+		return "", err
 	}
 	if strings.TrimSpace(in.UnitPriceGross) == "" || strings.TrimSpace(in.VATRate) == "" {
-		return false, false, refusal.New(refusal.ProductFieldsRequired, "store: unit_price_gross and vat_rate required")
+		return "", refusal.New(refusal.ProductFieldsRequired, "store: unit_price_gross and vat_rate required")
 	}
 	normVAT, err := vatpercent.Normalize(in.VATRate)
 	if err != nil {
-		return false, false, err
+		return "", err
 	}
 	in.VATRate = normVAT
 	if in.TaxCode == "" {
 		in.TaxCode = TaxCodeFromVATPercent(in.VATRate)
+	}
+	itemCode := in.ProductCode
+	if in.ProductCode, err = productCodeFor(d.SQL, itemCode, in.SaftName); err != nil {
+		return "", err
 	}
 	now := time.Now().UTC().Format(time.RFC3339)
 
@@ -107,24 +126,31 @@ func (d *DB) UpsertFiscalProductByCode(in ProductUpsertInput) (created, updated 
 		Scan(&id, &display, &saft, &price, &vat, &tax, &source)
 	if errors.Is(err, sql.ErrNoRows) {
 		id = uuid.NewString()
+		var exemption string // a renamed 0% dish keeps the reason the owner chose
+		if in.VATRate == "0.00" && in.ProductCode != itemCode {
+			err = d.SQL.QueryRow(`SELECT IFNULL(tax_exemption_code,'') FROM fiscal_products WHERE product_code = ?`, itemCode).Scan(&exemption)
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return "", err
+			}
+		}
 		_, err = d.SQL.Exec(`
 			INSERT INTO fiscal_products(
 				id, product_code, category_id, display_name, name_pt, name_en, saft_name,
 				product_type, unit_of_measure, unit_price_gross, vat_rate, tax_code,
-				source, remote_item_id, active, created_at, updated_at
-			) VALUES (?, ?, NULL, ?, ?, NULL, ?, 'P', 'UN', ?, ?, ?, 'REMOTE_SYNC', ?, 1, ?, ?)`,
+				tax_exemption_code, source, remote_item_id, active, created_at, updated_at
+			) VALUES (?, ?, NULL, ?, ?, NULL, ?, 'P', 'UN', ?, ?, ?, ?, 'REMOTE_SYNC', ?, 1, ?, ?)`,
 			id, in.ProductCode, nullStr(in.DisplayName), nullStr(in.SaftName), in.SaftName,
-			in.UnitPriceGross, in.VATRate, in.TaxCode, nullStr(in.RemoteItemID), now, now)
+			in.UnitPriceGross, in.VATRate, in.TaxCode, nullStr(exemption), nullStr(in.RemoteItemID), now, now)
 		if err != nil {
-			return false, false, err
+			return "", err
 		}
-		return true, false, nil
+		return in.ProductCode, nil
 	}
 	if err != nil {
-		return false, false, err
+		return "", err
 	}
 	if source == "LOCAL" {
-		return false, false, nil
+		return in.ProductCode, nil
 	}
 
 	same := display == strings.TrimSpace(in.DisplayName) &&
@@ -132,7 +158,7 @@ func (d *DB) UpsertFiscalProductByCode(in ProductUpsertInput) (created, updated 
 		price == strings.TrimSpace(in.UnitPriceGross) &&
 		vat == strings.TrimSpace(in.VATRate)
 	if same {
-		return false, false, nil
+		return in.ProductCode, nil
 	}
 	_, err = d.SQL.Exec(`
 		UPDATE fiscal_products SET display_name = ?, name_pt = ?, saft_name = ?,
@@ -141,9 +167,9 @@ func (d *DB) UpsertFiscalProductByCode(in ProductUpsertInput) (created, updated 
 		nullStr(in.DisplayName), nullStr(in.SaftName), in.SaftName,
 		in.UnitPriceGross, in.VATRate, in.TaxCode, now, in.ProductCode)
 	if err != nil {
-		return false, false, err
+		return "", err
 	}
-	return false, true, nil
+	return in.ProductCode, nil
 }
 
 // UpsertLocalFiscalProduct is the ONLY write path for operator-maintained products.
@@ -178,15 +204,28 @@ func (d *DB) UpsertLocalFiscalProduct(in LocalProductInput) (*FiscalProductRow, 
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	var id, source string
-	err = tx.QueryRow(`SELECT id, source FROM fiscal_products WHERE product_code = ?`, in.ProductCode).Scan(&id, &source)
+	var id, source, name string
+	err = tx.QueryRow(`SELECT id, source, saft_name FROM fiscal_products WHERE product_code = ?`, in.ProductCode).Scan(&id, &source, &name)
 	if err == nil && source == "REMOTE_SYNC" {
 		return nil, refusal.New(refusal.ProductFromCloud, "store: product_code %q owned by REMOTE_SYNC", in.ProductCode)
 	}
 	if err == nil && in.Create {
 		return nil, ErrProductExists
 	}
-	if errors.Is(err, sql.ErrNoRows) {
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, err
+	}
+	isNew := err != nil
+	if in.SaftName != name {
+		issued, err := issuedProductName(tx, in.ProductCode)
+		if err != nil {
+			return nil, err
+		}
+		if issued != "" && issued != in.SaftName {
+			return nil, refusal.New(refusal.ProductNameLocked, "store: product_code %q is on documents as %q", in.ProductCode, issued)
+		}
+	}
+	if isNew {
 		id = uuid.NewString()
 		_, err = tx.Exec(`
 			INSERT INTO fiscal_products(
@@ -199,8 +238,6 @@ func (d *DB) UpsertLocalFiscalProduct(in LocalProductInput) (*FiscalProductRow, 
 		if err != nil {
 			return nil, err
 		}
-	} else if err != nil {
-		return nil, err
 	} else {
 		_, err = tx.Exec(`
 			UPDATE fiscal_products SET display_name = ?, name_pt = ?, saft_name = ?,
@@ -246,9 +283,7 @@ func (d *DB) ListFiscalProducts(limit int) ([]FiscalProductRow, error) {
 	if limit <= 0 || limit > 500 {
 		limit = 200
 	}
-	rows, err := d.SQL.Query(`
-		SELECT id, product_code, IFNULL(display_name,''), saft_name, unit_price_gross, vat_rate, tax_code, IFNULL(tax_exemption_code,''), source, active
-		FROM fiscal_products WHERE active = 1 ORDER BY product_code LIMIT ?`, limit)
+	rows, err := d.SQL.Query(`SELECT `+productColumns+` FROM fiscal_products WHERE active = 1 ORDER BY product_code LIMIT ?`, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -256,7 +291,7 @@ func (d *DB) ListFiscalProducts(limit int) ([]FiscalProductRow, error) {
 	var out []FiscalProductRow
 	for rows.Next() {
 		var r FiscalProductRow
-		if err := rows.Scan(&r.ID, &r.ProductCode, &r.DisplayName, &r.SaftName, &r.UnitPriceGross, &r.VATRate, &r.TaxCode, &r.TaxExemptionCode, &r.Source, &r.Active); err != nil {
+		if err := rows.Scan(r.columns()...); err != nil {
 			return nil, err
 		}
 		out = append(out, r)
@@ -272,10 +307,8 @@ func (d *DB) ListFiscalProducts(limit int) ([]FiscalProductRow, error) {
 func (d *DB) GetFiscalProductByCode(code string) (*FiscalProductRow, error) {
 	code = strings.TrimSpace(code)
 	var r FiscalProductRow
-	err := d.SQL.QueryRow(`
-		SELECT id, product_code, IFNULL(display_name,''), saft_name, unit_price_gross, vat_rate, tax_code, IFNULL(tax_exemption_code,''), source, active
-		FROM fiscal_products WHERE product_code = ?`, code).
-		Scan(&r.ID, &r.ProductCode, &r.DisplayName, &r.SaftName, &r.UnitPriceGross, &r.VATRate, &r.TaxCode, &r.TaxExemptionCode, &r.Source, &r.Active)
+	err := d.SQL.QueryRow(`SELECT `+productColumns+` FROM fiscal_products WHERE product_code = ?`, code).
+		Scan(r.columns()...)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}

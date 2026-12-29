@@ -12,6 +12,7 @@ import (
 // JSON), so issuing an FT from a PF / CM / GR sends the original quantity, price, discount and IVA unchanged.
 // Lines go as temp lines (no product_code): a catalog code would re-price from the current catalog.
 type InvoiceItemLine struct {
+	ProductCode        string `json:"product_code"`
 	DisplayName        string `json:"display_name"`
 	SaftName           string `json:"saft_name"`
 	UnitPriceGross     string `json:"unit_price_gross"`
@@ -24,7 +25,7 @@ type InvoiceItemLine struct {
 
 // LoadInvoiceItemLines is the ONLY reader of invoice_lines as re-issuable sale lines.
 func (d *DB) LoadInvoiceItemLines(invoiceID string) ([]InvoiceItemLine, error) {
-	rows, err := d.SQL.Query(`SELECT COALESCE(NULLIF(display_name,''), product_description), product_description,
+	rows, err := d.SQL.Query(`SELECT product_code, COALESCE(NULLIF(display_name,''), product_description), product_description,
 			unit_price_gross, vat_rate, COALESCE(tax_exemption_code,''), quantity, line_before_discount, discount_amount
 		FROM invoice_lines WHERE invoice_id = ? ORDER BY line_number`, invoiceID)
 	if err != nil {
@@ -35,7 +36,7 @@ func (d *DB) LoadInvoiceItemLines(invoiceID string) ([]InvoiceItemLine, error) {
 	for rows.Next() {
 		var ln InvoiceItemLine
 		var rate string
-		if err := rows.Scan(&ln.DisplayName, &ln.SaftName, &ln.UnitPriceGross, &rate, &ln.TaxExemptionCode, &ln.Quantity, &ln.LineBeforeDiscount, &ln.DiscountAmount); err != nil {
+		if err := rows.Scan(&ln.ProductCode, &ln.DisplayName, &ln.SaftName, &ln.UnitPriceGross, &rate, &ln.TaxExemptionCode, &ln.Quantity, &ln.LineBeforeDiscount, &ln.DiscountAmount); err != nil {
 			return nil, err
 		}
 		if ln.VATRatePercent, err = vatpercent.FromDecimal(rate); err != nil {

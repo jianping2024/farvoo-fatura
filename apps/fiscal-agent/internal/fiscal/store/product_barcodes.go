@@ -123,11 +123,12 @@ func (d *DB) LookupFiscalProduct(code string) (*FiscalProductRow, error) {
 	return d.GetFiscalProductByCode(productCode)
 }
 
-// productEAN is the ONLY source of a new sale line's frozen EAN; empty when the product has none.
-func productEAN(tx *sql.Tx, productCode string) (string, error) {
+// productEAN is the ONLY source of a new sale line's frozen EAN; empty when the product has none
+// or the code belongs to a product of another name.
+func productEAN(tx *sql.Tx, productCode, saftName string) (string, error) {
 	var ean string
 	err := tx.QueryRow(`SELECT b.barcode FROM product_barcodes b JOIN fiscal_products p ON p.id = b.product_id
-		WHERE p.product_code = ? AND b.is_primary = 1`, productCode).Scan(&ean)
+		WHERE p.product_code = ? AND p.saft_name = ? AND b.is_primary = 1`, productCode, saftName).Scan(&ean)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", nil
 	}

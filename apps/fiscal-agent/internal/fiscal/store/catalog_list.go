@@ -78,7 +78,7 @@ func (d *DB) ListFiscalProductsPaged(q CatalogListQuery) (*ProductListResult, er
 	offset := (page - 1) * pageSize
 
 	selectQuery := `
-		SELECT id, product_code, IFNULL(display_name,''), saft_name, unit_price_gross, vat_rate, tax_code, IFNULL(tax_exemption_code,''), source, active ` +
+		SELECT `+productColumns+` ` +
 		where + ` ORDER BY product_code LIMIT ? OFFSET ?`
 	selectArgs := append(append([]any{}, args...), pageSize, offset)
 
@@ -91,7 +91,7 @@ func (d *DB) ListFiscalProductsPaged(q CatalogListQuery) (*ProductListResult, er
 	items := []FiscalProductRow{}
 	for rows.Next() {
 		var r FiscalProductRow
-		if err := rows.Scan(&r.ID, &r.ProductCode, &r.DisplayName, &r.SaftName, &r.UnitPriceGross, &r.VATRate, &r.TaxCode, &r.TaxExemptionCode, &r.Source, &r.Active); err != nil {
+		if err := rows.Scan(r.columns()...); err != nil {
 			return nil, err
 		}
 		items = append(items, r)

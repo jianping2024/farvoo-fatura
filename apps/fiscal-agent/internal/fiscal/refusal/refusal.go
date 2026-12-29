@@ -20,6 +20,7 @@ const (
 	ProductUnavailable     = "product_unavailable"
 	ProductFieldsRequired  = "product_fields_required"
 	ProductFromCloud       = "product_from_cloud"
+	ProductNameLocked      = "product_name_locked"
 	PaymentMethodInvalid   = "payment_method_invalid"
 	CashTenderedInvalid    = "cash_tendered_invalid"
 	AmountInvalid          = "amount_invalid"

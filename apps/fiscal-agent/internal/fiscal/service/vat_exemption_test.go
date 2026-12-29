@@ -100,7 +100,8 @@ func TestRestaurantDishAtZeroRate(t *testing.T) {
 	inv := issueTicket(t, svc, tk)
 	mustEqual(t, "reason", queryText(t, db, `SELECT group_concat(IFNULL(tax_exemption_code,'-')) FROM invoice_lines WHERE invoice_id = ?`, inv.DocumentID), "M99,-")
 	issueTicket(t, svc, ticketOf(t, "t-2", "FS", "Z1|Gorjeta nova|0.00|1|3.00|3.00|0.00|3.00"))
-	mustEqual(t, "after a sync", queryText(t, db, `SELECT display_name, tax_exemption_code FROM fiscal_products WHERE product_code = 'Z1'`), "Gorjeta nova|M99")
+	mustEqual(t, "renamed dish keeps the reason", queryText(t, db, `SELECT product_code, display_name, tax_exemption_code FROM fiscal_products WHERE product_code LIKE 'Z1%' ORDER BY 1`),
+		"Z1|Gorjeta|M99\nZ1-2|Gorjeta nova|M99")
 }
 
 // "IVA - autoliquidação": the buyer owes the tax, so an invoice without the buyer's NIF is refused

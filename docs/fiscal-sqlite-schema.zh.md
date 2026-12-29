@@ -407,7 +407,7 @@ fiscal_products.product_code ◄── invoice_lines.product_code（历史行靠
 
 **不含：** 库存数量、采购价。条码见 §6.8.1。
 
-`id` 是商品的固定标识，系统之间对接用它；`product_code` 是写进 SAF-T 的编码，建好后界面不再允许改。整箱与单件是两个商品，各有各的编码和条码。
+`id` 是商品的固定标识，系统之间对接用它；`product_code` 是写进 SAF-T 的编码，建好后界面不再允许改。编码一旦出现在任何单据上，`saft_name` 就不能再改（Despacho 8632/2014 第 3.3.5 条）；价格、税率、`display_name`、条码仍可改。整箱与单件是两个商品，各有各的编码和条码。
 
 ### 6.8.1 `product_barcodes`（迁移 023）
 
@@ -513,7 +513,7 @@ fiscal_products.product_code ◄── invoice_lines.product_code（历史行靠
 | id | TEXT PK | 是 | |
 | invoice_id | TEXT FK | 是 | |
 | line_number | INTEGER | 是 | 从 1 |
-| product_code | TEXT | 是 | |
+| product_code | TEXT | 是 | 一个编码只对应一个 `product_description`，由 `store.productCodeFor` 决定（迁移 030 加索引） |
 | product_ean | TEXT | 否 | 开票时冻结的主码（迁移 023）；空 = 当时没有标准码，或是迁移前的旧票；NC/ND 抄原票 |
 | product_description | TEXT | 是 | = saft_name 冻结 |
 | display_name | TEXT | 否 | 小票中文 |
@@ -535,6 +535,8 @@ fiscal_products.product_code ◄── invoice_lines.product_code（历史行靠
 | product_type | TEXT | 是 | 默认 P |
 
 唯一：`(invoice_id, line_number)`。
+
+**编码和名称：** 同一编码换了名称时，新单据改用下一个空的编码（`006` → `006-2` → `006-3`），以前用过的名称用回原来的编码。手工临时行从 `TEMP` 开始，同样编号。从 PF / CM / GR 开的发票沿用来源单的编码。迁移 030 之前的旧票不改；旧库里一个编码有多个名称时，以最近一次开票的为准。
 
 **SAF-T `ProductNumberCode`：** 有 `product_ean` 填它，没有填 `product_code`（Portaria 302/2016 表 2.4 第 2.4.5 项）。同一商品在导出期内出现多次时，商品名称和 EAN 取该期**最后一次销售**的那行；冲销/借记单只在该期没有销售时才用。
 

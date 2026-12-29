@@ -142,7 +142,7 @@ func (s *FiscalService) consultaForBillSync(ctx context.Context, t billsync.Tick
 // must not report the ticket as refused.
 func (s *FiscalService) saveTicketProducts(ticketID, invoiceNo string, products []store.ProductUpsertInput) {
 	for _, p := range products {
-		if _, _, err := s.db.UpsertFiscalProductByCode(p); err != nil {
+		if _, err := s.db.UpsertFiscalProductByCode(p); err != nil {
 			log.Printf("fiscal: ticket %s issued as %s, product %s not saved: %v", ticketID, invoiceNo, p.ProductCode, err)
 		}
 	}
@@ -158,15 +158,16 @@ func (s *FiscalService) applyTicketExemptions(sale *billsync.TicketSale) error {
 		if p.VATRate != "0.00" {
 			continue
 		}
-		if _, _, err := s.db.UpsertFiscalProductByCode(p); err != nil {
+		code, err := s.db.UpsertFiscalProductByCode(p)
+		if err != nil {
 			return mapBillSyncErr(err)
 		}
-		row, err := s.db.GetFiscalProductByCode(p.ProductCode)
+		row, err := s.db.GetFiscalProductByCode(code)
 		if err != nil {
 			return mapBillSyncErr(err)
 		}
 		if reasons[p.ProductCode] = row.TaxExemptionCode; row.TaxExemptionCode == "" {
-			missing = append(missing, fmt.Sprintf("%s (%s)", p.DisplayName, p.ProductCode))
+			missing = append(missing, fmt.Sprintf("%s (%s)", p.DisplayName, code))
 		}
 	}
 	if len(missing) > 0 {

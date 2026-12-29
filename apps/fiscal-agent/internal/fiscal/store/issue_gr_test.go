@@ -212,7 +212,7 @@ func TestIssueGR_Annul_LinkFT(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(items) != 1 || items[0] != (store.InvoiceItemLine{DisplayName: "Item", SaftName: "Item",
+	if len(items) != 1 || items[0] != (store.InvoiceItemLine{ProductCode: "P1", DisplayName: "Item", SaftName: "Item",
 		UnitPriceGross: "100.00", VATRatePercent: "23.00", Quantity: "1",
 		LineBeforeDiscount: "100.00", DiscountAmount: "0.00"}) {
 		t.Fatalf("item lines %+v", items)
