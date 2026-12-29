@@ -2,7 +2,7 @@
 
 > **状态：定稿**（2026-12-28 重写：加入自动备份、启动/退出检查、页面恢复、恢复次数）
 > **权威：是**
-> **依据：** Despacho 8632/2014 的 2.5.1、3.1.2、3.1.3、3.2.10；DL 28/2019 第 11 条 2(b) 和 6、第 19 条、第 20 条 1(b)、第 27 条
+> **依据：** Despacho 8632/2014 的 2.5.1、3.1.2、3.1.3、3.2.10；DL 28/2019 第 4 条 4、第 11 条 2(b)(c) 和 6、第 19 条、第 20 条 1(b)、第 27 条
 > **关联：** [`fiscal-sqlite-schema.zh.md`](fiscal-sqlite-schema.zh.md)；[`fiscal-ops-signing-key.zh.md`](fiscal-ops-signing-key.zh.md)；[`fiscal-certification-checklist.zh.md`](fiscal-certification-checklist.zh.md) C7.1 / C7.2
 
 不做：云端备份；把数据发到任何外部服务。
@@ -48,20 +48,45 @@
 - 换过库文件的判断：库里和核对记录里各有一个标记，启动、备份、退出时一起换新。标记对不上，就是换过文件。
 - 启动时：检查每张票的号码、签名链、签名和内容摘要。有新票时每分钟更新一次核对记录；断电最多漏记一分钟，不会误报。
 - 退出时：只核对新增的票，再备份。
+- 运行中：每 24 小时完整对比一次；点「校验系列完整性」也做同样的对比。读的是同一时刻的快照，不影响开票。
+- 作废：程序先在核对记录里登记，再写进库里。没有登记过的作废，就是别的程序改的。
 
-| 发现 | 记录 `integrity_events.kind` | 能否继续开票 |
+| 发现 | 记录 `integrity_events.kind` | 系列怎么处理（整套开票见 2.1） |
 |------|------------------------------|--------------|
 | 恢复备份，或换回旧库 | `restore`（次数 +1） | 开过票的系列停止（`SUSPENDED`），必须停用换新 |
 | 少了已开的票 | `missing` | 该系列停止 |
 | 号码或签名对不上 | `broken` | 该系列停止（`FAILED`） |
-| 号码和签名都对，内容被改 | `changed` | 可以，红色提示 |
+| 号码和签名都对，内容或作废状态被改 | `changed` | 系列不停，报告导入后继续用 |
 | 换机备份在新主机启动 | `moved`（次数 +1） | 可以，原系列继续 |
-| 管理员点「知道了」 | `seen` | — |
+| 导入软件商的技术报告 | `report` | — |
+| 管理员点「知道了」 | `seen` | 只收起提示 |
 
 - `integrity_events` 不能改、不能删；恢复旧备份后，会从核对记录里补回来。
-- 第一次升级到有检查的版本：旧问题会记录、会提示，但不停止开票。
+- 第一次升级到有检查的版本时发现旧问题，同样停用。
 - `SUSPENDED` 不能恢复成在用，只能走 `CloseSeries` 停用。最后号码不得小于 `series.issued_last_number`。
 - 恢复后还会补回：备份之后注册的系列（停止状态）和备份之后做过的停用。
+
+### 2.1 数据被改动后停用（DL 28/2019 第 11 条 2(c)）
+
+有 `missing`、`broken`、`changed` 而没有对应的技术报告时，整套开票停用（`integrity_stop`）。`restore`、`moved` 不算改动。
+
+- 唯一判断：`store.assertIntegrity`，在 `openDocument` 和每个作废入口的事务里调用。
+- 不能做：开任何新单、补录、作废、更正重开。能做：查看、重打、导出 SAF-T、备份、恢复、停用和注册系列。
+- 重复请求已开出的单，照常返回原单。餐厅账单不回复（`billsync.ErrWait`），恢复后自动开出。
+- 停用期间用授权印刷厂的纸质发票，恢复后补录（第 4 条第 4 款）。
+- 唯一解除方式：`store.ImportReport`。报告用软件商私钥签名（Ed25519），每次开票前都重新核对签名；店铺、NIF 和异常编号都要对得上。
+- 报告原文永久存在 `integrity_events`，可在检查记录里下载。
+- 少票、号码或签名对不上的系列，导入报告后仍要停用换新。
+
+软件商这边（`cmd/fiscal-report`，不随安装包发出）：
+
+```
+fiscal-report show --in anomalia.json
+fiscal-report sign --in anomalia.json --key 私钥文件 --out relatorio.json
+```
+
+- 公钥写在 `techreport.producerKey`。换钥匙要用 `keygen` 生成新的，再发新版本；旧报告会失效。
+- 签名文件这种形式是我们定的，法规没有规定。
 
 ## 3. 恢复
 
@@ -90,6 +115,8 @@
 | PUT | `/local/v1/setup/backup-folder` | 第二个位置，空 = 取消 |
 | POST | `/local/v1/setup/restore` | 恢复并重启：`name`、`reason`、`pin` |
 | POST | `/local/v1/setup/integrity/verify` | 立即检查；`heal_on_pass` 只恢复 `FAILED` |
+| GET | `/local/v1/setup/integrity/anomaly` | 导出异常资料：和改动前的备份对比，列出票号和被改的字段 |
+| POST | `/local/v1/setup/integrity/report` | 导入技术报告：`report` 是文件原文 |
 | POST | `/local/v1/setup/integrity/seen` | 确认看到 |
 | POST | `/local/v1/setup/prepare-swap` | 换机 |
 
@@ -99,12 +126,14 @@
 
 - 把税务库和核对记录一起换回旧的，查不出来。
 - 换机备份如果拿到第三台电脑上又用一次，查不出来。
-- 内容被改时，记录写明系列，不写明哪一张。
+- 提示只写明系列。哪一张、哪一项，要看异常资料；没有改动前的备份就列不出来。
+- 对比备份最多用 20 秒，每个系列最多列 500 项左右，超过时文件里会注明没有比完备份。
 
 ## 7. 变更记录
 
 | 日期 | 说明 |
 |------|------|
 | 2026-08-31 | 首版 |
+| 2026-12-29 | 数据被改动后停用、技术报告，见 [`测试报告`](test-scenarios/2026-12-29-integrity-stop-report.md) |
 | 2026-12-29 | 外部备份提示、磁盘快满，见 [`测试报告`](test-scenarios/2026-12-29-disk-space-and-entry-checks.md) |
 | 2026-12-28 | 重写，见 [`测试报告`](test-scenarios/2026-12-28-backup-restore-check.md) |

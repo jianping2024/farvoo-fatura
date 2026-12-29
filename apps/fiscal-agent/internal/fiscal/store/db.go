@@ -24,6 +24,8 @@ type DB struct {
 
 	clock   clockGuard
 	storage atomic.Pointer[func() error]
+
+	annulments atomic.Pointer[func([]Annulment) (func(), error)] // see announceAnnulment
 }
 
 // Open opens (or creates) the fiscal SQLite file and applies migrations.

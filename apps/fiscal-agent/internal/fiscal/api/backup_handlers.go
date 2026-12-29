@@ -90,3 +90,32 @@ func handleIntegritySeen(w http.ResponseWriter, r *http.Request, deps HandlerDep
 	}
 	writeSetupStatus(w, deps, deps.StoreID, SessionFromContext(r.Context()), nil)
 }
+
+// handleAnomaly downloads the file for the producer.
+func handleAnomaly(w http.ResponseWriter, deps HandlerDeps) {
+	a, err := deps.Fiscal.Anomaly()
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "integrity_failed", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, a)
+}
+
+func handleImportReport(w http.ResponseWriter, r *http.Request, deps HandlerDeps) {
+	var body struct {
+		Report string `json:"report"` // the file as it is: the signature is about its text
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 10<<20)).Decode(&body); err != nil {
+		writeErr(w, http.StatusBadRequest, "bad_json", err.Error())
+		return
+	}
+	operatorID, ok := RequireOperatorID(w, r)
+	if !ok {
+		return
+	}
+	if err := deps.Fiscal.ImportReport([]byte(body.Report), operatorID); err != nil {
+		writeCoded(w, err)
+		return
+	}
+	writeSetupStatus(w, deps, deps.StoreID, SessionFromContext(r.Context()), nil)
+}

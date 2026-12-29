@@ -852,6 +852,7 @@
       </div>
       <div id="dbNotice" class="clock-notice danger hidden" role="alert">
         <span id="dbNoticeText"></span>
+        <button type="button" class="secondary settings-admin-only hidden" id="btnDbNoticeAltered" data-i18n="altered.handle">处理</button>
         <button type="button" class="secondary settings-admin-only hidden" id="btnDbNoticeExport" data-i18n="storage.export">设置外部备份</button>
         <button type="button" class="secondary settings-admin-only" id="btnDbNoticeSeen" data-i18n="db.seen">知道了</button>
       </div>
@@ -1512,6 +1513,15 @@
             <details class="settings-panel panel-danger settings-admin-only" id="settings-section-advanced" data-settings-section="advanced">
               <summary data-i18n="settings.advanced.title">备份与换机</summary>
               <div class="settings-panel-body">
+                <div id="alteredBox" class="hidden" style="margin-bottom:1rem">
+                  <h3 style="margin:0 0 0.5rem;font-size:0.95rem" data-i18n="altered.title">开票已停用</h3>
+                  <p style="white-space:pre-line" data-i18n="altered.steps"></p>
+                  <div class="panel-footer" style="border:0;justify-content:flex-start">
+                    <button type="button" id="btnAnomalyExport" data-i18n="altered.export">导出异常资料</button>
+                    <button type="button" class="secondary" id="btnReportImport" data-i18n="altered.import">导入技术报告</button>
+                    <input type="file" id="reportFile" class="hidden" accept=".json,application/json" />
+                  </div>
+                </div>
                 <p class="hint" data-i18n="backup.auto_hint">有改动时每小时自动备份一次，退出程序时再备份一次。自动备份保留最近 48 份，另外每天一份，保留 30 天。</p>
                 <p id="backupLast"></p>
                 <p class="hint" id="backupFolder"></p>
@@ -2639,6 +2649,7 @@
       if (s.problem) lines.push(FiscalAdminI18n.fmt('db.series.bad', Object.assign({ first: s.first_bad || s.kept, n: s.bad || 1 }, code)));
       else if (s.issued !== s.kept) lines.push(FiscalAdminI18n.fmt('db.series.numbers', Object.assign({ issued: s.issued, kept: s.kept }, code)));
       else if (e.kind === 'changed') lines.push(code.code);
+      if (s.new_annulled) lines.push(FiscalAdminI18n.fmt('db.series.new_annulled', Object.assign({ list: s.new_annulled.join(', ') }, code)));
       if (s.lost_annulled) lines.push(FiscalAdminI18n.fmt('db.series.annulled', Object.assign({ list: s.lost_annulled.join(', ') }, code)));
     });
     return lines.join('\n');
@@ -2648,6 +2659,7 @@
     const n = notice || {};
     dbNoticeEvents = n.events || [];
     const lines = dbNoticeEvents.map(e => formatMdHms(e.at) + ' ' + dbEventText(e));
+    if (n.altered) lines.push(FiscalAdminI18n.t('altered.notice'));
     if (n.stopped) lines.push(FiscalAdminI18n.fmt('db.stopped', { list: n.stopped.join(', ') }));
     if (n.backup_late && !n.refusing) lines.push(FiscalAdminI18n.t('db.backup_late'));
     const urgent = !!lines.length || n.disk_free_mb != null;
@@ -2656,6 +2668,8 @@
     $('#dbNoticeText').textContent = lines.join('\n');
     $('#dbNotice').classList.toggle('hidden', !lines.length);
     $('#dbNotice').classList.toggle('danger', urgent);
+    $('#btnDbNoticeAltered').classList.toggle('hidden', !n.altered);
+    $('#alteredBox').classList.toggle('hidden', !n.altered);
     $('#btnDbNoticeExport').classList.toggle('hidden', !n.external && !n.refusing);
     $('#btnDbNoticeSeen').classList.toggle('hidden', !dbNoticeEvents.length);
   }
@@ -2668,13 +2682,35 @@
     await refreshBackups();
   });
 
-  /** ONLY way from a notice or a refusal to the place of the backups. */
-  async function openBackupFolder() {
+  /** ONLY way from a notice or a refusal to the backup part of the settings. */
+  async function openBackupSettings(focus) {
     await showView('settings');
     $('#settingsNav [data-settings-nav="advanced"]').click();
-    $('#backupSecond').focus({ preventScroll: true });
+    $(focus).focus({ preventScroll: true });
   }
+  const openBackupFolder = () => openBackupSettings('#backupSecond');
   $('#btnDbNoticeExport').onclick = () => openBackupFolder().catch(reportError);
+  $('#btnDbNoticeAltered').onclick = () => openBackupSettings('#btnAnomalyExport').catch(reportError);
+
+  function saveTextFile(name, text) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  }
+  $('#btnAnomalyExport').onclick = () => withBusy($('#btnAnomalyExport'), FiscalAdminI18n.t('common.processing'), async () => {
+    const a = await j('GET', '/local/v1/setup/integrity/anomaly');
+    saveTextFile('anomalia_' + a.store.nif + '_' + a.created_at.slice(0, 10) + '.json', JSON.stringify(a, null, 2));
+    toast(FiscalAdminI18n.t('altered.exported'), 'success');
+  });
+  $('#btnReportImport').onclick = () => { $('#reportFile').value = ''; $('#reportFile').click(); };
+  $('#reportFile').onchange = () => withBusy($('#btnReportImport'), FiscalAdminI18n.t('common.processing'), async () => {
+    const st = await j('POST', '/local/v1/setup/integrity/report', { report: await $('#reportFile').files[0].text() });
+    applySetupStatusFromResponse(st);
+    await refreshBackups();
+    toast(FiscalAdminI18n.t(st.database && st.database.altered ? 'altered.partly' : 'altered.done'), st.database && st.database.altered ? 'error' : 'success');
+  });
 
   async function confirmClock() {
     if (!await askConfirm(clockQuestion(await j('GET', '/local/v1/clock')))) return false;
@@ -8217,13 +8253,18 @@
     $('#btnBackupAll').classList.toggle('hidden', files.length === backups.files.length);
     $('#btnBackupAll').textContent = FiscalAdminI18n.fmt('backup.show_all', { n: backups.files.length });
     $('#backupHistoryTitle').textContent = FiscalAdminI18n.fmt('backup.history', { n: backups.restores });
-    $('#backupHistory').innerHTML = backups.events.map(e => '<li style="white-space:pre-line">' + escHtml(backupTime(e) + ' ' + dbEventText(e)) + '</li>').join('') ||
+    $('#backupHistory').innerHTML = backups.events.map(e => '<li style="white-space:pre-line">' + escHtml(backupTime(e) + ' ' + dbEventText(e)) +
+      (e.kind === 'report' ? ' <button type="button" class="ghost btn-sm" data-report="' + escHtml(e.id) + '">' + escHtml(t('altered.save_report')) + '</button>' : '') + '</li>').join('') ||
       '<li class="hint">' + escHtml(t('backup.history_empty')) + '</li>';
   }
   /** With the year: these records are kept for good. */
   function backupTime(x) {
     return new Intl.DateTimeFormat('en-GB', { timeZone: INVOICE_TZ, dateStyle: 'short', timeStyle: 'medium' }).format(new Date(x.at));
   }
+  $('#backupHistory').onclick = ev => {
+    const e = ev.target.dataset.report && backups.events.find(x => x.id === ev.target.dataset.report);
+    if (e) saveTextFile('relatorio_' + e.reason.replace(/[^\w.-]+/g, '_') + '.json', e.detail.report);
+  };
   $('#btnBackupAll').onclick = () => { backupsAll = true; renderBackups(); };
   $('#btnBackupSecond').onclick = () => withBusy($('#btnBackupSecond'), FiscalAdminI18n.t('common.saving'), async () => {
     let failed = null;
@@ -8277,7 +8318,7 @@
       block_on_fail: true,
       heal_on_pass: !!$('#chkIntegrityHeal').checked
     });
-    const msg = res.ok
+    const msg = res.ok && res.altered ? FiscalAdminI18n.t('altered.verified') : res.ok
       ? FiscalAdminI18n.fmt('settings.advanced.verify_ok', {
           n: res.checked,
           heal: res.healed ? FiscalAdminI18n.fmt('settings.advanced.verify_heal', { n: res.healed }) : ''
@@ -8287,7 +8328,7 @@
           blocked: res.blocked ? FiscalAdminI18n.fmt('settings.advanced.verify_blocked', { n: res.blocked }) : ''
         });
     $('#integrityResult').textContent = msg;
-    toast(msg, res.ok ? 'success' : 'error');
+    toast(msg, res.ok && !res.altered ? 'success' : 'error');
     await Promise.all([refreshSetupStatus(), refreshBackups(), refreshSeriesList()]);
   });
 

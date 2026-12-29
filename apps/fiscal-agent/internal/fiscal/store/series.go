@@ -250,8 +250,11 @@ type docHead struct {
 
 // openDocument is the ONLY place that dates and numbers a new document. A recovered one takes the day of
 // its original and the next number of the recovery series; anything else is of today.
-func (d *DB) openDocument(q rowQuerier, storeID, docType string, nowUTC time.Time, rec *domain.Recovery) (*docHead, error) {
+func (d *DB) openDocument(q querier, storeID, docType string, nowUTC time.Time, rec *domain.Recovery) (*docHead, error) {
 	h := &docHead{docType: docType, recovery: rec}
+	if err := assertIntegrity(q); err != nil {
+		return nil, err
+	}
 	if err := d.assertStorage(); err != nil {
 		return nil, err
 	}

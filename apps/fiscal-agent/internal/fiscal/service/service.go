@@ -513,11 +513,6 @@ func (s *FiscalService) IssueDocument(ctx context.Context, req domain.IssueReque
 			return nil, err
 		}
 	}
-	if _, err := s.db.ActiveSeries(req.StoreID, string(docType), store.SeriesPurpose(req.Recovery)); errors.Is(err, store.ErrSeriesMissing) {
-		return nil, coded(ErrCodeSeriesMissing, err.Error())
-	} else if err != nil {
-		return nil, err
-	}
 	sig, err := s.ensureSigner()
 	if err != nil {
 		return nil, err
@@ -530,6 +525,9 @@ func (s *FiscalService) IssueDocument(ctx context.Context, req domain.IssueReque
 		ConsultaIDs: req.ConsultaIDs, TableSessionIDs: req.TableSessionIDs, Recovery: req.Recovery,
 		SupplyDate: strings.TrimSpace(req.SupplyDate), CorrectsInvoiceID: strings.TrimSpace(req.CorrectsInvoiceID), ConfirmInvoiceAgain: req.ConfirmInvoiceAgain,
 	})
+	if errors.Is(err, store.ErrSeriesMissing) {
+		return nil, coded(ErrCodeSeriesMissing, err.Error())
+	}
 	if errors.Is(err, store.ErrNotFound) {
 		return nil, coded(ErrCodeNotFound, "linked document not found")
 	}

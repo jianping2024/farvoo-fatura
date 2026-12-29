@@ -1,6 +1,7 @@
 package store
 
 import (
+	"bytes"
 	"crypto"
 	"crypto/rsa"
 	"crypto/sha1"
@@ -55,6 +56,7 @@ type SeriesIntegrityReport struct {
 	Failed  int                  `json:"failed"`
 	Blocked int                  `json:"blocked"`
 	Healed  int                  `json:"healed"`
+	Altered bool                 `json:"altered"` // the producer's report is needed (OpenAlterations)
 	Series  []SeriesIntegrityRow `json:"series"`
 }
 
@@ -65,28 +67,34 @@ type VerifySeriesIntegrityOptions struct {
 	OperatorID  string
 
 	marks map[string]int64 // by series id: also return the digest up to this number
-	// Damage in old documents found by the first check ever is put on record and shown, but does not stop
-	// a store that has been issuing on top of it.
-	firstCheck bool
 }
 
 // VerifySeriesIntegrity is the ONLY check of the stored documents: every number, every signature and the
 // link to the one before, and the last number and hash each series continues from.
 func (d *DB) VerifySeriesIntegrity(opts VerifySeriesIntegrityOptions) (*SeriesIntegrityReport, error) {
-	list, err := d.allSeries()
-	if err != nil {
-		return nil, err
-	}
-	keys, err := d.publicKeys()
-	if err != nil {
+	// One moment for everything: a document issued meanwhile would look like damage.
+	var list []Series
+	scans := map[string]*documentScan{}
+	if err := d.snapshot(d.Path, func(q querier) (err error) {
+		if list, err = allSeries(q); err != nil {
+			return err
+		}
+		keys, err := publicKeys(q)
+		if err != nil {
+			return err
+		}
+		for _, s := range list {
+			if scans[s.ID], err = scanDocuments(q, s.ID, scanFrom{}, opts.marks[s.ID], keys); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
 		return nil, err
 	}
 	rep := &SeriesIntegrityReport{OK: true}
 	for _, s := range list {
-		scan, err := d.scanDocuments(s.ID, scanFrom{}, opts.marks[s.ID], keys)
-		if err != nil {
-			return nil, err
-		}
+		scan := scans[s.ID]
 		r := SeriesIntegrityRow{
 			SeriesID: s.ID, SeriesCode: s.Code, DocumentType: s.DocumentType,
 			Status: s.Status, LastNumber: s.LastNumber, LastHash: s.lastHash,
@@ -102,26 +110,18 @@ func (d *DB) VerifySeriesIntegrity(opts VerifySeriesIntegrityOptions) (*SeriesIn
 			rep.OK = false
 			rep.Failed++
 			if opts.BlockOnFail && r.Status == seriesActive {
-				known := false
-				if tipOK {
-					if known, err = d.hasIntegrityEvent(r.brokenEvent().ID); err != nil {
-						return nil, err
-					}
+				if err := d.setSeriesStatus(r.SeriesID, seriesFailed); err != nil {
+					return nil, err
 				}
-				if !known && !(tipOK && opts.firstCheck) {
-					if err := d.setSeriesStatus(r.SeriesID, seriesFailed); err != nil {
-						return nil, err
-					}
-					r.Status = seriesFailed
-					r.Blocked = true
-					rep.Blocked++
-					detail, _ := json.Marshal(map[string]any{
-						"series_code": r.SeriesCode, "last_number": r.LastNumber, "expected_number": r.ExpectedNumber,
-						"last_hash_len": len(r.LastHash), "expected_hash_len": len(r.ExpectedHash),
-						"problem": r.Problem, "first_bad": r.FirstBad,
-					})
-					_ = d.InsertAuditLog(opts.OperatorID, "series_integrity_failed", "series", r.SeriesID, string(detail))
-				}
+				r.Status = seriesFailed
+				r.Blocked = true
+				rep.Blocked++
+				detail, _ := json.Marshal(map[string]any{
+					"series_code": r.SeriesCode, "last_number": r.LastNumber, "expected_number": r.ExpectedNumber,
+					"last_hash_len": len(r.LastHash), "expected_hash_len": len(r.ExpectedHash),
+					"problem": r.Problem, "first_bad": r.FirstBad,
+				})
+				_ = d.InsertAuditLog(opts.OperatorID, "series_integrity_failed", "series", r.SeriesID, string(detail))
 			}
 			if opts.BlockOnFail {
 				if err := d.addIntegrityEvents(r.brokenEvent()); err != nil {
@@ -154,8 +154,8 @@ func (r *SeriesIntegrityRow) brokenEvent() IntegrityEvent {
 		Problem: r.Problem, FirstBad: r.FirstBad, Bad: r.Bad}}}, key...)
 }
 
-func (d *DB) allSeries() ([]Series, error) {
-	rows, err := d.SQL.Query(seriesSelect + ` ORDER BY document_type, series_code`)
+func allSeries(q querier) ([]Series, error) {
+	rows, err := q.Query(seriesSelect + ` ORDER BY document_type, series_code`)
 	if err != nil {
 		return nil, err
 	}
@@ -171,8 +171,8 @@ func (d *DB) allSeries() ([]Series, error) {
 	return out, rows.Err()
 }
 
-func (d *DB) publicKeys() (map[int]*rsa.PublicKey, error) {
-	rows, err := d.SQL.Query(`SELECT key_version, public_key_pem FROM signing_keys`)
+func publicKeys(q querier) (map[int]*rsa.PublicKey, error) {
+	rows, err := q.Query(`SELECT key_version, public_key_pem FROM signing_keys`)
 	if err != nil {
 		return nil, err
 	}
@@ -218,77 +218,121 @@ func (s *documentScan) report(problem string, number int64) {
 	}
 }
 
-// signedDocuments reads what must never change once a document is issued. What the program itself changes
-// later is left out: status, print status and the totals of notes and receipts.
-const signedDocuments = `SELECT i.sequence_number, i.invoice_no, i.invoice_date, i.system_entry_date, i.gross_total,
+// What must never change once a document is issued, in the order the digest is made of. What the program
+// itself changes later is left out: status, print status and the totals of notes and receipts.
+// A change here needs a new digestVersion.
+var (
+	headColumns = strings.Fields(`id document_type atcud qr_content net_total tax_payable customer_id source_id
+		software_certificate_number supply_date valid_until movement_start_at at_transport_doc_code
+		recipient_is_vat_payer movement_purpose ship_from_detail ship_from_city ship_from_postal_code
+		ship_from_country ship_to_detail ship_to_city ship_to_postal_code ship_to_country
+		replaces_invoice_id previous_consulta_id recovered_source recovered_series recovered_number`)
+	customerColumns = strings.Fields(`customer_tax_id company_name address_detail city postal_code country
+		account_id self_billing_indicator`)
+	lineColumns = strings.Fields(`line_number product_code product_description quantity unit_of_measure
+		unit_price_gross line_before_discount discount_amount unit_price_net line_gross line_net line_tax
+		vat_rate tax_type tax_country_region tax_code tax_exemption_code tax_exemption_reason product_type`)
+	paymentColumns = strings.Fields(`method amount paid_at`)
+)
+
+func jsonColumns(table string, columns []string) string {
+	return table + "." + strings.Join(columns, ", "+table+".")
+}
+
+var signedDocuments = `SELECT i.sequence_number, i.invoice_no, i.invoice_date, i.system_entry_date, i.gross_total,
 	i.previous_hash, i.hash, i.signing_key_version, i.document_status = 'A',
-	json_array(i.id, i.document_type, i.atcud, i.qr_content, i.net_total, i.tax_payable, i.customer_id, i.source_id,
-		i.software_certificate_number, i.supply_date, i.valid_until, i.movement_start_at, i.at_transport_doc_code,
-		i.recipient_is_vat_payer, i.movement_purpose, i.ship_from_detail, i.ship_from_city, i.ship_from_postal_code,
-		i.ship_from_country, i.ship_to_detail, i.ship_to_city, i.ship_to_postal_code, i.ship_to_country,
-		i.replaces_invoice_id, i.previous_consulta_id, i.recovered_source, i.recovered_series, i.recovered_number),
-	COALESCE((SELECT json_array(c.customer_tax_id, c.company_name, c.address_detail, c.city, c.postal_code, c.country,
-		c.account_id, c.self_billing_indicator) FROM invoice_customer_snapshots c WHERE c.invoice_id = i.id), ''),
-	(SELECT json_group_array(json_array(l.line_number, l.product_code, l.product_description, l.quantity, l.unit_of_measure,
-		l.unit_price_gross, l.line_before_discount, l.discount_amount, l.unit_price_net, l.line_gross, l.line_net, l.line_tax,
-		l.vat_rate, l.tax_type, l.tax_country_region, l.tax_code, l.tax_exemption_code, l.tax_exemption_reason, l.product_type,
+	json_array(` + jsonColumns("i", headColumns) + `),
+	COALESCE((SELECT json_array(` + jsonColumns("c", customerColumns) + `) FROM invoice_customer_snapshots c WHERE c.invoice_id = i.id), ''),
+	(SELECT json_group_array(json_array(` + jsonColumns("l", lineColumns) + `,
 		(SELECT json_array(r.original_invoice_no, r.original_line_number, r.reason) FROM invoice_line_references r WHERE r.credit_line_id = l.id)))
 		FROM (SELECT * FROM invoice_lines WHERE invoice_id = i.id ORDER BY line_number) l),
-	(SELECT json_group_array(json_array(p.method, p.amount, p.paid_at))
+	(SELECT json_group_array(json_array(` + jsonColumns("p", paymentColumns) + `))
 		FROM (SELECT * FROM invoice_payments WHERE invoice_id = i.id ORDER BY id) p),
 	COALESCE(NULLIF((SELECT json_group_array(json_array(r.paid_invoice_no, r.amount))
 		FROM (SELECT * FROM invoice_receipt_references WHERE receipt_invoice_id = i.id ORDER BY line_number) r), '[]'),
 		(SELECT json_array(r.credited_invoice_id) FROM invoice_correction_references r WHERE r.sale_invoice_id = i.id), '')
 	FROM invoices i WHERE i.series_id = ? AND i.sequence_number > ? ORDER BY i.sequence_number`
 
+// signedDocument is one row of signedDocuments. Its bytes are valid until the next row.
+type signedDocument struct {
+	number                                 int64
+	no, day, entry, gross, prev, hash      string
+	keyVersion                             int
+	annulled                               bool
+	head, customer, lines, payments, links sql.RawBytes
+}
+
+func (s *signedDocument) clone() *signedDocument {
+	c := *s
+	for _, b := range []*sql.RawBytes{&c.head, &c.customer, &c.lines, &c.payments, &c.links} {
+		*b = bytes.Clone(*b)
+	}
+	return &c
+}
+
+// digest chains the document to what is before it.
+func (s *signedDocument) digest(before string) [32]byte {
+	h := sha256.New()
+	for _, part := range [][]byte{[]byte(before), []byte(s.no), []byte(s.day), []byte(s.entry), []byte(s.gross), []byte(s.prev), []byte(s.hash),
+		s.head, s.customer, s.lines, s.payments, s.links} {
+		fmt.Fprintf(h, "%d:", len(part))
+		h.Write(part)
+	}
+	return [32]byte(h.Sum(nil))
+}
+
+func (s *signedDocument) sum() [32]byte { return s.digest("") }
+
+// readDocuments is the ONLY reader of signedDocuments; next returns false to stop.
+func readDocuments(q querier, seriesID string, after int64, next func(*signedDocument) bool) error {
+	rows, err := q.Query(signedDocuments, seriesID, after)
+	if err != nil {
+		return fmt.Errorf("store: read documents: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var s signedDocument
+		if err := rows.Scan(&s.number, &s.no, &s.day, &s.entry, &s.gross, &s.prev, &s.hash, &s.keyVersion, &s.annulled,
+			&s.head, &s.customer, &s.lines, &s.payments, &s.links); err != nil {
+			return fmt.Errorf("store: read documents: %w", err)
+		}
+		if !next(&s) {
+			return nil
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("store: read documents: %w", err)
+	}
+	return nil
+}
+
 // scanDocuments walks a series in order after from. keys nil skips the signatures.
-func (d *DB) scanDocuments(seriesID string, from scanFrom, mark int64, keys map[int]*rsa.PublicKey) (*documentScan, error) {
+func scanDocuments(q querier, seriesID string, from scanFrom, mark int64, keys map[int]*rsa.PublicKey) (*documentScan, error) {
 	res := &documentScan{end: from}
 	if mark > 0 && mark == from.number {
 		res.mark = from
 	}
 	sigs := newSignatureChecks(keys)
 	defer sigs.wait()
-	rows, err := d.SQL.Query(signedDocuments, seriesID, from.number)
-	if err != nil {
-		return nil, fmt.Errorf("store: read documents: %w", err)
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var (
-			number                           int64
-			no, day, entry, gross, prev, sum string
-			keyVersion                       int
-			annulled                         bool
-			head, customer, lines, pays, rcp sql.RawBytes
-		)
-		if err := rows.Scan(&number, &no, &day, &entry, &gross, &prev, &sum, &keyVersion, &annulled,
-			&head, &customer, &lines, &pays, &rcp); err != nil {
-			return nil, fmt.Errorf("store: read documents: %w", err)
-		}
+	if err := readDocuments(q, seriesID, from.number, func(s *signedDocument) bool {
 		switch {
-		case number != res.end.number+1:
-			res.report(ProblemNumbering, number)
-		case prev != res.end.hash:
-			res.report(ProblemChain, number)
+		case s.number != res.end.number+1:
+			res.report(ProblemNumbering, s.number)
+		case s.prev != res.end.hash:
+			res.report(ProblemChain, s.number)
 		}
-		sigs.add(number, keyVersion, compliance.BuildSignPayload(day, entry, no, gross, prev), sum)
-		h := sha256.New()
-		for _, part := range [][]byte{[]byte(res.end.digest), []byte(no), []byte(day), []byte(entry), []byte(gross), []byte(prev), []byte(sum),
-			head, customer, lines, pays, rcp} {
-			fmt.Fprintf(h, "%d:", len(part))
-			h.Write(part)
-		}
-		res.end = scanFrom{number: number, hash: sum, digest: hex.EncodeToString(h.Sum(nil))}
-		if number == mark {
+		sigs.add(s.number, s.keyVersion, compliance.BuildSignPayload(s.day, s.entry, s.no, s.gross, s.prev), s.hash)
+		sum := s.digest(res.end.digest)
+		res.end = scanFrom{number: s.number, hash: s.hash, digest: hex.EncodeToString(sum[:])}
+		if s.number == mark {
 			res.mark = res.end
 		}
-		if annulled {
-			res.annulled = append(res.annulled, number)
+		if s.annulled {
+			res.annulled = append(res.annulled, s.number)
 		}
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("store: read documents: %w", err)
+		return true
+	}); err != nil {
+		return nil, err
 	}
 	for _, number := range sigs.wait() {
 		res.report(ProblemSignature, number)

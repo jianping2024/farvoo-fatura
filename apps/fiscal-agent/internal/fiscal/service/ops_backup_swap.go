@@ -3,6 +3,7 @@ package service
 import (
 	"encoding/json"
 	"fmt"
+	"time"
 
 	"farvoo-fiscal-agent/internal/fiscal/store"
 )
@@ -18,13 +19,31 @@ func (s *FiscalService) BackupFiscalDB(operatorID string) (*store.BackupFile, er
 	return f, nil
 }
 
-// VerifySeriesIntegrity checks every stored document (D6.3).
+// VerifySeriesIntegrity checks every stored document (D6.3), also against what it was before.
 func (s *FiscalService) VerifySeriesIntegrity(blockOnFail, healOnPass bool, operatorID string) (*store.SeriesIntegrityReport, error) {
-	return s.db.VerifySeriesIntegrity(store.VerifySeriesIntegrityOptions{
-		BlockOnFail: blockOnFail,
-		HealOnPass:  healOnPass,
-		OperatorID:  operatorID,
-	})
+	s.guard.mu.Lock()
+	rep, err := s.checkLocked(time.Now())
+	s.guard.mu.Unlock()
+	if err != nil {
+		return nil, err
+	}
+	if rep == nil || healOnPass {
+		blocked := 0
+		if rep != nil {
+			blocked = rep.Blocked
+		}
+		if rep, err = s.db.VerifySeriesIntegrity(store.VerifySeriesIntegrityOptions{
+			BlockOnFail: blockOnFail,
+			HealOnPass:  healOnPass,
+			OperatorID:  operatorID,
+		}); err != nil {
+			return nil, err
+		}
+		rep.Blocked += blocked
+	}
+	open, err := s.db.OpenAlterations()
+	rep.Altered = len(open) > 0
+	return rep, err
 }
 
 // PrepareMachineSwap gives up the signing key and then makes the last backup (D6.4). In that order the

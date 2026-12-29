@@ -56,6 +56,8 @@ func routeAuthFor(r *http.Request) routeAuth {
 		"/local/v1/setup/backup-folder":       true,
 		"/local/v1/setup/restore":             true,
 		"/local/v1/setup/integrity/seen":      true,
+		"/local/v1/setup/integrity/anomaly":   true,
+		"/local/v1/setup/integrity/report":    true,
 		"/local/v1/setup/integrity/verify":    true,
 		"/local/v1/setup/prepare-swap":        true,
 		"/local/v1/setup/terminals/max":       true,

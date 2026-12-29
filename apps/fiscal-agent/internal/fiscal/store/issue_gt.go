@@ -360,6 +360,11 @@ func (d *DB) AnnulGT(ctx context.Context, p AnnulGTParams) (*IssueRecord, error)
 	sum := sha256.Sum256([]byte(p.StoreID + "|ANNUL-GT|" + p.DocumentID))
 	businessKey := "gt-annul:" + hex.EncodeToString(sum[:16])
 
+	settled, err := d.announceAnnulment(p.DocumentID)
+	if err != nil {
+		return nil, err
+	}
+	defer settled()
 	tx, err := d.SQL.Begin()
 	if err != nil {
 		return nil, err
@@ -373,6 +378,9 @@ func (d *DB) AnnulGT(ctx context.Context, p AnnulGTParams) (*IssueRecord, error)
 			return nil, err
 		}
 		return rec, nil
+	}
+	if err := assertIntegrity(tx); err != nil {
+		return nil, err
 	}
 
 	var docType, docStatus, invoiceNo, atcud, hash, qr, createdAt string

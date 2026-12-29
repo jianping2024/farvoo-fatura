@@ -25,6 +25,8 @@ func TestRouteAuthFor_M32cTiers(t *testing.T) {
 		{"PUT", "/local/v1/setup/backup-folder", authAdmin},
 		{"POST", "/local/v1/setup/restore", authAdmin},
 		{"POST", "/local/v1/setup/integrity/seen", authAdmin},
+		{"GET", "/local/v1/setup/integrity/anomaly", authAdmin},
+		{"POST", "/local/v1/setup/integrity/report", authAdmin},
 		{"PUT", "/local/v1/setup/terminals/max", authAdmin},
 		{"GET", "/local/v1/setup/terminals", authManager},
 		{"POST", "/local/v1/setup/terminals/allow-next", authManager},
