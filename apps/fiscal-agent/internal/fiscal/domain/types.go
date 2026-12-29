@@ -172,6 +172,7 @@ type ReceiptRequest struct {
 	Amount              string // required unless ReceiveFull
 	ReceiveFull         bool
 	PaymentMethod       string
+	CashPart            string // MIXED only, see TypedPayments
 	Reason              string
 	Recovery            *Recovery // set: the document was first issued elsewhere
 }

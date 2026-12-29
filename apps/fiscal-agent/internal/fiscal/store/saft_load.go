@@ -76,6 +76,7 @@ type SAFTInvoice struct {
 	SupplyDate                string               // TaxPointDate
 	OrderReferences           []SAFTOrderReference // PF, CM and GR; the annulled document this one replaces
 	Recovered                 RecoveredFrom
+	Received                  []SAFTReceived // FT, FS, FR: nobody records money for a note
 }
 
 // LoadSAFTInvoicesForPeriod is the ONLY reader for SAF-T source documents in a month.
@@ -147,6 +148,11 @@ func (d *DB) LoadSAFTInvoicesForPeriod(storeID, startDate, endDate string) ([]SA
 			}
 		}
 		out[i].Lines = lines
+		if domain.IsSaleDocumentType(domain.DocumentType(out[i].DocumentType)) {
+			if out[i].Received, err = d.loadSAFTReceived(invoiceID); err != nil {
+				return nil, err
+			}
+		}
 		sources, err := d.SourceDocumentsForSale(invoiceID)
 		if err != nil {
 			return nil, err
@@ -220,7 +226,6 @@ type SAFTPayment struct {
 	SystemEntryDate     string
 	SourceID            string
 	GrossTotal          string
-	PaymentMethod       string
 	Customer            SAFTCustomer
 	OriginalInvoiceNo   string
 	OriginalInvoiceDate string
@@ -228,7 +233,7 @@ type SAFTPayment struct {
 	StatusDate          string
 	StatusReason        string
 	StatusSourceID      string
-	PaymentDate         string // day the money came in; earlier than TransactionDate on a corrected receipt
+	Received            []SAFTReceived
 	Recovered           RecoveredFrom
 }
 
@@ -400,11 +405,10 @@ func (d *DB) LoadSAFTStockMovementsForPeriod(storeID, startDate, endDate string)
 func (d *DB) LoadSAFTPaymentsForPeriod(storeID, startDate, endDate string) ([]SAFTPayment, error) {
 	rows, err := d.SQL.Query(`SELECT i.id, i.invoice_no, i.atcud, i.invoice_date, i.system_entry_date,
 		o.saft_user_code, i.gross_total,
-		COALESCE((SELECT method FROM invoice_payments WHERE invoice_id = i.id ORDER BY paid_at LIMIT 1), 'CASH'),
 		cs.customer_tax_id, cs.company_name, cs.address_detail, cs.city, cs.postal_code, cs.country,
 		cs.account_id, cs.self_billing_indicator,
 		r.original_invoice_no,
-		oi.invoice_date, `+saftSaleStatusSelect+`, COALESCE(i.supply_date, i.invoice_date), `+recoveredFromSelect+`
+		oi.invoice_date, `+saftSaleStatusSelect+`, `+recoveredFromSelect+`
 		FROM invoices i
 		JOIN invoice_customer_snapshots cs ON cs.invoice_id = i.id
 		JOIN operators o ON o.id = i.source_id
@@ -423,19 +427,28 @@ func (d *DB) LoadSAFTPaymentsForPeriod(storeID, startDate, endDate string) ([]SA
 		var p SAFTPayment
 		if err := rows.Scan(
 			&p.ID, &p.PaymentRefNo, &p.ATCUD, &p.TransactionDate, &p.SystemEntryDate,
-			&p.SourceID, &p.GrossTotal, &p.PaymentMethod,
+			&p.SourceID, &p.GrossTotal,
 			&p.Customer.CustomerTaxID, &p.Customer.CompanyName, &p.Customer.AddressDetail,
 			&p.Customer.City, &p.Customer.PostalCode, &p.Customer.Country,
 			&p.Customer.AccountID, &p.Customer.SelfBillingIndicator,
 			&p.OriginalInvoiceNo, &p.OriginalInvoiceDate,
-			&p.Status, &p.StatusDate, &p.StatusReason, &p.StatusSourceID, &p.PaymentDate,
+			&p.Status, &p.StatusDate, &p.StatusReason, &p.StatusSourceID,
 			&p.Recovered.Source, &p.Recovered.No,
 		); err != nil {
 			return nil, err
 		}
 		out = append(out, p)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	for i := range out {
+		if out[i].Received, err = d.loadSAFTReceived(out[i].ID); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
 }
 
 // SAFTExportRow is one saft_exports record.

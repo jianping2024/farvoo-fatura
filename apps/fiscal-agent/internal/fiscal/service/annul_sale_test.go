@@ -340,7 +340,7 @@ func TestSAFTWithAnnulledAndCorrected(t *testing.T) {
 		"<PaymentStatus>A</PaymentStatus>": 1, "<PaymentStatus>N</PaymentStatus>": 1,
 		"<Reason>NIF do cliente errado</Reason>": 2, "<TaxPointDate>2026-01-15</TaxPointDate>": 4,
 		"<OriginatingON>" + inv.InvoiceNo + "</OriginatingON><OrderDate>2026-01-15</OrderDate>": 1,
-		"<PaymentDate>2026-01-15</PaymentDate>":                                                 2,
+		"<PaymentDate>2026-01-15</PaymentDate>":                                                 3, // both receipts, and the new invoice
 		"<TaxExemptionCode>M07</TaxExemptionCode>":                                              2,
 		"<TotalCredit>5.00</TotalCredit>":                                                       1,
 	} {

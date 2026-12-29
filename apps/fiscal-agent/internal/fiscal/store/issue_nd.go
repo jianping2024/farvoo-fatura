@@ -2,7 +2,6 @@ package store
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -135,13 +134,11 @@ func (d *DB) IssueND(ctx context.Context, signer Signer, p IssueNDParams) (*Issu
 		return nil, err
 	}
 
-	payMethod := "CASH"
-	var payMethodScan sql.NullString
-	_ = tx.QueryRow(`SELECT method FROM invoice_payments WHERE invoice_id = ? ORDER BY rowid LIMIT 1`, p.OriginalInvoiceID).
-		Scan(&payMethodScan)
-	if payMethodScan.Valid && payMethodScan.String != "" {
-		payMethod = payMethodScan.String
+	payMethod, err := primaryPaymentMethod(tx, p.OriginalInvoiceID)
+	if err != nil {
+		return nil, err
 	}
+	payMethod = domain.NormalizePaymentMethod(payMethod)
 
 	docID := uuid.NewString()
 	printJobID := uuid.NewString()

@@ -23,6 +23,7 @@ const (
 	ProductNameLocked      = "product_name_locked"
 	PaymentMethodInvalid   = "payment_method_invalid"
 	CashTenderedInvalid    = "cash_tendered_invalid"
+	CashPartInvalid        = "cash_part_invalid"
 	AmountInvalid          = "amount_invalid"
 	PINUnchanged           = "pin_unchanged"
 	CorrectionNoChange     = "correction_no_change"

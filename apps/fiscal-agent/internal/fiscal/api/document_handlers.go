@@ -414,6 +414,7 @@ func handleReceipt(w http.ResponseWriter, r *http.Request, deps HandlerDeps) {
 		Amount        string           `json:"amount"`
 		ReceiveFull   *bool            `json:"receive_full"`
 		PaymentMethod string           `json:"payment_method"`
+		CashPart      string           `json:"cash_part"`
 		Reason        string           `json:"reason"`
 		Recovery      *domain.Recovery `json:"recovery"`
 	}
@@ -446,6 +447,7 @@ func handleReceipt(w http.ResponseWriter, r *http.Request, deps HandlerDeps) {
 		Amount:              body.Amount,
 		ReceiveFull:         receiveFull,
 		PaymentMethod:       body.PaymentMethod,
+		CashPart:            body.CashPart,
 		Reason:              body.Reason,
 		Recovery:            body.Recovery,
 	})

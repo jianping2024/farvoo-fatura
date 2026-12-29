@@ -362,9 +362,9 @@ func buildFixture(t *testing.T) *saft.BuildResult {
 	rg := store.SAFTPayment{
 		ID: "rg-1", PaymentRefNo: "RG RG2026DEMO01/1", ATCUD: "RGVAL123-1", TransactionDate: multi.InvoiceDate,
 		SystemEntryDate: multi.SystemEntryDate, SourceID: multi.SourceID, GrossTotal: multi.GrossTotal,
-		PaymentMethod: "CARD", Customer: multi.Customer,
+		Received: []store.SAFTReceived{{Method: "CARD", Amount: multi.GrossTotal, Date: multi.InvoiceDate}}, Customer: multi.Customer,
 		OriginalInvoiceNo: multi.InvoiceNo, OriginalInvoiceDate: multi.InvoiceDate,
-		Status: "N", StatusDate: multi.SystemEntryDate, StatusSourceID: multi.SourceID, PaymentDate: multi.InvoiceDate,
+		Status: "N", StatusDate: multi.SystemEntryDate, StatusSourceID: multi.SourceID,
 	}
 
 	built, err := saft.Build(saft.BuildInput{
