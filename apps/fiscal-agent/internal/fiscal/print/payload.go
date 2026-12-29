@@ -95,6 +95,7 @@ type ComplianceBlock struct {
 	OriginalInvoiceNo  string `json:"original_invoice_no,omitempty"`
 	CreditReason       string `json:"credit_reason,omitempty"`
 	ReplacedInvoiceNo  string `json:"replaced_invoice_no,omitempty"`
+	CorrectedInvoiceNo string `json:"corrected_invoice_no,omitempty"`
 	SupplyDate         string `json:"supply_date,omitempty"`
 	SourceDocumentNos  []string `json:"source_document_nos,omitempty"`
 	RecoveredFrom      string `json:"recovered_from,omitempty"` // see domain.RecoveredMark

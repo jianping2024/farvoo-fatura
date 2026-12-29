@@ -50,6 +50,9 @@ func (s *FiscalService) IssueManualFT(ctx context.Context, in catalog.ManualIssu
 		ProformaID:          strings.TrimSpace(in.ProformaID),
 		DeliveryNoteIDs:     in.DeliveryNoteIDs,
 		ConfirmReinvoice:    in.ConfirmReinvoice,
+		ConfirmInvoiceAgain: in.ConfirmInvoiceAgain,
+		SupplyDate:          in.SupplyDate,
+		CorrectsInvoiceID:   in.CorrectsInvoiceID,
 		ConsultaIDs:         in.ConsultaIDs,
 		Recovery:            in.Recovery,
 	}, docType)

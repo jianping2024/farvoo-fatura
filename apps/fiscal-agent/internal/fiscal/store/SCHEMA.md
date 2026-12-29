@@ -63,6 +63,8 @@ idempotency → series 占号 → invoice(+lines/snapshot/payments) → ORIGINAL
 
 **预结单（CM）唯一签发路径：** `service.IssueConsultaMesa` → `store.IssueCM`；作废 `store.AnnulCM`；发票关联仅 `linkConsultasInTx`。规则见 [`fiscal-consulta-de-mesa.zh.md`](../../../../../docs/fiscal-consulta-de-mesa.zh.md)。
 
+**供货日期唯一决定：** `store.saleSupplyDate`（更正的原日期 → 手工填写 → 被更正发票的日期 → 最早的发货单 → 开票日）；空 = 开票日。**全额冲销后重新开票：** 关联只由 `linkCreditedSaleInTx` 写入 `invoice_correction_references`，读取走 `sourceDocumentsForSale`。
+
 **行税率与免税原因唯一关口：** `store.lineTax` / `exemptionFor`，官方代码表仅在 `vatexemption`；餐厅商品的免税原因仅由 `SetProductTaxExemption` 写。
 
 **重打唯一路径：** `print.ClonePayloadForReprint` → `store.CreateReprintPrintJob`（API `POST /local/v1/fiscal-documents/{id}/reprints`）。禁止重签；禁止经 `IssueFT` 插入 REPRINT 行。

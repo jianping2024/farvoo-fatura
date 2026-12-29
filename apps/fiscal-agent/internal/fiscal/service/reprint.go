@@ -73,7 +73,7 @@ func (s *FiscalService) GetInvoiceDetail(documentID string) (*store.InvoiceDetai
 	if d.Customer != nil && d.DocumentStatus != domain.WorkStatusAnnulled {
 		d.BuyerDetailsMissing = domain.BuyerDetailsMissing(d.DocumentType, *d.Customer, d.BuyerIsBusiness)
 	}
-	// PF / CM / GR can seed a sale invoice (domain link rules); ItemLines are its prefill.
+	// PF / CM / GR and a sale credited in full can seed a sale invoice (domain link rules); ItemLines are its prefill.
 	switch d.DocumentType {
 	case domain.DocumentPF:
 		d.CanIssueSaleFrom = domain.IsLinkableProformaWorkStatus(string(d.DocumentStatus))
@@ -81,8 +81,10 @@ func (s *FiscalService) GetInvoiceDetail(documentID string) (*store.InvoiceDetai
 		d.CanIssueSaleFrom = domain.CanInvoiceConsulta(d.SourceSystem, string(d.DocumentStatus))
 	case domain.DocumentGR:
 		d.CanIssueSaleFrom = domain.IsLinkableDeliveryNoteStatus(string(d.DocumentStatus))
+	default:
+		d.CanIssueSaleFrom = domain.CanInvoiceAgain(d.DocumentType, d.DocumentStatus)
 	}
-	if d.DocumentType == domain.DocumentPF || d.DocumentType == domain.DocumentCM || d.DocumentType == domain.DocumentGR {
+	if d.CanIssueSaleFrom || d.DocumentType == domain.DocumentPF || d.DocumentType == domain.DocumentCM || d.DocumentType == domain.DocumentGR {
 		if d.ItemLines, err = s.db.LoadInvoiceItemLines(documentID); err != nil {
 			return d, err
 		}
@@ -214,7 +216,18 @@ func (s *FiscalService) GetInvoiceDetail(documentID string) (*store.InvoiceDetai
 			return d, err
 		}
 		for _, src := range sources {
+			if domain.IsSaleDocumentType(src.Type) {
+				d.CorrectsInvoiceNo = src.InvoiceNo
+				continue
+			}
 			d.SourceInvoiceNos = append(d.SourceInvoiceNos, src.InvoiceNo)
+			if src.Type == domain.DocumentGR {
+				d.SourceDeliveryNotes = append(d.SourceDeliveryNotes, store.LinkedDeliveryNote{
+					DocumentID: src.ID, InvoiceNo: src.InvoiceNo, InvoiceDate: src.Date, CustomerTaxID: src.BuyerTaxID})
+			}
+		}
+		if d.LinkedSaleInvoiceNos, err = s.db.CorrectingSales(documentID); err != nil {
+			return d, err
 		}
 	}
 	return d, nil

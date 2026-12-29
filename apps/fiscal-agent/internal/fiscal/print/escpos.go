@@ -269,6 +269,9 @@ func RenderESCPOSWithTemplate(p *Payload, tpl *TemplateConfig) []byte {
 			if no := strings.TrimSpace(p.Compliance.ReplacedInvoiceNo); no != "" {
 				w(L.ReplacesPrefix + no)
 			}
+			if no := strings.TrimSpace(p.Compliance.CorrectedInvoiceNo); no != "" {
+				w(L.CorrectsPrefix + no)
+			}
 			if day := strings.TrimSpace(p.Compliance.SupplyDate); day != "" {
 				w(L.SupplyDatePrefix + day)
 			}

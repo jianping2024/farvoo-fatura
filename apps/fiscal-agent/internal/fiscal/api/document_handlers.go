@@ -120,6 +120,7 @@ func handleGetFiscalDocument(w http.ResponseWriter, r *http.Request, deps Handle
 		"source_sale_id":     detail.SourceSaleID,
 		"table_display_name": detail.TableDisplayName,
 		"payment_method":     detail.PaymentMethod,
+		"invoice_date":       detail.InvoiceDate,
 		"issued_at":          detail.IssuedAt.UTC().Format(time.RFC3339),
 		"hash":               detail.Hash,
 	}
@@ -222,6 +223,15 @@ func handleGetFiscalDocument(w http.ResponseWriter, r *http.Request, deps Handle
 		out["replaces_invoice_no"] = detail.ReplacesInvoiceNo
 		out["replaced_by_invoice_no"] = detail.ReplacedByNo
 		out["supply_date"] = detail.SupplyDate
+		if detail.CorrectsInvoiceNo != "" {
+			out["corrects_invoice_no"] = detail.CorrectsInvoiceNo
+		}
+		if len(detail.LinkedSaleInvoiceNos) > 0 {
+			out["linked_sale_invoice_nos"] = detail.LinkedSaleInvoiceNos
+		}
+		if len(detail.SourceDeliveryNotes) > 0 {
+			out["source_delivery_notes"] = detail.SourceDeliveryNotes
+		}
 		out["saft_exported"] = detail.SAFTExported
 	}
 	if detail.Customer != nil {

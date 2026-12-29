@@ -211,6 +211,11 @@ func refuseIfReinvoiced(tx *sql.Tx, note *origInvoiceRow, saleID string) error {
 	if err != nil {
 		return err
 	}
+	if again, err := correctingSales(tx, saleID); err != nil {
+		return err
+	} else if len(again) > 0 {
+		return ErrCreditReinvoiced
+	}
 	for docType, src := range saleSources {
 		ids, err := queryStrings(tx, `SELECT r.`+src.column+` FROM `+src.table+` r WHERE r.sale_invoice_id = ?1
 			AND EXISTS (SELECT 1 FROM `+src.table+` o JOIN invoices s ON s.id = o.sale_invoice_id
@@ -385,11 +390,15 @@ func loadSaleToCorrect(tx *sql.Tx, p CorrectSaleParams) (IssueParams, error) {
 	if err != nil {
 		return IssueParams{}, err
 	}
+	credited, err := queryStrings(tx, `SELECT credited_invoice_id FROM invoice_correction_references WHERE sale_invoice_id = ?`, orig.ID)
+	if err != nil {
+		return IssueParams{}, err
+	}
 	return IssueParams{
 		StoreID: p.StoreID, RequestID: p.RequestID, DocType: docType, Snapshot: snap, OperatorID: p.OperatorID,
 		StationID: p.StationID, FiscalTerminalID: p.FiscalTerminalID, FiscalTerminalLabel: p.FiscalTerminalLabel,
 		InvoiceLocale: p.InvoiceLocale, ProformaID: strings.Join(proformas, ""), DeliveryNoteIDs: deliveries, ConsultaIDs: consultas,
-		NowUTC: p.NowUTC, correction: fix,
+		CorrectsInvoiceID: strings.Join(credited, ""), NowUTC: p.NowUTC, correction: fix,
 	}, nil
 }
 
@@ -474,8 +483,8 @@ func receiptsToReissue(tx *sql.Tx, p CorrectSaleParams) ([]IssueRGParams, error)
 	return out, rows.Err()
 }
 
-func queryStrings(tx *sql.Tx, query string, args ...any) ([]string, error) {
-	rows, err := tx.Query(query, args...)
+func queryStrings(q creditLineQuerier, query string, args ...any) ([]string, error) {
+	rows, err := q.Query(query, args...)
 	if err != nil {
 		return nil, err
 	}

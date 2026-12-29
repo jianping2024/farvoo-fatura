@@ -980,6 +980,11 @@
                   <p class="order-change"><span data-i18n="pay.MULTIBANCO">Multibanco</span><strong id="invCashPartRest">—</strong></p>
                 </div>
               </div>
+              <div class="field" id="invSupplyWrap">
+                <label data-i18n="supply.date">供货日期</label>
+                <div id="invSupplyDate"></div>
+                <p class="hint hidden" id="invSupplyHint" data-i18n="supply.late_hint">发票一般要在供货后 5 个工作日内开出；日期没错就可以直接开票</p>
+              </div>
             </div>
             <div class="sheet-foot">
               <p class="hint" style="margin:0 0 0.5rem"><span data-i18n="settings.printers.title">打印机</span>: <span id="invStationHint" data-i18n="settings.printers.loading">（加载中…）</span></p>
@@ -1568,6 +1573,7 @@
           <button type="button" class="secondary hidden" id="btnInvoiceDetailCredit" data-i18n="action.credit">冲销</button>
           <button type="button" class="secondary hidden" id="btnInvoiceDetailDebit" data-i18n="action.debit">借记</button>
           <button type="button" class="secondary hidden" id="btnInvoiceDetailReceipt" data-i18n="action.receipt">登记收款</button>
+          <button type="button" class="secondary hidden" id="btnInvoiceDetailInvoiceAgain" data-i18n="action.invoice_again">重新开票</button>
           <button type="button" class="secondary hidden" id="btnInvoiceDetailIssueFromPf" data-i18n="action.issue_invoice">开发票</button>
           <button type="button" class="secondary hidden" id="btnInvoiceDetailIssueFromCm" data-i18n="action.issue_invoice">开发票</button>
           <button type="button" class="secondary hidden" id="btnInvoiceDetailIssueFromGr" data-i18n="action.issue_invoice">开发票</button>
@@ -2338,7 +2344,7 @@
     ptRenderAll();
     [productListPaginationCtrl,
       customerListPaginationCtrl, invoiceListPaginationCtrl, auditLogPaginationCtrl,
-      invoiceDateFilterCtrl, saftDateRangeCtrl, movementDatePicker, movementTimePicker, orderEntry]
+      invoiceDateFilterCtrl, saftDateRangeCtrl, movementDatePicker, movementTimePicker, supplyDatePicker, orderEntry]
       .forEach(function (c) { if (c && c.relabel) c.relabel(); });
     [orderRecoveryFields, adjustRecovery, receiptRecovery].forEach(f => f.sync());
     if (seriesList.length) renderSeriesList();
@@ -2674,7 +2680,12 @@
     debit_over_original: async () => await askConfirm({ body: FiscalAdminI18n.t('confirm.debit_over'), submitLabel: FiscalAdminI18n.t('confirm.amount_right') })
       ? { confirm_over_original: true } : null,
     delivery_already_invoiced: async (body) => await askConfirm({ body: await deliveryInvoicedText(body), submitLabel: FiscalAdminI18n.t('confirm.invoice_again') })
-      ? { confirm_reinvoice: true } : null
+      ? { confirm_reinvoice: true } : null,
+    invoiced_again: async (body) => {
+      const old = await j('GET', '/local/v1/fiscal-documents/' + encodeURIComponent(body.corrects_invoice_id));
+      return await askConfirm({ body: FiscalAdminI18n.fmt('confirm.invoiced_again', { no: old.invoice_no, by: (old.linked_sale_invoice_nos || []).join(', ') }),
+        submitLabel: FiscalAdminI18n.t('confirm.invoice_again') }) ? { confirm_invoice_again: true } : null;
+    }
   };
 
   async function submitChangePin() {
@@ -3118,10 +3129,11 @@
     }
     if (inv.replaced_by_invoice_no) body += invoiceDetailRow(FiscalAdminI18n.t('invoice.detail.replaced_by'), escHtml(inv.replaced_by_invoice_no));
     if (inv.replaces_invoice_no) body += invoiceDetailRow(FiscalAdminI18n.t('invoice.detail.replaces'), escHtml(inv.replaces_invoice_no));
+    if (inv.corrects_invoice_no) body += invoiceDetailRow(FiscalAdminI18n.t('invoice.detail.corrects'), escHtml(inv.corrects_invoice_no));
     if (inv.supply_date) body += invoiceDetailRow(FiscalAdminI18n.t('invoice.detail.supply_date'), escHtml(inv.supply_date));
     if (inv.previous_consulta_invoice_no) body += invoiceDetailRow(FiscalAdminI18n.t('invoice.detail.previous_consulta'), escHtml(inv.previous_consulta_invoice_no));
     if (inv.source_invoice_nos) body += invoiceDetailRow(FiscalAdminI18n.t('invoice.detail.sources'), escHtml(inv.source_invoice_nos.join(', ')));
-    if (inv.linked_sale_invoice_nos) body += invoiceDetailRow(FiscalAdminI18n.t('invoice.detail.invoiced_by'), escHtml(inv.linked_sale_invoice_nos.join(', ')));
+    if (inv.linked_sale_invoice_nos) body += invoiceDetailRow(FiscalAdminI18n.t(isAdjustableOriginal(inv.document_type) ? 'invoice.detail.invoiced_again_by' : 'invoice.detail.invoiced_by'), escHtml(inv.linked_sale_invoice_nos.join(', ')));
     if (inv.remaining_to_invoice) body += invoiceDetailRow(FiscalAdminI18n.t('invoice.detail.invoiced_share'), escHtml(invoicedShareText(inv.invoiced_gross_total, inv.remaining_to_invoice)));
     else if (inv.document_type === 'CM' && inv.source_system === 'farvoo' && inv.document_status === 'N') body += invoiceDetailRow(FiscalAdminI18n.t('action.issue_invoice'), escHtml(FiscalAdminI18n.t('consulta.restaurant_hint')));
     if (inv.annul_blocked_by_note) body += invoiceDetailRow(FiscalAdminI18n.t('action.annul_pf'), escHtml(FiscalAdminI18n.t('errors.annul_has_notes')));
@@ -3180,9 +3192,9 @@
       delete receiptBtn._receiptDetail;
     }
     const canIssueSale = invoiceCanIssueSaleFrom(inv);
-    [['#btnInvoiceDetailIssueFromPf', 'PF'], ['#btnInvoiceDetailIssueFromCm', 'CM'], ['#btnInvoiceDetailIssueFromGr', 'GR']].forEach(([id, type]) => {
+    [['#btnInvoiceDetailIssueFromPf', 'PF'], ['#btnInvoiceDetailIssueFromCm', 'CM'], ['#btnInvoiceDetailIssueFromGr', 'GR'], ['#btnInvoiceDetailInvoiceAgain', 'sale']].forEach(([id, type]) => {
       const btn = $(id);
-      const show = canIssueSale && inv.document_type === type;
+      const show = canIssueSale && (isAdjustableOriginal(inv.document_type) ? 'sale' : inv.document_type) === type;
       btn.classList.toggle('hidden', !show);
       if (show) btn._sourceDetail = inv;
       else delete btn._sourceDetail;
@@ -3325,7 +3337,7 @@
     return FiscalAdminI18n.fmt('order.invoiced_share', { done: fmtMoney(invoiced), left: fmtMoney(remaining) });
   }
 
-  /** ONLY "issue sale invoice from PF / CM / GR" gate: server link rule (can_issue_sale_from) + ready to issue. */
+  /** ONLY "issue sale invoice from PF / CM / GR, or again after a full credit" gate: server link rule (can_issue_sale_from) + ready to issue. */
   function invoiceCanIssueSaleFrom(inv) {
     return !!inv.can_issue_sale_from && !!(setupStatusCache && setupStatusCache.ready_to_issue);
   }
@@ -4831,7 +4843,8 @@
     const show = !!no && (!no.startsWith('GR ') || linkedDeliveryNotes().some(n => n.invoice_no === no));
     $('#orderSource').classList.toggle('hidden', !show);
     const share = show && currentOrder.sourceShare;
-    $('#orderSource').textContent = show ? FiscalAdminI18n.fmt('order.from_document', { no }) + (share ? ' ' + invoicedShareText(...share) : '') : '';
+    $('#orderSource').textContent = show ? FiscalAdminI18n.fmt(currentOrder.correctsInvoiceId ? 'order.from_credited' : 'order.from_document', { no }) + (share ? ' ' + invoicedShareText(...share) : '') : '';
+    syncSupplyDate();
   }
   /** The price is the catalogue's; only an original entered again may have cost something else. */
   function orderLinePriceHtml(ln, idx) {
@@ -5135,6 +5148,7 @@
     onChange: () => {
       if (!isRecovering()) return;
       currentOrder.recovery = orderRecoveryFields.read();
+      syncSupplyDate();
       saveOrderDraft();
     }
   }));
@@ -6128,6 +6142,10 @@
     if (isRecovering()) body.recovery = orderRecoveryFields.read();
     if (currentOrder.proformaId) body.proforma_id = currentOrder.proformaId;
     if (currentOrder.consultaIds) body.consulta_ids = currentOrder.consultaIds;
+    if (isAdjustableOriginal(docType)) {
+      if (currentOrder.supplyDate) body.supply_date = currentOrder.supplyDate; // else the server's rule (saleSupplyDate)
+      if (currentOrder.correctsInvoiceId) body.corrects_invoice_id = currentOrder.correctsInvoiceId;
+    }
     if (docType === 'FT' && linkedDeliveryNotes().length) {
       body.delivery_note_ids = linkedDeliveryNotes().map(n => n.document_id);
     }
@@ -6853,8 +6871,8 @@
   };
   /** ONLY "issue a sale from an issued PF / CM / GR" builder: a new manual order with the source's original
    *  lines (quantity, gross unit price, IVA from detail.item_lines), buyer prefilled, doc type FT (from a
-   *  CM: the usual FS, or FT with a buyer NIF);
-   *  link = { proformaId }, { consultaIds } or { deliveryNotes }. */
+   *  CM: the usual FS, or FT with a buyer NIF; from a sale credited in full: the same type and payment);
+   *  link = { proformaId }, { consultaIds }, { deliveryNotes } or { correctsInvoiceId, supplyDate, deliveryNotes }. */
   function startOrderFromDocument(inv, link) {
     closeInvoiceDetail();
     replaceOrder(() => fillOrderFromDocument(inv, link));
@@ -6883,8 +6901,13 @@
     if (!readShipPoint('invAddr')) writeAddress('invAddr', knownAddress(c)); // a GR says where the goods went
     $('#invName').value = documentBuyerName(c.tax_id, c.company_name) || $('#invName').value;
     if (inv.document_type === 'CM') syncSaleDocTypeSuggestion($('#docType'), $('#invNif'));
-    else setSelectValue($('#docType'), 'FT');
+    else setSelectValue($('#docType'), isAdjustableOriginal(inv.document_type) ? pickEnabledDocType(inv.document_type, enabledManualDocTypes(setupStatusCache), 'FT') : 'FT');
     syncBuyerFields();
+    if (link.correctsInvoiceId) {
+      $('#invBusiness').checked = !!inv.buyer_is_business;
+      if (PAYMENT_METHODS.includes(inv.payment_method)) setSelectValue($('#invPay'), inv.payment_method);
+    }
+    renderOrderSource();
     saveOrderDraft();
     showView('order');
   }
@@ -6900,9 +6923,16 @@
     const inv = $('#btnInvoiceDetailIssueFromGr')._sourceDetail;
     if (!inv) return;
     startOrderFromDocument(inv, { deliveryNotes: [{
-      document_id: inv.document_id, invoice_no: inv.invoice_no,
+      document_id: inv.document_id, invoice_no: inv.invoice_no, invoice_date: inv.invoice_date,
       customer_tax_id: (inv.customer && inv.customer.tax_id) || ''
     }] });
+  };
+  $('#btnInvoiceDetailInvoiceAgain').onclick = () => {
+    const inv = $('#btnInvoiceDetailInvoiceAgain')._sourceDetail;
+    if (inv) startOrderFromDocument(inv, {
+      correctsInvoiceId: inv.document_id, supplyDate: inv.supply_date || inv.invoice_date,
+      deliveryNotes: inv.source_delivery_notes || []
+    });
   };
   $('#btnInvoiceDetailAnnulPf').onclick = () => {
     const inv = $('#btnInvoiceDetailAnnulPf')._annulDetail;
@@ -7401,7 +7431,7 @@
     if (show && !grFieldsWereShown) refreshMovementStartDefaults();
     grFieldsWereShown = show;
   }
-  /** FT → GR links live on currentOrder.deliveryNotes ([{ document_id, invoice_no, customer_tax_id }]);
+  /** FT → GR links live on currentOrder.deliveryNotes ([{ document_id, invoice_no, invoice_date, customer_tax_id }]);
    *  rule: a linked GR belongs to the FT buyer (same NIF; walk-in GR ↔ empty NIF). */
   function linkedDeliveryNotes() {
     return (currentOrder && currentOrder.deliveryNotes) || [];
@@ -7464,7 +7494,8 @@
       const r = id && grLinkCandidates.find(x => x.document_id === id);
       if (!r || !currentOrder) return;
       currentOrder.deliveryNotes = linkedDeliveryNotes().concat([{
-        document_id: r.document_id, invoice_no: r.invoice_no, customer_tax_id: r.customer_tax_id || ''
+        document_id: r.document_id, invoice_no: r.invoice_no, customer_tax_id: r.customer_tax_id || '',
+        invoice_date: r.issued_at.length === 10 ? r.issued_at : FiscalUI.ymdInTimezone(new Date(r.issued_at), INVOICE_TZ)
       }]);
       renderGrLinks(nifDigits($('#invNif').value), null);
     });
@@ -7479,6 +7510,7 @@
   if ($('#docType')) {
     $('#docType').addEventListener('change', syncGrLinkPicker);
     $('#docType').addEventListener('change', syncGrFieldsVisibility);
+    $('#docType').addEventListener('change', () => syncSupplyDate());
     syncGrFieldsVisibility();
     // A CM is shown before anybody pays.
     const syncPayRow = () => $('#invPayRow').classList.toggle('hidden', $('#docType').value === 'CM');
@@ -7553,6 +7585,29 @@
     onChange: function () { movementStartTouched = true; },
     getPlaceholder: function () { return FiscalAdminI18n.t('gr.movement_time_ph'); },
   });
+  /** The date the invoice will have: today, or the original's when it is entered again. */
+  function orderInvoiceDate() {
+    return (isRecovering() && currentOrder.recovery.date) || FiscalUI.ymdInTimezone(new Date(), INVOICE_TZ);
+  }
+  const supplyDatePicker = FiscalUI.createDatePicker('#invSupplyDate', {
+    onChange: (ymd) => { currentOrder.supplyDate = ymd; syncSupplyDate(); saveOrderDraft(); },
+    max: orderInvoiceDate,
+    getLocale: () => FiscalAdminI18n.getLocale()
+  });
+  const LATE_INVOICE_DAYS = 7; // 5 working days, CIVA art. 36
+  /** ONLY painter of the supply date: the day chosen (currentOrder.supplyDate), else what the server will take
+   *  by itself (store.saleSupplyDate): the oldest linked delivery note, or the invoice date. */
+  function syncSupplyDate() {
+    const type = $('#docType').value || '';
+    $('#invSupplyWrap').classList.toggle('hidden', !isAdjustableOriginal(type));
+    if (!currentOrder) return;
+    const invoiceDate = orderInvoiceDate();
+    const notes = type === 'FT' ? linkedDeliveryNotes().map(n => n.invoice_date).filter(Boolean) : [];
+    const date = currentOrder.supplyDate || notes.concat(invoiceDate).sort()[0];
+    supplyDatePicker.setValue(date);
+    const late = Date.parse(invoiceDate) - Date.parse(date) > LATE_INVOICE_DAYS * 86400000;
+    $('#invSupplyHint').classList.toggle('hidden', !late || isRecovering() || !!currentOrder.correctsInvoiceId);
+  }
   /** Lisbon wall "YYYY-MM-DDTHH:MM:00" for "now" (same shape as movement_start_at). */
   function lisbonMovementNow() {
     return FiscalUI.ymdInTimezone(new Date(), INVOICE_TZ) + 'T' +

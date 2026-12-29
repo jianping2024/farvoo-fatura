@@ -189,6 +189,9 @@ type IssueRequest struct {
 	ProformaID          string   // optional; sale → PF soft link (max 1)
 	DeliveryNoteIDs     []string // optional; FT → 1..N GR soft links
 	ConfirmReinvoice    bool     // the operator checked that a linked GR was already invoiced
+	ConfirmInvoiceAgain bool     // the operator checked that the credited invoice was already issued again
+	SupplyDate          string   // optional; YYYY-MM-DD the goods or services were supplied
+	CorrectsInvoiceID   string   // optional; the invoice credited in full that this sale corrects
 	ConsultaIDs         []string // optional; sale → CMs picked by hand
 	TableSessionIDs     []string // optional; restaurant meals the ticket pays for
 	Recovery            *Recovery // set: the document was first issued elsewhere

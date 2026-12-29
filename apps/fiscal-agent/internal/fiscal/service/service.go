@@ -528,6 +528,7 @@ func (s *FiscalService) IssueDocument(ctx context.Context, req domain.IssueReque
 		FiscalTerminalID: req.FiscalTerminalID, FiscalTerminalLabel: req.FiscalTerminalLabel,
 		InvoiceLocale: s.invoiceLocale(), ProformaID: req.ProformaID, DeliveryNoteIDs: req.DeliveryNoteIDs, ConfirmReinvoice: req.ConfirmReinvoice,
 		ConsultaIDs: req.ConsultaIDs, TableSessionIDs: req.TableSessionIDs, Recovery: req.Recovery,
+		SupplyDate: strings.TrimSpace(req.SupplyDate), CorrectsInvoiceID: strings.TrimSpace(req.CorrectsInvoiceID), ConfirmInvoiceAgain: req.ConfirmInvoiceAgain,
 	})
 	if errors.Is(err, store.ErrNotFound) {
 		return nil, coded(ErrCodeNotFound, "linked document not found")

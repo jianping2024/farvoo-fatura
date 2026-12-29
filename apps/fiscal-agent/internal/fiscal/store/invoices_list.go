@@ -104,9 +104,19 @@ type InvoiceDetail struct {
 	ReplacesInvoiceNo  string `json:"replaces_invoice_no,omitempty"`
 	ReplacedByNo       string `json:"replaced_by_invoice_no,omitempty"`
 	SupplyDate         string `json:"supply_date,omitempty"`
+	CorrectsInvoiceNo  string `json:"corrects_invoice_no,omitempty"` // credited in full; this sale takes its place
+	SourceDeliveryNotes []LinkedDeliveryNote `json:"source_delivery_notes,omitempty"`
 	SAFTExported       bool   `json:"saft_exported,omitempty"`
 	InvoiceDate        string `json:"invoice_date"`
 	RecoveredFrom      string `json:"recovered_from,omitempty"` // see domain.RecoveredMark
+}
+
+// LinkedDeliveryNote is a GR of a sale as the order page keeps its links.
+type LinkedDeliveryNote struct {
+	DocumentID    string `json:"document_id"`
+	InvoiceNo     string `json:"invoice_no"`
+	InvoiceDate   string `json:"invoice_date"`
+	CustomerTaxID string `json:"customer_tax_id"`
 }
 
 var allowedInvoicePageSizes = map[int]bool{10: true, 20: true}

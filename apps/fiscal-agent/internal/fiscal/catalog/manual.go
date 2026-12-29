@@ -48,6 +48,9 @@ type ManualIssueInput struct {
 	ConsultaIDs         []string       // optional; sale → CM links
 	DeliveryNoteIDs     []string       // optional; FT → GR links
 	ConfirmReinvoice    bool           // a linked GR may already be invoiced
+	ConfirmInvoiceAgain bool           // the credited invoice may already be issued again
+	SupplyDate          string         // optional; sale → day of the supply YYYY-MM-DD
+	CorrectsInvoiceID   string         // optional; sale → the credited invoice it corrects
 	ValidUntil          string         // optional; PF only YYYY-MM-DD
 	ShipFrom            domain.Address // GR/GT load point; zero → store address
 	ShipTo              domain.Address // GR/GT unload point; zero → customer address

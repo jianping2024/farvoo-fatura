@@ -235,6 +235,9 @@ func handleIssueManualFT(w http.ResponseWriter, r *http.Request, deps HandlerDep
 		ProformaID          string                    `json:"proforma_id"`
 		DeliveryNoteIDs     []string                  `json:"delivery_note_ids"`
 		ConfirmReinvoice    bool                      `json:"confirm_reinvoice"`
+		ConfirmInvoiceAgain bool                      `json:"confirm_invoice_again"`
+		SupplyDate          string                    `json:"supply_date"`
+		CorrectsInvoiceID   string                    `json:"corrects_invoice_id"`
 		ConsultaIDs         []string                  `json:"consulta_ids"`
 		ValidUntil          string                    `json:"valid_until"`
 		ShipFrom            domain.Address            `json:"ship_from"`
@@ -273,6 +276,7 @@ func handleIssueManualFT(w http.ResponseWriter, r *http.Request, deps HandlerDep
 		PaymentMethod:      body.PaymentMethod, Tendered: body.Tendered, CashPart: body.CashPart,
 		TableDisplayName: body.TableDisplayName, ExpectedTotal: body.ExpectedTotal, Lines: body.Lines,
 		ProformaID: body.ProformaID, DeliveryNoteIDs: body.DeliveryNoteIDs, ConfirmReinvoice: body.ConfirmReinvoice, ConsultaIDs: body.ConsultaIDs,
+		SupplyDate: body.SupplyDate, CorrectsInvoiceID: body.CorrectsInvoiceID, ConfirmInvoiceAgain: body.ConfirmInvoiceAgain,
 		ValidUntil: body.ValidUntil,
 		ShipFrom:   body.ShipFrom, ShipTo: body.ShipTo,
 		MovementStartAt: body.MovementStartAt, RecipientIsVATPayer: body.RecipientIsVATPayer,

@@ -18,6 +18,7 @@ type ReceiptLabels struct {
 	ReasonPrefix      string
 	SourceDocPrefix   string // PF or GR the sale was made from
 	ReplacesPrefix    string // annulled document this one replaces
+	CorrectsPrefix    string // credited invoice this one corrects
 	SupplyDatePrefix  string
 	MesaPrefix        string
 	ViaOriginal       string
@@ -63,6 +64,7 @@ func receiptLabels(invoiceLocale string) ReceiptLabels {
 			ReasonPrefix:      "Reason: ",
 			SourceDocPrefix:   "Source document: ",
 			ReplacesPrefix:    "Replaces annulled: ",
+			CorrectsPrefix:    "Corrects invoice (credited): ",
 			SupplyDatePrefix:  "Date of supply: ",
 			MesaPrefix:        "TABLE: ",
 			ViaOriginal:       "1st Copy - Original",
@@ -103,6 +105,7 @@ func receiptLabels(invoiceLocale string) ReceiptLabels {
 			ReasonPrefix:      "Motivo: ",
 			SourceDocPrefix:   "Documento de origem: ",
 			ReplacesPrefix:    "Substitui (anulado): ",
+			CorrectsPrefix:    "Corrige a fatura (creditada): ",
 			SupplyDatePrefix:  "Data dos bens/serviços: ",
 			MesaPrefix:        "MESA: ",
 			ViaOriginal:       "1ª Via - Original",
