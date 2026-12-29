@@ -77,6 +77,8 @@ flowchart LR
    - 明细行（描述、数量、单位、单价、税率、免税原因代码如适用、行金额）。
    - 按税率汇总的 IVA 明细（税基、税额、含税总额）。
    - **`ATCUD`**、**QR Code（由冻结的 `qr_content` 原样生成）**、签名校验字符（`hash_control` / `hash` 4 位摘要）与软件认证号声明（`software_certificate_number`）。
+   - **法规文字由 Agent 传、云端照印**：认证文字 `certification_text`、「não serve de fatura」`nature_notice`、付款方式名称 `payments[].method`、税率 `vat_rate`（`13` 而不是 `0.13`）都取自小票的同一处定义（`print/document_texts.go`）；缺认证文字时云端拒绝，不发不合规的 PDF。
+   - **多页**：每页写单据类型、票号、页码，以及各行合计的 `A transportar` / `Transporte`；税额和总额只在最后一页（Despacho 8632/2014 2.2.11）。
    - `NC` / `ND` 必须展示原发票编号（`original_invoice_no`）及原因。
    - `PF` 必须醒目标注非税务有效发票（`Este documento não serve de fatura`）。
    - 若单据状态为作废（`A` / `Anulado`），PDF 必须叠加醒目 `ANULADO` 水印或状态标签。FT / FS / FR / RG 作废后不能再发邮件（`document_annulled`）。
