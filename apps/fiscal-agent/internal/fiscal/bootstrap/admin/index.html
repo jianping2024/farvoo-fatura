@@ -3297,18 +3297,20 @@
     }
   });
 
+  /** Same rule as domain.CanCorrect. */
+  function invoiceCanCorrect(inv) {
+    return isAdjustableOriginal(inv.document_type) &&
+      ['SIGNED', 'CREDITED_PARTIAL', 'DEBITED_PARTIAL', 'DEBITED_FULL'].includes(inv.document_status);
+  }
+
   /** ONLY credit-button gate (matches setup ready_to_credit). */
   function invoiceCanCredit(inv) {
-    return isAdjustableOriginal(inv.document_type) &&
-      ['SIGNED', 'CREDITED_PARTIAL'].includes(inv.document_status) &&
-      !!(setupStatusCache && setupStatusCache.ready_to_credit);
+    return invoiceCanCorrect(inv) && !!(setupStatusCache && setupStatusCache.ready_to_credit);
   }
 
   /** ONLY debit-button gate (matches setup ready_to_debit). */
   function invoiceCanDebit(inv) {
-    return isAdjustableOriginal(inv.document_type) &&
-      ['SIGNED', 'DEBITED_PARTIAL', 'DEBITED_FULL'].includes(inv.document_status) &&
-      !!(setupStatusCache && setupStatusCache.ready_to_debit);
+    return invoiceCanCorrect(inv) && !!(setupStatusCache && setupStatusCache.ready_to_debit);
   }
 
   /** ONLY receipt-button gate (FT + remaining receivable + ready_to_receipt). */
