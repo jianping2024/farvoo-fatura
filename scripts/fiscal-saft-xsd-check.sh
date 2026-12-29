@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Validate a SAF-T(PT) export covering every section (FT, NC, PF, CM, GR, GT, RG, 0% exempt line) and a
 # database export with annulled and corrected documents, one with every type recovered from an original,
-# and one with sales made from PF, CM and GR
+# one with sales made from PF, CM and GR, and one with receipts that settle debit notes
 # against the official AT schema apps/fiscal-agent/internal/fiscal/saft/testdata/SAFTPT1.04_01.xsd.
 #
 # The schema is XSD 1.1 (xs:assert), which xmllint cannot evaluate, so validation uses the
@@ -39,6 +39,9 @@ recovered="$tmp/saft-recovered.xml"
 (cd "$AGENT" && SAFT_XSD_FIXTURE_OUT="$recovered" go test ./internal/fiscal/service/ -run '^TestRecoverEveryDocumentType$' -count=1 >/dev/null)
 sources="$tmp/saft-source-documents.xml"
 (cd "$AGENT" && SAFT_XSD_FIXTURE_OUT="$sources" go test ./internal/fiscal/service/ -run '^TestSaleNamesItsSourceDocuments$' -count=1 >/dev/null)
+debits="$tmp/saft-receipt-debit-notes.xml"
+(cd "$AGENT" && SAFT_XSD_FIXTURE_OUT="$debits" go test ./internal/fiscal/service/ -run '^TestReceiptSettlesInvoiceAndDebitNotes$' -count=1 >/dev/null)
+[[ -s "$debits" ]] || { echo "fiscal-saft-xsd-check: receipts of debit notes export not written" >&2; exit 1; }
 [[ -s "$sources" ]] || { echo "fiscal-saft-xsd-check: source documents export not written" >&2; exit 1; }
 [[ -s "$recovered" ]] || { echo "fiscal-saft-xsd-check: recovered export not written" >&2; exit 1; }
 [[ -s "$notes" ]] || { echo "fiscal-saft-xsd-check: annulled notes export not written" >&2; exit 1; }
@@ -46,7 +49,7 @@ sources="$tmp/saft-source-documents.xml"
 [[ -s "$fixture" ]] || { echo "fiscal-saft-xsd-check: fixture not written" >&2; exit 1; }
 
 # shellcheck disable=SC2086
-"$VENV/bin/python" -I - "$XSD" "$fixture" "$corrected" "$notes" "$recovered" "$sources" ${SAFT_XSD_CHECK_FILES:-} <<'PY'
+"$VENV/bin/python" -I - "$XSD" "$fixture" "$corrected" "$notes" "$recovered" "$sources" "$debits" ${SAFT_XSD_CHECK_FILES:-} <<'PY'
 import sys
 import xmlschema
 

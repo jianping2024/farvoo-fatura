@@ -24,6 +24,9 @@ var ErrAnnulNotAllowed = errors.New("store: annulment not allowed")
 // (Despacho 8632/2014, 3.3.8).
 var ErrSaleHasNotes = errors.New("store: sale has credit or debit notes")
 
+// ErrNoteReceived: a valid receipt settles the debit note and must be annulled first.
+var ErrNoteReceived = errors.New("store: a receipt settles the debit note")
+
 // ErrCreditReinvoiced: what the credit note gave back was invoiced again, so it must stay valid.
 var ErrCreditReinvoiced = errors.New("store: the credited sale was invoiced again")
 
@@ -110,6 +113,13 @@ func (d *DB) annulInTx(tx *sql.Tx, p AnnulParams) (string, error) {
 	if !domain.IsSaleDocumentType(docType) {
 		if invoiceID, err = correctedInvoice(tx, p.DocumentID); err != nil {
 			return "", err
+		}
+	}
+	if docType == domain.DocumentND {
+		if receipts, err := receiptsPaying(tx, p.DocumentID); err != nil {
+			return "", err
+		} else if len(receipts) > 0 {
+			return "", ErrNoteReceived
 		}
 	}
 	if docType == domain.DocumentNC {
@@ -515,6 +525,12 @@ func (d *DB) LoadSaleCorrectionState(det *InvoiceDetail) error {
 	if domain.IsAnnullableIssuedType(det.DocumentType) {
 		det.CanAnnul = det.DocumentStatus == domain.DocumentSigned
 		det.AnnulBlockedByNote = !det.CanAnnul && det.DocumentStatus != domain.WorkStatusAnnulled
+	}
+	if det.CanAnnul && det.DocumentType == domain.DocumentND {
+		if det.AnnulBlockedByReceipts, err = receiptsPaying(d.SQL, det.DocumentID); err != nil {
+			return err
+		}
+		det.CanAnnul = len(det.AnnulBlockedByReceipts) == 0
 	}
 	return d.SQL.QueryRow(`SELECT EXISTS (SELECT 1 FROM saft_exports e JOIN invoices i ON i.store_id = e.store_id
 		WHERE i.id = ? AND ? BETWEEN e.start_date AND e.end_date)`, det.DocumentID, date).Scan(&det.SAFTExported)

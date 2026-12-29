@@ -27,7 +27,7 @@ type Checkpoint struct {
 }
 
 // checkpointVersion changes with signedDocuments: digests of another version cannot be compared.
-const checkpointVersion = 2
+const checkpointVersion = 3
 
 // CheckpointSeries is a series and what its documents were.
 type CheckpointSeries struct {

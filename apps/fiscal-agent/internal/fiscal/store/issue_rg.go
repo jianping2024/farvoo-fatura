@@ -129,6 +129,10 @@ func (d *DB) issueReceiptInTx(tx *sql.Tx, signer Signer, p IssueRGParams, payMet
 	if err != nil {
 		return nil, err
 	}
+	paid, err := rem.settle(rgGross)
+	if err != nil {
+		return nil, err
+	}
 	netStr := grossStr // receipt: no VAT re-charge; tax already on FT
 	taxStr := "0.00"
 
@@ -174,11 +178,14 @@ func (d *DB) issueReceiptInTx(tx *sql.Tx, signer Signer, p IssueRGParams, payMet
 	idemID := uuid.NewString()
 	nowRFC := p.NowUTC.Format(time.RFC3339)
 
-	line := preparedLine{
-		LineNumber: 1, ProductCode: "RG-PAY", ProductDescription: "Recibo", DisplayName: "Recibo",
-		Quantity: "1", UnitOfMeasure: "UN", UnitPriceGross: grossStr, LineBeforeDiscount: grossStr, DiscountAmount: "0.00",
-		UnitPriceNet: netStr, LineGross: grossStr, LineNet: netStr, LineTax: taxStr, VATRate: "0.00",
-		TaxCode: "NS", TaxExemptionCode: "M99", TaxExemptionReason: "Não sujeito — recibo", ProductType: "S",
+	var lines []preparedLine
+	for i, doc := range paid {
+		lines = append(lines, preparedLine{
+			LineNumber: i + 1, ProductCode: "RG-PAY", ProductDescription: "Recibo", DisplayName: "Recibo " + doc.InvoiceNo,
+			Quantity: "1", UnitOfMeasure: "UN", UnitPriceGross: doc.Amount, LineBeforeDiscount: doc.Amount, DiscountAmount: "0.00",
+			UnitPriceNet: doc.Amount, LineGross: doc.Amount, LineNet: doc.Amount, LineTax: "0.00", VATRate: "0.00",
+			TaxCode: "NS", TaxExemptionCode: "M99", TaxExemptionReason: "Não sujeito — recibo", ProductType: "S",
+		})
 	}
 	tableName := tableNameFromMeta(orig.DisplayMetaJSON)
 	printPayload, payloadHashPrint, err := fiscalprint.BuildPayload(fiscalprint.BuildInput{
@@ -198,7 +205,7 @@ func (d *DB) issueReceiptInTx(tx *sql.Tx, signer Signer, p IssueRGParams, payMet
 		CustomerName:              cust.CompanyName,
 		CustomerCountry:           cust.Country,
 		CustomerAddress:           cust.address(),
-		Lines:                     toPrintLines([]preparedLine{line}),
+		Lines:                     toPrintLines(lines),
 		Buckets:                   buckets,
 		NetTotal:                  netStr,
 		TaxPayable:                taxStr,
@@ -250,16 +257,16 @@ func (d *DB) issueReceiptInTx(tx *sql.Tx, signer Signer, p IssueRGParams, payMet
 		return nil, err
 	}
 
-	if _, err := insertInvoiceLine(tx, docID, h.issuer.taxRegion, line); err != nil {
-		return nil, err
-	}
-
-	_, err = tx.Exec(`INSERT INTO invoice_receipt_references (
-		id, receipt_invoice_id, original_invoice_id, original_invoice_no, amount
-	) VALUES (?, ?, ?, ?, ?)`,
-		uuid.NewString(), docID, p.OriginalInvoiceID, orig.InvoiceNo, grossStr)
-	if err != nil {
-		return nil, fmt.Errorf("store: insert receipt reference: %w", err)
+	for i, doc := range paid {
+		if _, err := insertInvoiceLine(tx, docID, h.issuer.taxRegion, lines[i]); err != nil {
+			return nil, err
+		}
+		if _, err := tx.Exec(`INSERT INTO invoice_receipt_references (
+			receipt_invoice_id, line_number, original_invoice_id, paid_invoice_id, paid_invoice_no, amount
+		) VALUES (?, ?, ?, ?, ?, ?)`,
+			docID, i+1, p.OriginalInvoiceID, doc.DocumentID, doc.InvoiceNo, doc.Amount); err != nil {
+			return nil, fmt.Errorf("store: insert receipt reference: %w", err)
+		}
 	}
 
 	_, err = tx.Exec(`INSERT INTO invoice_customer_snapshots (
@@ -317,23 +324,10 @@ func (d *DB) issueReceiptInTx(tx *sql.Tx, signer Signer, p IssueRGParams, payMet
 }
 
 func validateReceiptOriginal(orig *origInvoiceRow) error {
-	if orig.DocType != string(domain.DocumentFT) {
+	if !domain.CanReceive(domain.DocumentType(orig.DocType), orig.DebitedGross) || !domain.IsReprintableDocumentStatus(orig.DocStatus) {
 		return ErrReceiptNotAllowed
 	}
-	switch orig.DocStatus {
-	case string(domain.DocumentSigned),
-		string(domain.DocumentCreditedPartial),
-		string(domain.DocumentDebitedPartial),
-		string(domain.DocumentDebitedFull):
-		return nil
-	default:
-		// CREDITED_FULL may still have receivable if somehow settled inconsistently;
-		// still allow only when remaining > 0 (checked by caller). Reject obvious cancelled-like.
-		if orig.DocStatus == string(domain.DocumentCreditedFull) {
-			return nil
-		}
-		return ErrReceiptNotAllowed
-	}
+	return nil
 }
 
 func receiptPayloadHash(p IssueRGParams, payMethod, reason string) string {

@@ -1688,6 +1688,7 @@
       </div>
       <div class="sheet-body">
         <p class="hint" id="receiptRemainHint">—</p>
+        <p class="hint hidden" id="receiptDocsHint"></p>
         <div class="field">
           <label class="check-row"><input type="checkbox" id="receiptFull" checked /> <span data-i18n="receipt.full">收剩余全部</span></label>
         </div>
@@ -3137,8 +3138,10 @@
     if (inv.remaining_to_invoice) body += invoiceDetailRow(FiscalAdminI18n.t('invoice.detail.invoiced_share'), escHtml(invoicedShareText(inv.invoiced_gross_total, inv.remaining_to_invoice)));
     else if (inv.document_type === 'CM' && inv.source_system === 'farvoo' && inv.document_status === 'N') body += invoiceDetailRow(FiscalAdminI18n.t('action.issue_invoice'), escHtml(FiscalAdminI18n.t('consulta.restaurant_hint')));
     if (inv.annul_blocked_by_note) body += invoiceDetailRow(FiscalAdminI18n.t('action.annul_pf'), escHtml(FiscalAdminI18n.t('errors.annul_has_notes')));
+    if (inv.annul_blocked_by_receipts) body += invoiceDetailRow(FiscalAdminI18n.t('action.annul_pf'), escHtml(FiscalAdminI18n.t('errors.annul_has_receipt') + ' (' + inv.annul_blocked_by_receipts.join(', ') + ')'));
     if (inv.document_type === 'NC' || inv.document_type === 'ND' || inv.document_type === 'RG') {
       body += invoiceDetailOriginalRow(inv);
+      if (inv.paid_documents) body += invoiceDetailRow(FiscalAdminI18n.t('invoice.detail.receipt_pays'), receivableDocumentsHtml(inv.paid_documents));
       if (inv.credit_reason && inv.document_type !== 'RG') {
         body += invoiceDetailRow(inv.document_type === 'ND' ? FiscalAdminI18n.t('invoice.detail.nd_reason') : FiscalAdminI18n.t('invoice.detail.nc_reason'), inv.credit_reason);
       }
@@ -3150,7 +3153,7 @@
     if (isAdjustableOriginal(inv.document_type) && inv.debited_gross_total != null && inv.debited_gross_total !== '') {
       body += invoiceDetailRow(FiscalAdminI18n.t('invoice.detail.debited'), fmtMoney(inv.debited_gross_total));
     }
-    if (inv.document_type === 'FT' && inv.remaining_receivable_total != null && inv.remaining_receivable_total !== '') {
+    if (inv.remaining_receivable_total != null && inv.remaining_receivable_total !== '') {
       body += invoiceDetailRow(FiscalAdminI18n.t('invoice.detail.settled_issue'), fmtMoney(inv.settled_at_issue_total)) +
         invoiceDetailRow(FiscalAdminI18n.t('invoice.detail.received'), fmtMoney(inv.received_gross_total)) +
         invoiceDetailRow(FiscalAdminI18n.t('invoice.detail.receivable'), fmtMoney(inv.remaining_receivable_total));
@@ -3325,9 +3328,8 @@
     return invoiceCanCorrect(inv) && !!(setupStatusCache && setupStatusCache.ready_to_debit);
   }
 
-  /** ONLY receipt-button gate (FT + remaining receivable + ready_to_receipt). */
+  /** ONLY receipt-button gate (the server says something is owed + ready_to_receipt). */
   function invoiceCanReceipt(inv) {
-    if (String(inv.document_type || '') !== 'FT') return false;
     if (!(setupStatusCache && setupStatusCache.ready_to_receipt)) return false;
     const rem = parseFloat(inv.remaining_receivable_total);
     return Number.isFinite(rem) && rem > 0;
@@ -5582,11 +5584,20 @@
     syncReceiptPayment();
   }
 
+  /** ONLY list of the documents a receipt settles or will settle, one per line. */
+  function receivableDocumentsHtml(docs) {
+    return docs.map(d => escHtml(d.invoice_no + ': ' + fmtMoney(d.amount))).join('<br>');
+  }
+
   function openReceiptModal(detail) {
     receiptTargetDetail = detail;
     receiptRequestId = 'rg-' + detail.document_id + '-' + Date.now();
     const rem = detail.remaining_receivable_total || '0.00';
     $('#receiptRemainHint').textContent = FiscalAdminI18n.fmt('receipt.remain_hint', { amount: fmtMoney(rem) });
+    const docs = detail.receivable_documents || [];
+    const withNotes = docs.some(d => d.document_id !== detail.document_id);
+    $('#receiptDocsHint').classList.toggle('hidden', !withNotes);
+    $('#receiptDocsHint').innerHTML = withNotes ? receivableDocumentsHtml(docs) : '';
     $('#receiptFull').checked = true;
     $('#receiptAmount').value = rem;
     $('#receiptReason').value = '';

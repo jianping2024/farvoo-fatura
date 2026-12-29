@@ -110,7 +110,7 @@ func (s *FiscalService) GetInvoiceDetail(documentID string) (*store.InvoiceDetai
 			d.DebitedGrossTotal = drem.DebitedGrossTotal
 			d.DebitLines = drem.Lines
 		}
-		if domain.IsReceiptableOriginalDocumentType(d.DocumentType) {
+		if domain.CanReceive(d.DocumentType, d.DebitedGrossTotal) {
 			rrem, err := s.db.ReceiptRemainingForInvoice(documentID)
 			if err != nil {
 				return d, err
@@ -119,6 +119,7 @@ func (s *FiscalService) GetInvoiceDetail(documentID string) (*store.InvoiceDetai
 				d.ReceivedGrossTotal = rrem.ReceivedGrossTotal
 				d.SettledAtIssueTotal = rrem.SettledAtIssueTotal
 				d.RemainingReceivableTotal = rrem.RemainingReceivableTotal
+				d.ReceivableDocuments = rrem.Documents
 			}
 		}
 	case d.DocumentType == domain.DocumentNC, d.DocumentType == domain.DocumentND:
@@ -139,6 +140,7 @@ func (s *FiscalService) GetInvoiceDetail(documentID string) (*store.InvoiceDetai
 		if orig != nil {
 			d.OriginalInvoiceID = orig.OriginalInvoiceID
 			d.OriginalInvoiceNo = orig.OriginalInvoiceNo
+			d.PaidDocuments = orig.Paid
 		}
 	case d.DocumentType == domain.DocumentPF, d.DocumentType == domain.DocumentCM:
 		extra, err := s.db.LoadWorkingDocExtra(d.DocumentType, documentID)

@@ -363,7 +363,7 @@ func buildFixture(t *testing.T) *saft.BuildResult {
 		ID: "rg-1", PaymentRefNo: "RG RG2026DEMO01/1", ATCUD: "RGVAL123-1", TransactionDate: multi.InvoiceDate,
 		SystemEntryDate: multi.SystemEntryDate, SourceID: multi.SourceID, GrossTotal: multi.GrossTotal,
 		Received: []store.SAFTReceived{{Method: "CARD", Amount: multi.GrossTotal, Date: multi.InvoiceDate}}, Customer: multi.Customer,
-		OriginalInvoiceNo: multi.InvoiceNo, OriginalInvoiceDate: multi.InvoiceDate,
+		Lines: []store.SAFTPaymentLine{{InvoiceNo: multi.InvoiceNo, InvoiceDate: multi.InvoiceDate, Amount: multi.GrossTotal}},
 		Status: "N", StatusDate: multi.SystemEntryDate, StatusSourceID: multi.SourceID,
 	}
 

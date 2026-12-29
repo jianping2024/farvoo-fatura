@@ -34,7 +34,7 @@ func TestCreditTakesBackADebit(t *testing.T) {
 
 	_, err = debit(svc, "nd-1", id, "5.00")
 	must(t, "debit", err)
-	mustEqual(t, "owed after the debit", owed(t, db, id), "20.00")
+	mustEqual(t, "owed after the debit", owed(t, db, id), "25.00")
 	_, err = credit(svc, "nc-1", id, byAmount("5.00"))
 	must(t, "credit after debit", err)
 	mustEqual(t, "balance", queryText(t, db, balance, id), "CREDITED_PARTIAL|5.00|5.00|0.00")

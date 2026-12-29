@@ -14,6 +14,9 @@ import (
 // ErrCodeAnnulHasNotes: the invoice already has a credit or debit note.
 const ErrCodeAnnulHasNotes = "annul_has_notes"
 
+// ErrCodeAnnulHasReceipt: a receipt settles the debit note.
+const ErrCodeAnnulHasReceipt = "annul_has_receipt"
+
 // ErrCodeAnnulReinvoiced: the credited sale was invoiced again since.
 const ErrCodeAnnulReinvoiced = "annul_reinvoiced"
 
@@ -110,6 +113,8 @@ func annulErr(err error) error {
 		return coded(ErrCodeAnnulNotAllowed, err.Error())
 	case errors.Is(err, store.ErrSaleHasNotes):
 		return coded(ErrCodeAnnulHasNotes, err.Error())
+	case errors.Is(err, store.ErrNoteReceived):
+		return coded(ErrCodeAnnulHasReceipt, err.Error())
 	case errors.Is(err, store.ErrCreditReinvoiced):
 		return coded(ErrCodeAnnulReinvoiced, err.Error())
 	case errors.Is(err, store.ErrSeriesMissing):
