@@ -16,3 +16,6 @@ document/
 
 # Local fiscal SQLite / UAT artifacts
 apps/fiscal-agent/data/
+
+# Agent gate markers
+.fatura-agent-gates/

@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "hooks": {
+    "beforeShellExecution": [
+      {
+        "command": ".cursor/hooks/fatura-gate-shell.sh",
+        "matcher": "git",
+        "failClosed": true,
+        "timeout": 30
+      }
+    ]
+  }
+}
