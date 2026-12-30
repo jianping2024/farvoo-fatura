@@ -3211,7 +3211,7 @@
     if (inv.at_doc_code_id) body += invoiceDetailRow(FiscalAdminI18n.t('invoice.detail.at_code'), escHtml(inv.at_doc_code_id));
     if (inv.at_status) body += invoiceDetailRow(FiscalAdminI18n.t('invoice.detail.at_status'), movementATPill(inv) + ' ' + escHtml(movementATHint(inv)));
     else if (inv.at_message && inv.document_status === 'N') { // an annulment AT refused later
-      const why = inv.at_message === 'movement_start_past' ? FiscalUI.formatError({ error: inv.at_message }) : inv.at_message;
+      const why = inv.at_message === 'annul_after_start' ? FiscalUI.formatError({ error: inv.at_message }) : inv.at_message;
       body += invoiceDetailRow(FiscalAdminI18n.t('invoice.detail.at_status'), escHtml(FiscalAdminI18n.fmt('at_status.annul_refused', { msg: why })));
     }
     if (String(inv.document_status || '') === 'A' && inv.status_reason) {

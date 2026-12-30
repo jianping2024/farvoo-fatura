@@ -20,7 +20,7 @@ const (
 	// ErrCodeATNumberTaken: AT already holds a transport document with this number (ReturnCode -3);
 	// the local series is behind AT and must be reconciled before issuing again.
 	ErrCodeATNumberTaken = "at_number_taken"
-	// ErrCodeMovementStartPast: GR/GT movement_start_at is before Lisbon "now" (AT -100).
+	// ErrCodeMovementStartPast: GR/GT movement_start_at is before Lisbon "now"; refused here, before AT.
 	ErrCodeMovementStartPast = "movement_start_past"
 	// ErrCodeRecipientNameRequired: GR/GT recipient name empty or the walk-in placeholder.
 	ErrCodeRecipientNameRequired = "recipient_name_required"
