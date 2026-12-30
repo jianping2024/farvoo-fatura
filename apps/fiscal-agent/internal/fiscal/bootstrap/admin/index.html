@@ -697,13 +697,32 @@
     }
     .modal > .sheet-body { padding: 1rem 1.25rem; }
     .modal > .sheet-foot { padding: 0.85rem 1.25rem 1.15rem; }
-    /* ONLY order page layout: it fills the window above the docked cash drawer button. The panels take what
-       the last invoices leave and scroll inside, so total, issue button and print state stay in sight. */
-    #view-order { display: flex; flex-direction: column; height: calc(100vh - 6.5rem); }
-    #view-order > .split { flex: 0 1 auto; min-height: 0; grid-template-rows: minmax(0, 1fr); align-items: start; }
+    /* ONLY order page layout: notices take the height they need, the order fills the rest of the window and
+       its panels scroll inside, so total, payment and issue button stay in sight and never move. */
+    .main.order-page { display: flex; flex-direction: column; gap: 0.75rem; height: 100%; max-width: 1440px; padding: 1rem; }
+    .main.order-page > .clock-notice { flex: 0 0 auto; margin: 0; padding: 0.3rem 0.75rem; font-size: 0.875rem; }
+    .main.order-page > .clock-notice button { padding: 0.3rem 0.75rem; }
+    /* several urgent events: all can be read, by scrolling, and the order keeps its room */
+    .main.order-page #dbNoticeText { max-height: 6rem; overflow: auto; }
+    #view-order { display: flex; flex-direction: column; gap: 0.75rem; flex: 1 1 0; min-height: 26rem; }
+    #orderTitle { margin: 0; font-size: 1.15rem; }
+    #view-order > .split {
+      flex: 1 1 0; min-height: 0; gap: 1rem;
+      grid-template-columns: minmax(0, 1fr) clamp(344px, 30vw, 420px); grid-template-rows: minmax(0, 1fr);
+    }
+    .order-goods { display: flex; flex-direction: column; gap: 0.75rem; min-height: 0; }
+    .order-goods > .panel { flex: 1 1 0; min-height: 0; }
     #view-order .split > * { min-width: 0; }
     #view-order .panel { display: flex; flex-direction: column; margin: 0; max-height: 100%; }
     #view-order .panel-sheet { overflow: hidden; padding: 0; }
+    #view-order .panel-sheet .sheet-foot .split .field { margin-bottom: 0.65rem; }
+    .order-type { display: flex; gap: 0.85rem; }
+    .order-type > .field { flex: 1 1 0; min-width: 0; }
+    #invSupplyDate { width: 100%; min-width: 0; max-width: none; }
+    #invSupplyDate .fiscal-date-picker__trigger { min-height: 2.6rem; }
+    .order-actions { display: flex; gap: 0.5rem; }
+    #btnOrderCashDrawer { padding: 0.55rem 0.75rem; }
+    #btnIssueInvoice { flex: 1 1 auto; min-height: 3.5rem; font-size: 1.05rem; }
     .order-scan { position: relative; display: flex; gap: 0.5rem; }
     .order-scan input { flex: 1; min-width: 0; font-size: 1.05rem; padding: 0.7rem 0.8rem; }
     .order-options {
@@ -725,7 +744,11 @@
     .order-lines-scroll { flex: 1 1 auto; min-height: 7rem; overflow: auto; margin-top: 0.75rem; }
     .order-lines-scroll thead th { position: sticky; top: 0; z-index: 1; }
     #orderLines tr[aria-selected="true"] td { background: #f0f7f2; }
-    #orderLines td { white-space: nowrap; }
+    #orderLines td { white-space: nowrap; height: 2.75rem; padding-top: 0.25rem; padding-bottom: 0.25rem; }
+    /* money in columns: the decimals line up */
+    .order-lines-scroll :is(th, td):is(:nth-child(3), :nth-child(4), :nth-child(5)) { text-align: right; font-variant-numeric: tabular-nums; }
+    #orderLines [data-price] { text-align: right; }
+    #orderLines td:last-child:not(:first-child) { width: 1%; text-align: right; }
     #orderLines td:first-child { white-space: normal; overflow-wrap: anywhere; min-width: 5rem; }
     #orderLines .ghost { padding: 0.35rem 0.5rem; }
     #orderMisses { flex: 0 0 auto; max-height: 9rem; overflow: auto; }
@@ -742,15 +765,40 @@
       font: 600 0.7rem/1 var(--font); color: var(--muted); background: #f4f2ec; border: 1px solid var(--line);
       border-radius: 4px; padding: 0.15rem 0.35rem; white-space: nowrap;
     }
-    .order-recent { flex: 0 0 auto; max-height: 9rem; overflow: auto; margin-top: 0.75rem; }
+    .order-recent { flex: 0 0 auto; max-height: 9rem; overflow: auto; }
+    .order-recent:empty { display: none; }
+    .order-recent-row + .order-recent-row { margin-top: 0.4rem; }
     .order-recent-row {
-      display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.75rem; margin-top: 0.4rem; padding: 0.55rem 0.8rem;
+      display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.75rem; margin: 0; padding: 0.55rem 0.8rem;
       background: #eef7f1; color: #1f5a3c; border: 1px solid #cfe6d8; border-radius: 10px; font-size: 0.9rem;
     }
     .order-recent-row.bad { background: #fff1f1; color: #8b2e2e; border-color: #f2cccc; }
     .order-recent-row span { flex: 1; min-width: 12rem; }
     #grFields .field { margin-bottom: 0.55rem; }
     .line-input { width: 4rem; padding: 0.35rem; }
+    @media (min-width: 861px) {
+      /* messages show above the pinned foot, never over the issue button */
+      body:has(#app-shell.on .main.order-page) { --fiscal-toast-bottom: 15.5rem; }
+    }
+    /* a finger needs more room than a mouse: only on screens that take touch */
+    @media (any-pointer: coarse) {
+      #orderLines .line-input, #orderLines .ghost { min-height: 44px; min-width: 44px; }
+    }
+    /* below 1440px the menu is a rail of icons over names, on every page */
+    @media (min-width: 861px) and (max-width: 1439px) {
+      #app-shell { grid-template-columns: 84px minmax(0, 1fr); }
+      .sidebar .logo, .sidebar .mode-tag { display: none; }
+      .sidebar .logo-area { padding: 0.75rem 0; }
+      .sidebar .logo-row { justify-content: center; margin: 0; }
+      .nav-btn {
+        flex-direction: column; gap: 0.2rem; width: calc(100% - 8px); margin: 2px 4px; padding: 0.4rem 0;
+        font-size: 0.75rem; text-align: center; border-left: 0;
+      }
+      .sidebar .foot { display: flex; flex-direction: column; align-items: center; padding: 0.6rem 0.25rem; text-align: center; }
+      .sidebar .user-row { flex-direction: column; gap: 0.25rem; max-width: 100%; }
+      .sidebar .user-name { max-width: 100%; font-size: 0.75rem; overflow-wrap: anywhere; }
+      .sidebar .foot button { padding: 0.25rem 0; font-size: 0.75rem; }
+    }
     @media (max-width: 860px) {
       /* Stacked narrow: unlock shell so page scrolls naturally (sidebar above content). */
       #app-shell.on {
@@ -762,8 +810,10 @@
       .main-scroll { overflow: visible; }
       .main-chrome { position: sticky; bottom: 0; z-index: 30; }
       .split, .mode-pick { grid-template-columns: 1fr; }
-      #view-order { height: auto; }
+      .main.order-page { height: auto; }
+      #view-order, #view-order > .split, .order-goods > .panel { flex: none; }
       #view-order .panel { max-height: none; }
+      #view-order > .split { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; }
       #view-order .order-lines-scroll { overflow-x: auto; }
     }
   </style>
@@ -845,29 +895,30 @@
         <button type="button" class="secondary settings-admin-only" id="btnDbNoticeSeen" data-i18n="db.seen">知道了</button>
       </div>
       <section class="view" id="view-order">
-        <div class="topbar">
-          <h1 id="orderTitle" data-i18n="orders.new">开票</h1>
-        </div>
+        <h1 id="orderTitle" class="sr-only" data-i18n="orders.new">开票</h1>
         <p class="order-recent-row hidden" id="orderSource" role="status"></p>
         <div class="split">
-          <div class="panel">
-            <div class="field order-scan">
-              <input id="orderScan" autocomplete="off" autocapitalize="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="orderOptions" aria-autocomplete="list" placeholder="扫码，或输入编码、名称；3*编码 = 3 件" data-i18n="order.scan_ph" data-i18n-attr="placeholder aria-label" />
-              <button type="button" class="secondary" id="btnPickProduct" data-i18n="order.browse">选商品</button>
-              <div id="orderOptions" class="order-options hidden" role="listbox" data-i18n="nav.products" data-i18n-attr="aria-label"></div>
+          <div class="order-goods">
+            <div class="panel">
+              <div class="field order-scan">
+                <input id="orderScan" autocomplete="off" autocapitalize="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="orderOptions" aria-autocomplete="list" placeholder="扫码，或输入编码、名称；3*编码 = 3 件" data-i18n="order.scan_ph" data-i18n-attr="placeholder aria-label" />
+                <button type="button" class="secondary" id="btnPickProduct" data-i18n="order.browse">选商品</button>
+                <div id="orderOptions" class="order-options hidden" role="listbox" data-i18n="nav.products" data-i18n-attr="aria-label"></div>
+              </div>
+              <div id="orderMisses" role="alert"></div>
+              <div class="order-lines-scroll">
+                <table>
+                  <thead><tr><th data-i18n="nav.products">商品</th><th><span data-i18n="col.qty">数量</span> <kbd>F2</kbd></th><th data-i18n="col.unit">单价</th><th data-i18n="col.vat">IVA</th><th data-i18n="col.subtotal">小计</th><th></th></tr></thead>
+                  <tbody id="orderLines"></tbody>
+                </table>
+              </div>
+              <div class="order-foot">
+                <span class="hint" id="orderCount" aria-live="polite"></span>
+                <span class="hint order-keys"><kbd>Esc</kbd> <span data-i18n="order.key_scan">扫码框</span> · <kbd>↑↓</kbd> <span data-i18n="order.key_line">选行</span> · <kbd>Del</kbd> <span data-i18n="common.delete">删除</span></span>
+                <button type="button" class="secondary" id="btnOrderClear" data-i18n="order.clear">清空本单</button>
+              </div>
             </div>
-            <div id="orderMisses" role="alert"></div>
-            <div class="order-lines-scroll">
-              <table>
-                <thead><tr><th data-i18n="nav.products">商品</th><th><span data-i18n="col.qty">数量</span> <kbd>F2</kbd></th><th data-i18n="col.unit">单价</th><th data-i18n="col.vat">IVA</th><th data-i18n="col.subtotal">小计</th><th></th></tr></thead>
-                <tbody id="orderLines"></tbody>
-              </table>
-            </div>
-            <div class="order-foot">
-              <span class="hint" id="orderCount" aria-live="polite"></span>
-              <span class="hint order-keys"><kbd>Esc</kbd> <span data-i18n="order.key_scan">扫码框</span> · <kbd>↑↓</kbd> <span data-i18n="order.key_line">选行</span> · <kbd>Del</kbd> <span data-i18n="common.delete">删除</span></span>
-              <button type="button" class="secondary" id="btnOrderClear" data-i18n="order.clear">清空本单</button>
-            </div>
+            <div class="order-recent" id="orderRecent" aria-live="polite"></div>
           </div>
           <div class="panel panel-sheet">
             <div class="sheet-head">
@@ -875,10 +926,17 @@
               <div class="hint"><span data-i18n="order.net">净额</span> <span id="orderNet">€0.00</span> · <span data-i18n="order.tax">IVA</span> <span id="orderTax">€0.00</span></div>
             </div>
             <div class="sheet-body">
-              <div class="field">
-                <label for="docType" data-i18n="doc.type">单据类型</label>
-                <select id="docType"></select>
+              <div class="order-type">
+                <div class="field">
+                  <label for="docType" data-i18n="doc.type">单据类型</label>
+                  <select id="docType"></select>
+                </div>
+                <div class="field" id="invSupplyWrap">
+                  <label data-i18n="supply.date">供货日期</label>
+                  <div id="invSupplyDate"></div>
+                </div>
               </div>
+              <p class="hint hidden" id="invSupplyHint" data-i18n="supply.late_hint">发票一般要在供货后 5 个工作日内开出；日期没错就可以直接开票</p>
               <div id="orderRecoveryFields" class="hidden"></div>
               <div class="split">
                 <div class="field">
@@ -954,6 +1012,8 @@
                   </label>
                 </div>
               </div>
+            </div>
+            <div class="sheet-foot">
               <div class="split" id="invPayRow">
                 <div class="field">
                   <label for="invPay"><span data-i18n="pay.label">付款方式</span> <kbd>F6</kbd></label>
@@ -970,19 +1030,14 @@
                   <p class="order-change"><span data-i18n="pay.MULTIBANCO">Multibanco</span><strong id="invCashPartRest">—</strong></p>
                 </div>
               </div>
-              <div class="field" id="invSupplyWrap">
-                <label data-i18n="supply.date">供货日期</label>
-                <div id="invSupplyDate"></div>
-                <p class="hint hidden" id="invSupplyHint" data-i18n="supply.late_hint">发票一般要在供货后 5 个工作日内开出；日期没错就可以直接开票</p>
-              </div>
-            </div>
-            <div class="sheet-foot">
               <p class="hint" style="margin:0 0 0.5rem"><span data-i18n="settings.printers.title">打印机</span>: <span id="invStationHint" data-i18n="settings.printers.loading">（加载中…）</span></p>
-              <button type="button" id="btnIssueInvoice" data-no-enter style="width:100%;padding:0.8rem" data-i18n="order.issue_print">签发并打印（F9）</button>
+              <div class="order-actions">
+                <button type="button" class="secondary" id="btnOrderCashDrawer" data-i18n="drawer.open">开钱箱</button>
+                <button type="button" id="btnIssueInvoice" data-no-enter data-i18n="order.issue_print">签发并打印（F9）</button>
+              </div>
             </div>
           </div>
         </div>
-        <div class="order-recent" id="orderRecent" aria-live="polite"></div>
       </section>
 
       <section class="view" id="view-invoices">
@@ -5119,6 +5174,7 @@
     const title = $('#orderTitle');
     title.dataset.i18n = on ? 'recover.title' : 'orders.new';
     title.textContent = FiscalAdminI18n.t(title.dataset.i18n);
+    title.classList.toggle('sr-only', !on); // the menu already says "issue"; recovering must be plain to see
     $('#orderRecoveryFields').classList.toggle('hidden', !on);
     if (on) orderRecoveryFields.fill(currentOrder.recovery);
     refreshLocalizedSelects();
@@ -6420,11 +6476,11 @@
     }
   }
 
-  /** ONLY open-drawer dock visibility: where cash is handled, invoices hub and order page. */
+  /** ONLY open-drawer dock visibility: invoices hub. The order page has #btnOrderCashDrawer beside its issue button. */
   function syncMainChrome(name) {
     const chrome = $('#mainChrome');
     if (!chrome) return;
-    chrome.hidden = name !== 'invoices' && name !== 'order';
+    chrome.hidden = name !== 'invoices';
   }
 
   function markActiveNav(view) {
@@ -6443,11 +6499,8 @@
     const el = $('#view-' + name);
     if (el) el.classList.remove('hidden');
     markActiveNav(name);
-    if (name === 'settings') {
-      document.querySelector('.main').classList.add('settings-page');
-    } else {
-      document.querySelector('.main').classList.remove('settings-page');
-    }
+    document.querySelector('.main').classList.toggle('settings-page', name === 'settings');
+    document.querySelector('.main').classList.toggle('order-page', name === 'order');
     syncMainChrome(name);
     const mainScroll = $('#mainScroll');
     if (mainScroll) mainScroll.scrollTop = 0;
@@ -6861,17 +6914,12 @@
 
   $('#btnLogout').onclick = () => { void forceLogout(); };
 
-  $('#btnOpenCashDrawer').onclick = () => withBusy($('#btnOpenCashDrawer'), FiscalAdminI18n.t('drawer.opening'), async () => {
-    await openCashDrawer();
+  ['#btnOpenCashDrawer', '#btnOrderCashDrawer', '#btnCashDrawerTest'].forEach(id => {
+    $(id).onclick = () => withBusy($(id), FiscalAdminI18n.t('drawer.opening'), openCashDrawer);
   });
   if ($('#btnCashDrawerPinSave')) {
     $('#btnCashDrawerPinSave').onclick = () => withBusy($('#btnCashDrawerPinSave'), FiscalAdminI18n.t('common.saving'), async () => {
       await saveCashDrawerPin();
-    });
-  }
-  if ($('#btnCashDrawerTest')) {
-    $('#btnCashDrawerTest').onclick = () => withBusy($('#btnCashDrawerTest'), FiscalAdminI18n.t('drawer.opening'), async () => {
-      await openCashDrawer();
     });
   }
 
