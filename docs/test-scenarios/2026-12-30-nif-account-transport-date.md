@@ -5,7 +5,7 @@
 - 客户 NIF：只去掉空格、点、连字符（`ptnif.Clean`），剩下的必须正好 9 位数字并通过校验位；有字母或多一位就拒绝，不截断。
 - 店铺 NIF：必须有效；开过第一张单据后锁定（`store.storeNIF`），其他资料仍可改。
 - 挂账 `ACCOUNT`：销售票只有 FT 可以（`domain.CanBeOnAccount`）；写库时拒绝，界面选 FS / FR 时不显示。
-- 运输单报 AT 的 `MovementDate` = 单据开单日期（AT 手册 1.8「Data de emissão」），作废重报用同一天；等 AT 时跨过零点，单据保留已报的日期。
+- 运输单报 AT 的 `MovementDate` = 单据开单日期（AT 手册 1.8「Data de emissão」），作废重报用同一天。单据先存后报，见 [`2026-12-30-transport-offline.md`](2026-12-30-transport-offline.md)。
 
 ## 场景
 
@@ -20,7 +20,6 @@
 | FT 选挂账后改成 FS | 改为现金并提示 | 【已验证】界面 |
 | GR / GT 三天后起运，开单并作废 | 4 次都报开单日期 | 【已验证】`TestTransport_ATGetsTheIssueDate`（模拟 AT） |
 | 等 AT 时店里开了一张 FT | 运输单照常开出 | 【已验证】`TestTransport_SaleWhileATAnswers` |
-| 等 AT 时跨过零点 | 日期 = 已报的那天，录入时间为真实时间 | 【已验证】`TestTransportKeepsTheDayToldToAT` |
 | 真 AT 测试环境 | — | 未测 |
 
 ## 保存门店不再清空商号和邮箱

@@ -148,6 +148,7 @@
 | `series_integrity_failed` | 系列校验失败 |
 | `series_integrity_healed` | 系列校验修复 |
 | `at_transport_unsaved` | 运输单已在税务局（AT）登记，但主机没有保存 |
+| `AT_CODE_ENTERED` | 手工填入运输单的 AT 代码 |
 
 未知 action：admin 列表显示原文；**禁止**崩溃。
 

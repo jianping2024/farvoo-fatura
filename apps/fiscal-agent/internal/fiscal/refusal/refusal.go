@@ -62,6 +62,7 @@ const (
 	RecoveryNotLost        = "recovery_not_lost"
 	RecoverySeriesMissing  = "recovery_series_missing"
 	SeriesLastInvalid      = "series_last_number_invalid"
+	SeriesOpenAtAT         = "series_open_at_at"
 	SeriesSuspended        = "series_suspended"
 	BackupUnusable         = "backup_unusable"
 	BackupFolderInvalid    = "backup_folder_invalid"

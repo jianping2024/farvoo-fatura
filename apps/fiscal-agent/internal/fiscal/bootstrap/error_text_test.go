@@ -187,7 +187,7 @@ func TestErrorTextIsPickedOnlyByFormatError(t *testing.T) {
 	if n := strings.Count(string(fiscalUIToastJS), "err.message"); n != 2 {
 		t.Errorf("toast.js reads err.message %d times, want 2", n)
 	}
-	for loc, want := range map[string]int{"zh": 2, "en": 2, "pt": 2} {
+	for loc, want := range map[string]int{"zh": 3, "en": 3, "pt": 3} {
 		n := 0
 		for k, v := range i18nBundle(t, loc) {
 			if strings.HasPrefix(k, "errors.") && strings.Contains(v, "{msg}") {

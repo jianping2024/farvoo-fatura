@@ -101,8 +101,9 @@ type FiscalService struct {
 	db          *store.DB
 	signer      store.Signer
 	at          at.Client
-	transport   at.TransportClient // Documentos de Transporte (GR/GT); ONLY via IssueDeliveryNote / IssueTransportNote
-	transportMu sync.Mutex         // serializes PrepareTransport → AT → IssueGR/IssueGT (number must not move)
+	transport   at.TransportClient // Documentos de Transporte (GR/GT); ONLY via tellAT
+	transportMu sync.RWMutex       // read-held while a GR/GT is at AT, see lockMovement
+	movements   sync.Map           // document id → *sync.Mutex, see lockMovement
 	dataDir     string
 	storeID     string
 	cloud       CloudProvision

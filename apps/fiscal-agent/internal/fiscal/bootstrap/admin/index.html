@@ -1581,6 +1581,8 @@
           <button type="button" class="secondary hidden" id="btnInvoiceDetailIssueFromCm" data-i18n="action.issue_invoice">开发票</button>
           <button type="button" class="secondary hidden" id="btnInvoiceDetailIssueFromGr" data-i18n="action.issue_invoice">开发票</button>
           <button type="button" class="secondary hidden" id="btnInvoiceDetailCorrect" data-i18n="action.correct">更正并重开</button>
+          <button type="button" class="secondary hidden" id="btnInvoiceDetailATRetry" data-i18n="at_status.retry">重新上报</button>
+          <button type="button" class="secondary hidden" id="btnInvoiceDetailATCode" data-i18n="at_status.enter_code">填入 AT 代码</button>
           <button type="button" class="secondary hidden" id="btnInvoiceDetailAnnulPf" data-i18n="action.annul_pf">作废</button>
           <button type="button" class="secondary hidden" id="btnInvoiceDetailEmail" data-i18n="email.action">发送邮件</button>
           <button type="button" class="secondary" id="btnInvoiceDetailReprint" data-i18n="action.reprint">重打</button>
@@ -2535,8 +2537,8 @@
     el.textContent = n + '/' + CONFIRM_ACTION_REASON_MAX;
   }
 
-  /** checkLabel: a statement the operator must tick before confirming. onCancel: closed without confirming. */
-  function openConfirmAction({ title, body, submitLabel, onConfirm, onCancel, withReason, reasonPlaceholder, checkLabel }) {
+  /** reasonLabel: withReason asks for this instead of an annul reason. checkLabel: a statement the operator must tick before confirming. onCancel: closed without confirming. */
+  function openConfirmAction({ title, body, submitLabel, onConfirm, onCancel, withReason, reasonLabel, reasonPlaceholder, checkLabel }) {
     closeConfirmActionModal(); // an open question is answered with no
     confirmActionCancel = onCancel || null;
     $('#confirmActionTitle').textContent = title || FiscalAdminI18n.t('common.confirm_title');
@@ -2555,7 +2557,7 @@
       wrap.classList.toggle('hidden', !confirmActionNeedsReason);
       input.value = '';
       input.placeholder = confirmActionNeedsReason ? (reasonPlaceholder || 'Cancelado') : '';
-      if (label) label.textContent = FiscalAdminI18n.t('action.annul_pf_reason');
+      if (label) label.textContent = reasonLabel || FiscalAdminI18n.t('action.annul_pf_reason');
       syncConfirmActionReasonCount();
     }
     $('#confirmActionModal').classList.remove('hidden');
@@ -2595,7 +2597,7 @@
     if (confirmActionNeedsReason) {
       const reason = String(($('#confirmActionReason') && $('#confirmActionReason').value) || '').trim();
       if (!reason) {
-        toast(FiscalAdminI18n.t('action.annul_pf_reason_need'), 'error');
+        toast(FiscalAdminI18n.fmt('common.fill_in', { field: $('#confirmActionReasonLabel').textContent }), 'error');
         return;
       }
       if (confirmActionReasonLen(reason) > CONFIRM_ACTION_REASON_MAX) {
@@ -3069,7 +3071,7 @@
     return '—';
   }
 
-  /** ONLY list status pill for non-default invoice statuses (A / F). N and FT enums: no list pill. */
+  /** ONLY list status pill for non-default invoice statuses (A / F / open at AT). Others: no list pill. */
   function invoiceListStatusPill(inv) {
     const st = String((inv && inv.document_status) || '').trim();
     if (st === 'A') {
@@ -3078,7 +3080,22 @@
     if (st === 'F') {
       return '<span class="status-pill invoiced">' + escHtml(formatInvoiceDocStatus('F')) + '</span>';
     }
-    return '';
+    return movementATPill(inv);
+  }
+
+  /** ONLY mark of a GR/GT that is still open at AT (at_status). */
+  function movementATPill(inv) {
+    const st = String((inv && inv.at_status) || '');
+    if (!st) return '';
+    const bad = st === 'rejected' || st === 'number_taken' || st === 'start_past';
+    return '<span class="status-pill' + (bad ? ' annulled' : '') + '">' + escHtml(FiscalAdminI18n.t('at_status.' + st)) + '</span>';
+  }
+
+  /** What to do about it, with AT's own answer where there is one. */
+  function movementATHint(inv) {
+    let text = FiscalAdminI18n.t('at_status.hint.' + inv.at_status);
+    if (inv.at_status === 'rejected' && inv.at_message) text += ' ' + FiscalAdminI18n.fmt('at_status.answer', { msg: inv.at_message });
+    return text;
   }
 
   /** ONLY invoice-no cell (invoice list): number + optional A/F status pill. */
@@ -3183,6 +3200,12 @@
       invoiceDetailRow(FiscalAdminI18n.t('col.type'), inv.document_type) +
       invoiceDetailRow(FiscalAdminI18n.t('invoice.detail.doc_status'), formatInvoiceDocStatusDetailHtml(inv.document_status)) +
       invoiceDetailRow(FiscalAdminI18n.t('invoice.detail.print_status'), formatInvoicePrintStatus(inv.print_status));
+    if (inv.at_doc_code_id) body += invoiceDetailRow(FiscalAdminI18n.t('invoice.detail.at_code'), escHtml(inv.at_doc_code_id));
+    if (inv.at_status) body += invoiceDetailRow(FiscalAdminI18n.t('invoice.detail.at_status'), movementATPill(inv) + ' ' + escHtml(movementATHint(inv)));
+    else if (inv.at_message && inv.document_status === 'N') { // an annulment AT refused later
+      const why = inv.at_message === 'movement_start_past' ? FiscalUI.formatError({ error: inv.at_message }) : inv.at_message;
+      body += invoiceDetailRow(FiscalAdminI18n.t('invoice.detail.at_status'), escHtml(FiscalAdminI18n.fmt('at_status.annul_refused', { msg: why })));
+    }
     if (String(inv.document_status || '') === 'A' && inv.status_reason) {
       body += invoiceDetailRow(FiscalAdminI18n.t('action.annul_pf_reason'), escHtml(inv.status_reason));
     }
@@ -3275,7 +3298,11 @@
     correctBtn._correctDetail = canCorrect ? inv : null;
     const emailBtn = $('#btnInvoiceDetailEmail');
     const canEmail = !isAnnulledForGood(inv) && ['FS', 'FT', 'FR', 'NC', 'ND', 'RG', 'PF'].includes(String(inv.document_type || ''));
-    btn.classList.toggle('hidden', isAnnulledForGood(inv));
+    btn.classList.toggle('hidden', isAnnulledForGood(inv) || !!inv.at_status);
+    [['#btnInvoiceDetailATRetry', ['pending', 'annul_pending']], ['#btnInvoiceDetailATCode', ['number_taken', 'start_past']]].forEach(([id, states]) => {
+      $(id).classList.toggle('hidden', !states.includes(inv.at_status));
+      $(id)._atDetail = inv;
+    });
     if (emailBtn) {
       emailBtn.classList.toggle('hidden', !canEmail);
       if (canEmail) emailBtn._emailDetail = inv;
@@ -3411,7 +3438,7 @@
     const t = String(inv.document_type || '');
     if (t === 'CM' && !(setupStatusCache && setupStatusCache.operator_can_issue_nc)) return false;
     return (t === 'PF' || t === 'CM' || t === 'GR' || t === 'GT') &&
-      String(inv.document_status || '') === 'N';
+      String(inv.document_status || '') === 'N' && inv.at_status !== 'annul_pending';
   }
 
   /** ONLY annul gate for FT/FS/FR/NC/ND/RG (and correct, FT/FS/FR): state from the Agent, permission from the
@@ -3779,6 +3806,7 @@
       try {
         const job = await j('GET', '/local/v1/print-jobs/' + encodeURIComponent(jobId));
         if (job.job_status === 'PRINTED') return { state: 'printed' };
+        if (job.job_status === 'HELD') return { state: 'held' }; // GR/GT: no paper before AT has confirmed
         if (job.job_status === 'FAILED' || job.job_status === 'PRINT_FAILED') {
           return { state: 'failed', error: FiscalUI.formatError({ error: job.last_error || 'print_failed' }) };
         }
@@ -5111,7 +5139,7 @@
     renderOrderLines();
     restoreOrderForm(kept.form);
     renderRecentInvoices();
-    recentInvoices.filter(r => r.print === 'pending').forEach(trackRecentPrint);
+    recentInvoices.filter(r => r.print === 'pending' || r.print === 'held').forEach(trackRecentPrint);
     saveOrderDraft();
   }
 
@@ -5146,13 +5174,13 @@
   function renderRecentInvoices() {
     recentInvoices = recentInvoices.filter((r, i) => i === 0 || r.print !== 'printed');
     $('#orderRecent').innerHTML = recentInvoices.map((r, i) => {
-      const bad = r.print === 'failed' || r.print === 'unknown';
+      const bad = r.print === 'failed' || r.print === 'unknown' || r.print === 'held';
       return '<div class="order-recent-row' + (bad ? ' bad' : '') + '" data-recent="' + escHtml(r.documentId) + '"><span>' +
         escHtml(FiscalAdminI18n.fmt('order.recent', { no: r.invoiceNo, total: fmtMoney(r.gross) })) +
         (r.change ? ' · ' + escHtml(FiscalAdminI18n.t('pay.change')) + ' <strong>' + fmtMoney(r.change) + '</strong>' : '') +
         ' · ' + escHtml(FiscalAdminI18n.fmt('order.recent_print.' + r.print, { msg: r.printError || '' })) + '</span>' +
         '<button type="button" class="secondary btn-sm" data-recent-open>' + escHtml(FiscalAdminI18n.t('order.recent_open')) + '</button>' +
-        '<button type="button" class="secondary btn-sm" data-recent-print>' + escHtml(FiscalAdminI18n.t('action.reprint')) + '</button>' +
+        (r.print === 'held' ? '' : '<button type="button" class="secondary btn-sm" data-recent-print>' + escHtml(FiscalAdminI18n.t('action.reprint')) + '</button>') +
         (bad || i > 0 ? '<button type="button" class="secondary btn-sm" data-recent-drop>' + escHtml(FiscalAdminI18n.t('common.close')) + '</button>' : '') +
         '</div>';
     }).join('');
@@ -5165,8 +5193,14 @@
   }
   /** The next customer does not wait for paper; a failed print stays on the page. */
   async function trackRecentPrint(r) {
-    const res = await waitPrintJob(r.printJobId, 60000);
-    if (r.print !== 'pending') return; // reprinted meanwhile
+    const waiting = r.print;
+    let res = await waitPrintJob(r.printJobId, 60000);
+    while (res.state === 'held' && recentInvoices.includes(r)) {
+      if (r.print !== 'held') { r.print = 'held'; renderRecentInvoices(); }
+      await new Promise(done => setTimeout(done, 10000));
+      res = await waitPrintJob(r.printJobId, 60000);
+    }
+    if (r.print !== waiting && r.print !== 'held') return; // reprinted meanwhile
     r.print = res.state === 'pending' ? 'unknown' : res.state;
     r.printError = res.error || '';
     renderRecentInvoices();
@@ -6273,6 +6307,7 @@
     }
     newBlankOrder(nextRecovery());
     if (nif) reloadCustomerCatalog(); // the sale may have saved the buyer
+    if (res.at_status) toast(FiscalAdminI18n.fmt('at_status.issued', { no: res.invoice_no, what: movementATHint(res) }), 'error');
     if (res.buyer_details_missing) toast(FiscalAdminI18n.fmt('buyer.missing_reminder', { no: res.invoice_no, parts: buyerPartsText(res.buyer_details_missing) }), 'info');
     remindCashPart(pay, split.cashPart);
     addRecentInvoice({
@@ -6281,7 +6316,7 @@
       gross: body.expected_total,
       change: body.tendered ? centsToFixed2(parseMoneyCents(body.tendered) - parseMoneyCents(body.expected_total)) : '',
       printJobId: res.print_job_id,
-      print: 'pending'
+      print: res.at_status ? 'held' : 'pending'
     });
     orderEntry.unlock(true);
     orderEntry.focus();
@@ -7036,16 +7071,54 @@
       checkLabel: hintKey ? FiscalAdminI18n.t('annul.original_recovered') : '',
       onConfirm: async (reason) => {
         await withBusy($('#btnInvoiceDetailAnnulPf'), FiscalAdminI18n.t('common.submitting'), async () => {
-          await j('POST', '/local/v1/fiscal-documents/' + encodeURIComponent(docId) + '/annul', {
+          const annul = notAtAT => j('POST', '/local/v1/fiscal-documents/' + encodeURIComponent(docId) + '/annul', {
             request_id: requestId,
             reason: reason,
-            original_recovered: !!hintKey // ticked, or the dialog does not confirm
+            original_recovered: !!hintKey, // ticked, or the dialog does not confirm
+            not_at_at: notAtAT
           });
-          toast(FiscalAdminI18n.t('action.annul_pf_ok'), 'success');
+          let res;
+          try {
+            res = await annul(false);
+          } catch (er) {
+            if (!er || er.error !== 'at_annul_unclear') throw er;
+            // AT never confirmed this document and does not take its annulment: only its site tells.
+            if (!await askConfirm({
+              title: FiscalAdminI18n.t('action.annul_pf') + ' ' + inv.invoice_no,
+              body: FiscalUI.formatError(er) + '\n\n' + FiscalAdminI18n.t('at_status.where'),
+              checkLabel: FiscalAdminI18n.t('at_status.not_there')
+            })) return;
+            res = await annul(true);
+          }
+          if (res.at_status) toast(FiscalAdminI18n.t('at_status.hint.annul_pending'), 'info');
+          else toast(FiscalAdminI18n.t('action.annul_pf_ok'), 'success');
           closeInvoiceDetail();
           await refreshInvoices();
         });
       }
+    });
+  };
+
+  async function continueAtAT(btn, body) {
+    const inv = btn._atDetail;
+    try {
+      const res = await j('POST', '/local/v1/fiscal-documents/' + encodeURIComponent(inv.document_id) + '/at-report', body);
+      if (res.at_status) toast(movementATHint(res), 'error');
+      else toast(FiscalAdminI18n.fmt(res.document_status === 'A' ? 'at_status.annulled' : 'at_status.done', { no: res.invoice_no }), 'success');
+    } finally {
+      await refreshInvoices();
+      if (!$('#invoiceDetailModal').classList.contains('hidden')) await openInvoiceDetail(inv.document_id);
+    }
+  }
+  $('#btnInvoiceDetailATRetry').onclick = () => withBusy($('#btnInvoiceDetailATRetry'), FiscalAdminI18n.t('common.submitting'),
+    () => continueAtAT($('#btnInvoiceDetailATRetry'), {}));
+  $('#btnInvoiceDetailATCode').onclick = () => {
+    const btn = $('#btnInvoiceDetailATCode');
+    openConfirmAction({
+      title: FiscalAdminI18n.t('at_status.enter_code') + ' ' + btn._atDetail.invoice_no,
+      body: FiscalAdminI18n.t('at_status.where'),
+      withReason: true, reasonLabel: FiscalAdminI18n.t('invoice.detail.at_code'), reasonPlaceholder: ' ',
+      onConfirm: code => withBusy(btn, FiscalAdminI18n.t('common.submitting'), () => continueAtAT(btn, { at_doc_code_id: code }))
     });
   };
 

@@ -3,7 +3,6 @@ package store_test
 import (
 	"context"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -49,7 +48,7 @@ func shipAddressFixture(t *testing.T) (*store.DB, store.Signer, store.IssueGRPar
 		FiscalTerminalID: domain.LoopbackFiscalTerminalID, FiscalTerminalLabel: "127.0.0.1",
 		ShipFrom: domain.Address{Detail: " Rua  Armazem 1 ", City: "Lisboa", PostalCode: "1000-001"},
 		ShipTo:   testShipTo, MovementStartAt: "2026-10-15T14:00:00",
-		RecipientIsVATPayer: true, ATDocCodeID: "MOCKABCD1234",
+		RecipientIsVATPayer: true,
 		NowUTC: time.Date(2026, 10, 15, 12, 0, 0, 0, time.UTC),
 		Snapshot: domain.SaleSnapshot{
 			SourceSystem: "manual", SourceSaleID: "gr-addr-1", ScopeType: "manual", ScopeID: "gr-addr-1",
@@ -89,31 +88,5 @@ func TestShipAddress_RoundTripAndLegacy(t *testing.T) {
 	}
 	if extra.ShipFrom != (domain.Address{Detail: "Armazem Rua Demo 1, Lisboa", Country: "PT"}) {
 		t.Fatalf("legacy row: %+v", extra.ShipFrom)
-	}
-}
-
-// Midnight passes while AT answers: the document keeps the day AT was told, and its entry time is real.
-func TestTransportKeepsTheDayToldToAT(t *testing.T) {
-	for _, tc := range []struct{ told, issuedAt string }{
-		{"2026-10-15", "2026-10-15"},
-		{"2026-10-14", "2026-10-14"},
-	} {
-		db, sig, p := shipAddressFixture(t)
-		p.Communicated = &store.TransportPrep{Seq: 1, IssueDate: tc.told}
-		rec, err := db.IssueGR(context.Background(), sig, p)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var day, entry, qr string
-		if err := db.SQL.QueryRow(`SELECT invoice_date, system_entry_date, qr_content FROM invoices WHERE id = ?`, rec.DocumentID).Scan(&day, &entry, &qr); err != nil {
-			t.Fatal(err)
-		}
-		if day != tc.told || !strings.HasPrefix(entry, "2026-10-15T") || !strings.Contains(qr, "*F:"+strings.ReplaceAll(tc.told, "-", "")+"*") {
-			t.Fatalf("told %s: day %s entry %s qr %s", tc.told, day, entry, qr)
-		}
-		list, err := db.ListInvoices(store.InvoiceListQuery{StoreID: "store-demo-001", DocumentType: "GR"})
-		if err != nil || len(list.Items) != 1 || !strings.HasPrefix(list.Items[0].IssuedAt, tc.issuedAt) {
-			t.Fatalf("list %+v %v", list, err)
-		}
 	}
 }

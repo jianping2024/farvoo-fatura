@@ -47,6 +47,7 @@ type PrintStatus string
 
 const (
 	PrintNotPrinted PrintStatus = "NOT_PRINTED"
+	PrintHeld       PrintStatus = "HELD" // GR/GT: waits for the code of AT
 	PrintPending    PrintStatus = "PENDING"
 	PrintProcessing PrintStatus = "PROCESSING"
 	PrintPrinted    PrintStatus = "PRINTED"
@@ -273,6 +274,7 @@ type AnnulDeliveryNoteRequest struct {
 	DocumentID string
 	OperatorID string
 	Reason     string
+	NotAtAT    bool // the user looked it up: AT does not have the document
 }
 
 // TransportNoteRequest wraps GT (guia de transporte) issuance.
@@ -299,6 +301,7 @@ type AnnulTransportNoteRequest struct {
 	DocumentID string
 	OperatorID string
 	Reason     string
+	NotAtAT    bool // the user looked it up: AT does not have the document
 }
 
 // IssueResult is returned after a successful FT issuance.
@@ -312,6 +315,9 @@ type IssueResult struct {
 	PrintStatus     PrintStatus    `json:"PrintStatus"`
 	IssuedAt        time.Time      `json:"IssuedAt"`
 	IdempotentHit   bool           `json:"IdempotentHit"`
+
+	ATStatus  string `json:"ATStatus"` // GR/GT: what is still open at AT, see MovementATStatus
+	ATMessage string `json:"ATMessage"`
 
 	BuyerDetailsMissing []string `json:"BuyerDetailsMissing"` // a reminder, see domain.BuyerDetailsMissing
 }

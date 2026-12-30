@@ -261,10 +261,10 @@ const documentAndReceipts = ` IN (SELECT ?1 UNION SELECT receipt_invoice_id FROM
 // dropWaitingCopies keeps a copy still waiting for the printer from coming out as a valid document.
 func dropWaitingCopies(tx *sql.Tx, documentID, nowRFC string) error {
 	if _, err := tx.Exec(`UPDATE local_print_jobs SET job_status = 'FAILED', last_error = 'document annulled', updated_at = ?2
-		WHERE job_status = 'PENDING' AND invoice_id`+documentAndReceipts, documentID, nowRFC); err != nil {
+		WHERE job_status IN ('PENDING', '` + jobHeld + `') AND invoice_id`+documentAndReceipts, documentID, nowRFC); err != nil {
 		return err
 	}
-	_, err := tx.Exec(`UPDATE invoices SET print_status = 'NOT_PRINTED' WHERE print_status = 'PENDING' AND id`+documentAndReceipts, documentID)
+	_, err := tx.Exec(`UPDATE invoices SET print_status = 'NOT_PRINTED' WHERE print_status IN ('PENDING', 'HELD') AND id`+documentAndReceipts, documentID)
 	return err
 }
 

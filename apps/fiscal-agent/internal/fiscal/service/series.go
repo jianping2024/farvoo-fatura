@@ -184,9 +184,6 @@ func (s *FiscalService) CloseSeries(ctx context.Context, req SeriesCloseRequest)
 	if err := s.db.VerifyOperatorPIN(req.StoreID, req.OperatorID, req.PIN, req.ClientIP); err != nil {
 		return nil, err
 	}
-	// A GR or GT may be waiting for AT with a number of this series.
-	s.transportMu.Lock()
-	defer s.transportMu.Unlock()
 	series, already, err := s.db.CloseSeries(store.CloseSeriesParams{
 		StoreID: req.StoreID, Code: strings.TrimSpace(req.SeriesCode), Reason: reason,
 		OperatorID: req.OperatorID, LastNumber: req.LastNumber, NowUTC: time.Now().UTC(),

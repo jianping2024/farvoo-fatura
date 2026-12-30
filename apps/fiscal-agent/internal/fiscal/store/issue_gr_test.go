@@ -55,7 +55,7 @@ func TestIssueGR_Annul_LinkFT(t *testing.T) {
 		StoreID: "store-demo-001", RequestID: "gr-1", OperatorID: "op-demo-cashier",
 		FiscalTerminalID: domain.LoopbackFiscalTerminalID, FiscalTerminalLabel: "127.0.0.1",
 		ShipFrom: testShipFrom, ShipTo: testShipTo, MovementStartAt: moveAt,
-		RecipientIsVATPayer: true, ATDocCodeID: "MOCKABCD1234",
+		RecipientIsVATPayer: true,
 		NowUTC: time.Date(2026, 10, 15, 12, 0, 0, 0, time.UTC),
 		Snapshot: domain.SaleSnapshot{
 			SourceSystem: "manual", SourceSaleID: "gr-sale-1", ScopeType: "manual", ScopeID: "gr-sale-1",
@@ -72,6 +72,9 @@ func TestIssueGR_Annul_LinkFT(t *testing.T) {
 	}
 	rec, err := db.IssueGR(context.Background(), sig, grParams)
 	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.ConfirmMovement(rec.DocumentID, "MOCKABCD1234"); err != nil {
 		t.Fatal(err)
 	}
 	if rec.DocumentType != domain.DocumentGR || rec.DocumentStatus != domain.WorkStatusNormal {
@@ -132,7 +135,7 @@ func TestIssueGR_Annul_LinkFT(t *testing.T) {
 		StoreID: "store-demo-001", RequestID: "gr-2", OperatorID: "op-demo-cashier",
 		FiscalTerminalID: domain.LoopbackFiscalTerminalID, FiscalTerminalLabel: "127.0.0.1",
 		ShipFrom: testShipFrom, ShipTo: testShipTo, MovementStartAt: moveAt,
-		RecipientIsVATPayer: true, ATDocCodeID: "MOCK2",
+		RecipientIsVATPayer: true,
 		NowUTC: time.Date(2026, 10, 15, 13, 30, 0, 0, time.UTC),
 		Snapshot: domain.SaleSnapshot{
 			SourceSystem: "manual", SourceSaleID: "gr-sale-2", ScopeType: "manual", ScopeID: "gr-sale-2",
@@ -178,7 +181,7 @@ func TestIssueGR_Annul_LinkFT(t *testing.T) {
 		StoreID: "store-demo-001", RequestID: "gr-3", OperatorID: "op-demo-cashier",
 		FiscalTerminalID: domain.LoopbackFiscalTerminalID, FiscalTerminalLabel: "127.0.0.1",
 		ShipFrom: testShipFrom, ShipTo: testShipTo, MovementStartAt: moveAt,
-		RecipientIsVATPayer: true, ATDocCodeID: "MOCK3",
+		RecipientIsVATPayer: true,
 		NowUTC: time.Date(2026, 10, 15, 13, 45, 0, 0, time.UTC),
 		Snapshot: domain.SaleSnapshot{
 			SourceSystem: "manual", SourceSaleID: "gr-sale-3", ScopeType: "manual", ScopeID: "gr-sale-3",
@@ -188,6 +191,13 @@ func TestIssueGR_Annul_LinkFT(t *testing.T) {
 		},
 	})
 	if err != nil {
+		t.Fatal(err)
+	}
+	// Not offered while AT has not answered: it may have to be annulled.
+	if open, err := db.ListLinkableDeliveryNotes("store-demo-001", "509442013"); err != nil || len(open) != 1 {
+		t.Fatalf("open GR offered: %+v %v", open, err)
+	}
+	if err := db.ConfirmMovement(gr3.DocumentID, "MOCK3"); err != nil {
 		t.Fatal(err)
 	}
 	linkable, err := db.ListLinkableDeliveryNotes("store-demo-001", "509442013")
@@ -256,6 +266,23 @@ func TestIssueGR_Annul_LinkFT(t *testing.T) {
 	}
 	grNV, err := db.IssueGR(context.Background(), sig, nv)
 	if err != nil {
+		t.Fatal(err)
+	}
+	// Still open at AT: it cannot be invoiced yet.
+	if _, err := db.IssueFT(context.Background(), sig, store.IssueParams{
+		StoreID: "store-demo-001", RequestID: "ft-nv-open", DocType: domain.DocumentFT, OperatorID: "op-demo-cashier",
+		FiscalTerminalID: domain.LoopbackFiscalTerminalID, FiscalTerminalLabel: "127.0.0.1",
+		DeliveryNoteIDs: []string{grNV.DocumentID}, NowUTC: time.Date(2026, 10, 15, 15, 0, 0, 0, time.UTC),
+		Snapshot: domain.SaleSnapshot{
+			SourceSystem: "manual", SourceSaleID: "ft-nv-open", ScopeType: "manual", ScopeID: "ft-nv-open", FiscalPurpose: "sale",
+			Lines:    nv.Snapshot.Lines,
+			Customer: domain.CustomerInput{TaxID: "999999990", CompanyName: "Maria Costa", Country: "PT"},
+			Payments: []domain.PaymentInput{{Method: "CASH", Amount: "100.00"}},
+		},
+	}); !errors.Is(err, store.ErrDeliveryNotAllowed) {
+		t.Fatalf("GR open at AT invoiced: %v", err)
+	}
+	if err := db.ConfirmMovement(grNV.DocumentID, "MOCK4"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.IssueFT(context.Background(), sig, store.IssueParams{

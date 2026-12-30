@@ -42,6 +42,14 @@ func (e *TransportError) Error() string {
 
 func (e *TransportError) Unwrap() error { return e.Kind }
 
+// Hints callers act on (ReturnCodes of envioDocumentoTransporte, integration manual 1.8).
+const (
+	HintMovementStartPast = "movement_start_past" // -100: the start is before now
+	HintNumberTaken       = "number_taken"        // -3: AT already has a document with this number
+	HintAlreadyAnnulled   = "already_annulled"    // -4: AT already has its annulment
+	HintStartedAtAT       = "started_at_at"       // -13: AT has it and its start has passed, so it stays
+)
+
 type codeInfo struct {
 	kind error
 	hint string
@@ -58,12 +66,17 @@ var soapFaults = map[string]codeInfo{
 
 // transportReturnCodes is the ONLY table of non-zero envioDocumentoTransporte ReturnCodes
 // with known meaning. Unknown non-zero codes are rejections without a hint.
-// Hints are the sole machine keys: "movement_start_past" = -100 (start before now),
-// "number_taken" = -3 (AT already holds this document number).
+// An error on AT's side or of the account says nothing about the document, so it is unavailable.
 var transportReturnCodes = map[int]codeInfo{
-	54:   {ErrTransportRejected, "AT sub-user lacks the WDT transport-documents profile"},
-	-100: {ErrTransportRejected, "movement_start_past"},
-	-3:   {ErrTransportRejected, "number_taken"},
+	54:     {ErrTransportUnavailable, "AT sub-user lacks the WDT transport-documents profile"},
+	-100:   {ErrTransportRejected, HintMovementStartPast},
+	-3:     {ErrTransportRejected, HintNumberTaken},
+	-4:     {ErrTransportRejected, HintAlreadyAnnulled},
+	-13:    {ErrTransportRejected, HintStartedAtAT},
+	-12:    {ErrTransportUnavailable, "AT could not check the sender's activity; retry later"},
+	-25:    {ErrTransportUnavailable, "AT could not check the ATCUD; retry later"},
+	-99:    {ErrTransportUnavailable, "internal error at AT; retry later"},
+	-20000: {ErrTransportUnavailable, "internal error at AT; retry later"},
 }
 
 // atAuthNSPrefix qualifies <detail> children of faults raised by AT's credential gateway

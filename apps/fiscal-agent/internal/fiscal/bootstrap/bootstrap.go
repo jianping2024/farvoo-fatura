@@ -178,6 +178,7 @@ func StartCore(opts Options) (*Runtime, error) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	go w.Loop(ctx, 200*time.Millisecond)
+	go svc.RunMovementReports(ctx)
 	network := netclock.New(svc.CloudAPIBase)
 	db.SetNetworkTime(network.Now)
 	go network.Run(ctx)

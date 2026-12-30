@@ -312,6 +312,9 @@ func registerFiscalRoutes(mux *http.ServeMux, deps HandlerDeps) {
 	mux.HandleFunc("POST /local/v1/fiscal-documents/{documentId}/annul", g(func(w http.ResponseWriter, r *http.Request) {
 		handleAnnulDocument(w, r, deps)
 	}))
+	mux.HandleFunc("POST /local/v1/fiscal-documents/{documentId}/at-report", g(func(w http.ResponseWriter, r *http.Request) {
+		handleMovementAT(w, r, deps)
+	}))
 	mux.HandleFunc("POST /local/v1/saft/exports", g(func(w http.ResponseWriter, r *http.Request) {
 		handleExportSAFT(w, r, deps)
 	}))

@@ -13,7 +13,7 @@ import (
 )
 
 // IssueTransportNote is the ONLY orchestration entry for GT issuance.
-// Order: validate purpose/recipient → TransportClient.RegisterDocument(MovementType=GT) → store.IssueGT.
+// Order: validate purpose/recipient → store.IssueGT (signed and saved) → reportIssued to AT.
 func (s *FiscalService) IssueTransportNote(ctx context.Context, req domain.TransportNoteRequest) (*domain.IssueResult, error) {
 	if s == nil || s.db == nil {
 		return nil, fmt.Errorf("fiscal: service not configured")
@@ -76,8 +76,6 @@ func (s *FiscalService) IssueTransportNote(ctx context.Context, req domain.Trans
 	}
 	moveAt = normalizeMovementStart(moveAt)
 
-	s.transportMu.Lock()
-	defer s.transportMu.Unlock()
 	params := store.IssueGTParams{
 		StoreID:             req.StoreID,
 		RequestID:           req.RequestID,
@@ -94,25 +92,18 @@ func (s *FiscalService) IssueTransportNote(ctx context.Context, req domain.Trans
 		RecipientIsVATPayer: vat,
 		Recovery:            req.Recovery,
 	}
-	// Retry of an issued request: return it, even after its start time, and never tell AT twice.
+	// Retry of an issued request: return it, even after its start time.
 	if rec, hit, err := s.db.IssuedGT(params); errors.Is(err, store.ErrConflict) {
 		return nil, coded(ErrCodeIdempotencyConflict, err.Error())
 	} else if err != nil {
 		return nil, err
 	} else if hit {
-		return issueResult(rec), nil
+		return s.reportIssued(ctx, req.StoreID, rec)
 	}
-	var comm *transportComm // nil: AT is not told
-	if req.Recovery != nil {
-		params.ATDocCodeID = req.Recovery.ATDocCode
-	} else {
+	if req.Recovery == nil {
 		if err := assertMovementStartNotPast(moveAt); err != nil {
 			return nil, err
 		}
-		if comm, err = s.communicateTransport(ctx, req.StoreID, "GT", req.Snapshot, shipFrom, shipTo, moveAt); err != nil {
-			return nil, err
-		}
-		params.ATDocCodeID, params.Communicated = comm.atRes.ATDocCodeID, comm.prep
 	}
 	rec, err := s.db.IssueGT(ctx, sig, params)
 	if errors.Is(err, store.ErrConflict) {
@@ -124,14 +115,11 @@ func (s *FiscalService) IssueTransportNote(ctx context.Context, req domain.Trans
 	if errors.Is(err, store.ErrClockRollback) {
 		return nil, coded(ErrCodeClockRollback, "system clock is earlier than last issued document")
 	}
-	if err != nil && comm != nil {
-		return nil, s.transportCommitFailed(req.OperatorID, comm, err)
-	}
 	if err != nil {
 		return nil, failedAs("issue_failed", err)
 	}
 	s.auditRecovery(rec, req.OperatorID, req.Recovery)
-	return issueResult(rec), nil
+	return s.reportIssued(ctx, req.StoreID, rec)
 }
 
 func (s *FiscalService) storeTaxpayerNIF(storeID string) (string, error) {
@@ -192,5 +180,5 @@ func (s *FiscalService) IssueManualTransportNote(ctx context.Context, in catalog
 
 // AnnulTransportNote is the GT entry into annulMovement.
 func (s *FiscalService) AnnulTransportNote(ctx context.Context, req domain.AnnulTransportNoteRequest) (*domain.IssueResult, error) {
-	return s.annulMovement(ctx, "GT", req.StoreID, req.RequestID, req.OperatorID, req.DocumentID, req.Reason)
+	return s.annulMovement(ctx, "GT", req.StoreID, req.RequestID, req.OperatorID, req.DocumentID, req.Reason, req.NotAtAT)
 }

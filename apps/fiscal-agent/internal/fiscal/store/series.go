@@ -200,6 +200,15 @@ func (d *DB) CloseSeries(p CloseSeriesParams) (s *Series, already bool, err erro
 	if s.Closed() {
 		return s, true, nil
 	}
+	// AT takes nothing more for a closed series.
+	var open string
+	switch err := tx.QueryRow(`SELECT invoice_no FROM invoices i WHERE series_id = ? AND document_status <> 'A'
+		AND (at_state IN ('PENDING', 'NUMBER_TAKEN') OR annul_requested_at IS NOT NULL) LIMIT 1`, s.ID).Scan(&open); {
+	case err == nil:
+		return nil, false, refusal.New(refusal.SeriesOpenAtAT, "store: %s is still open at AT", open)
+	case !errors.Is(err, sql.ErrNoRows):
+		return nil, false, err
+	}
 	last := max(s.LastNumber, s.IssuedLastNumber)
 	if p.LastNumber != 0 {
 		if p.LastNumber < last {

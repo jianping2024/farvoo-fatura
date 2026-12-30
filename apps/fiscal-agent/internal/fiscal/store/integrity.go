@@ -219,11 +219,12 @@ func (s *documentScan) report(problem string, number int64) {
 }
 
 // What must never change once a document is issued, in the order the digest is made of. What the program
-// itself changes later is left out: status, print status and the totals of notes and receipts.
+// itself changes later is left out: status, print status, what AT
+// answered to a transport document and the totals of notes and receipts.
 // A change here needs a new digestVersion.
 var (
 	headColumns = strings.Fields(`id document_type atcud qr_content net_total tax_payable customer_id source_id
-		software_certificate_number supply_date valid_until movement_start_at at_transport_doc_code
+		software_certificate_number supply_date valid_until movement_start_at
 		recipient_is_vat_payer movement_purpose ship_from_detail ship_from_city ship_from_postal_code
 		ship_from_country ship_to_detail ship_to_city ship_to_postal_code ship_to_country
 		replaces_invoice_id previous_consulta_id recovered_source recovered_series recovered_number`)

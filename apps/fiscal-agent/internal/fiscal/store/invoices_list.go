@@ -32,6 +32,7 @@ type InvoiceListItem struct {
 	SourceSaleID     string `json:"source_sale_id,omitempty"`
 	TableDisplayName string `json:"table_display_name,omitempty"`
 	PaymentMethod    string `json:"payment_method,omitempty"` // see primaryPaymentMethodSubquery
+	ATStatus         string `json:"at_status,omitempty"` // GR/GT, see domain.MovementATStatus
 	EmailSentCount   int    `json:"email_sent_count,omitempty"`
 	LastEmailStatus  string `json:"last_email_status,omitempty"`
 	LastEmailTo      string `json:"last_email_to,omitempty"`
@@ -97,6 +98,8 @@ type InvoiceDetail struct {
 	ShipTo                   *domain.Address       `json:"ship_to,omitempty"`
 	MovementStartAt          string                `json:"movement_start_at,omitempty"`
 	ATDocCodeID              string                `json:"at_doc_code_id,omitempty"`
+	ATStatus                 string                `json:"at_status,omitempty"` // GR/GT, see domain.MovementATStatus
+	ATMessage                string                `json:"at_message,omitempty"`
 	RecipientIsVATPayer      *bool                 `json:"recipient_is_vat_payer,omitempty"`
 	MovementPurpose          string                `json:"movement_purpose,omitempty"`
 	Customer                 *domain.CustomerInput `json:"customer,omitempty"`
@@ -314,7 +317,7 @@ const invoiceListSelect = `
 			IFNULL((SELECT el.status FROM invoice_email_logs el WHERE el.invoice_id = i.id ORDER BY el.created_at DESC, el.rowid DESC LIMIT 1), ''),
 			IFNULL((SELECT el.recipient_email FROM invoice_email_logs el WHERE el.invoice_id = i.id ORDER BY el.created_at DESC, el.rowid DESC LIMIT 1), ''),
 			IFNULL((SELECT el.created_at FROM invoice_email_logs el WHERE el.invoice_id = i.id ORDER BY el.created_at DESC, el.rowid DESC LIMIT 1), ''),
-			i.invoice_date, ` + recoveredFromSelect
+			i.invoice_date, ` + recoveredFromSelect + `, ` + movementATColumns
 
 // queryInvoiceListItems is the ONLY scanner for invoiceListSelect rows.
 func (d *DB) queryInvoiceListItems(query string, args ...any) ([]InvoiceListItem, error) {
@@ -332,16 +335,18 @@ func scanInvoiceListItems(rows *sql.Rows) ([]InvoiceListItem, error) {
 		var it InvoiceListItem
 		var displayMeta, day string
 		var from RecoveredFrom
-		if err := rows.Scan(
+		var move movementATCols
+		if err := rows.Scan(append([]any{
 			&it.DocumentID, &it.InvoiceNo, &it.ATCUD, &it.DocumentType, &it.DocumentStatus, &it.PrintStatus,
 			&it.GrossTotal, &it.SystemEntryDate, &it.Hash, &it.PreviousHash,
 			&it.CustomerTaxID, &it.CustomerName,
 			&it.SourceSaleID, &displayMeta, &it.PaymentMethod,
 			&it.EmailSentCount, &it.LastEmailStatus, &it.LastEmailTo, &it.LastEmailAt,
 			&day, &from.Source, &from.No,
-		); err != nil {
+		}, move.dest()...)...); err != nil {
 			return nil, err
 		}
+		it.ATStatus = move.status(it.DocumentStatus)
 		it.RecoveredFrom = from.Mark(it.DocumentType)
 		it.IssuedAt = shownDate(day, it.SystemEntryDate, it.RecoveredFrom != "")
 		it.TableDisplayName = tableNameFromMeta(displayMeta)
@@ -365,6 +370,6 @@ func (d *DB) ListLinkableDeliveryNotes(storeID, customerTaxID string) ([]Invoice
 		marks[i] = "?"
 		args = append(args, string(st))
 	}
-	where += ` AND i.document_status IN (` + strings.Join(marks, ",") + `)`
+	where += ` AND ` + movementSettled + ` AND i.document_status IN (` + strings.Join(marks, ",") + `)`
 	return d.queryInvoiceListItems(invoiceListSelect+where+` ORDER BY i.created_at DESC`, args...)
 }

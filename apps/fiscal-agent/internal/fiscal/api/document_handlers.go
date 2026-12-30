@@ -204,6 +204,7 @@ func handleGetFiscalDocument(w http.ResponseWriter, r *http.Request, deps Handle
 		if detail.ATDocCodeID != "" {
 			out["at_doc_code_id"] = detail.ATDocCodeID
 		}
+		out["at_status"], out["at_message"] = detail.ATStatus, detail.ATMessage
 		if detail.RecipientIsVATPayer != nil {
 			out["recipient_is_vat_payer"] = *detail.RecipientIsVATPayer
 		}
@@ -556,6 +557,7 @@ func handleAnnulDocument(w http.ResponseWriter, r *http.Request, deps HandlerDep
 		OperatorID string `json:"operator_id"`
 		Reason     string `json:"reason"`
 		Recovered  bool   `json:"original_recovered"`
+		NotAtAT    bool   `json:"not_at_at"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeErr(w, http.StatusBadRequest, "bad_json", err.Error())
@@ -582,12 +584,12 @@ func handleAnnulDocument(w http.ResponseWriter, r *http.Request, deps HandlerDep
 	case domain.DocumentGR:
 		res, err = deps.Fiscal.AnnulDeliveryNote(r.Context(), domain.AnnulDeliveryNoteRequest{
 			StoreID: deps.StoreID, RequestID: body.RequestID, DocumentID: documentID,
-			OperatorID: body.OperatorID, Reason: body.Reason,
+			OperatorID: body.OperatorID, Reason: body.Reason, NotAtAT: body.NotAtAT,
 		})
 	case domain.DocumentGT:
 		res, err = deps.Fiscal.AnnulTransportNote(r.Context(), domain.AnnulTransportNoteRequest{
 			StoreID: deps.StoreID, RequestID: body.RequestID, DocumentID: documentID,
-			OperatorID: body.OperatorID, Reason: body.Reason,
+			OperatorID: body.OperatorID, Reason: body.Reason, NotAtAT: body.NotAtAT,
 		})
 	case domain.DocumentCM:
 		res, err = deps.Fiscal.AnnulConsultaMesa(r.Context(), domain.AnnulWorkingDocRequest{
@@ -612,6 +614,48 @@ func handleAnnulDocument(w http.ResponseWriter, r *http.Request, deps HandlerDep
 		"document_status": res.DocumentStatus,
 		"issued_at":       res.IssuedAt.UTC().Format(time.RFC3339),
 		"idempotent_hit":  res.IdempotentHit,
+		"at_status":       res.ATStatus,
+		"at_message":      res.ATMessage,
+	})
+}
+
+// handleMovementAT continues a GR/GT that is open at AT: POST {} tries again, {"at_doc_code_id"} enters the
+// code found on AT's site.
+func handleMovementAT(w http.ResponseWriter, r *http.Request, deps HandlerDeps) {
+	if deps.Fiscal == nil {
+		writeErr(w, http.StatusServiceUnavailable, "fiscal_unavailable", "fiscal service not configured")
+		return
+	}
+	var body struct {
+		Code *string `json:"at_doc_code_id"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeErr(w, http.StatusBadRequest, "bad_json", err.Error())
+		return
+	}
+	operatorID, ok := RequireOperatorID(w, r)
+	if !ok {
+		return
+	}
+	var res *domain.IssueResult
+	var err error
+	if body.Code != nil {
+		res, err = deps.Fiscal.EnterMovementCode(deps.StoreID, r.PathValue("documentId"), operatorID, *body.Code)
+	} else {
+		res, err = deps.Fiscal.RetryMovement(r.Context(), deps.StoreID, r.PathValue("documentId"))
+	}
+	if err != nil {
+		writeCoded(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"document_id":     res.DocumentID,
+		"invoice_no":      res.InvoiceNo,
+		"document_status": res.DocumentStatus,
+		"print_job_id":    res.PrintJobID,
+		"print_status":    res.PrintStatus,
+		"at_status":       res.ATStatus,
+		"at_message":      res.ATMessage,
 	})
 }
 

@@ -60,7 +60,7 @@
 | 场景 | 必选 `transfer` \| `customer`（见 §4.1） |
 | 时点 | **上路前**；`movement_start_at` 不得早于签发时刻（与 AT 规则对齐）；UI 不提供「已上路补开」 |
 | 与销售票 | **无强制、无可选挂靠** |
-| 作废 | **允许**；仅 `N`→`A`（须 reason，1–50 字，与 PF/GR 同弹窗）。开运时刻已过则拒绝且不通信；未过则与 GR 一样先报 `MovementStatus=A`，成功后本地才改。`A` 禁止再操作 |
+| 作废 | **允许**；仅 `N`→`A`（须 reason，1–50 字，与 PF/GR 同弹窗）。规则同 GR，断网时见 [`2026-12-30-transport-offline.md`](test-scenarios/2026-12-30-transport-offline.md)。`A` 禁止再操作 |
 | 权限 | 已登录可开票操作员即可作废（**不**要求 `admin` / `can_issue_nc`；与 GR 同） |
 | 列表 / 营收 | GT 独立 Tab；**不计入**销售营收 |
 | setup 字段 | **`ready_to_gt`**（短名；JSON `ready_to_gt` / `gt_series_ok`） |
@@ -98,21 +98,21 @@
   Admin 手工 document_type=GT
     → service.IssueTransportNote
       → 校验 movement_purpose + 收件方规则
-      → at.TransportClient.RegisterDocument（MovementType=GT）
-      → 成功拿到 ATDocCodeID
-      → store.IssueGT
+      → store.IssueGT（at_state=PENDING，打印任务 HELD）
+      → service.reportMovement → at.TransportClient.RegisterDocument（MovementType=GT）
+      → store.ConfirmMovement（存 ATDocCodeID，放行打印）
 
 作废：
   service.AnnulTransportNote → service.annulMovement
-    → 开运时刻未过
-    → at.TransportClient.RegisterDocument（MovementStatus=A，不占新号）
+    → store.RequestMovementAnnul（先记下请求）
+    → service.settleAnnul → at.TransportClient.RegisterDocument（MovementStatus=A，不占新号）
     → store.AnnulGT（仅 N→A）
 ```
 
 | 层 | 唯一入口 | 禁止 |
 |----|----------|------|
 | 签发 | `IssueTransportNote` → `IssueGT` | 走 `IssueDeliveryNote`/`IssueGR`；走 `IssueFT` |
-| AT 通信 | `TransportClient.RegisterDocument` | handler 直连；失败仍 INSERT |
+| AT 通信 | `TransportClient.RegisterDocument` | handler 直连；存单前通信 |
 | 打印 | `BuildPayload` + `RenderESCPOS`（GT 前缀） | |
 
 签发仍与 GR 分函数。作废通信共用 `annulMovement`（先报状态 A，再各自落库）。共享的还有：运输列写入、`TransportClient`、打印运输块。
@@ -163,7 +163,7 @@ Annul HTTP：复用 `POST …/fiscal-documents/{id}/annul`，按 `document_type`
 | ship_from / ship_to | 否 | 结构化；规则同 [`fiscal-gr.zh.md`](fiscal-gr.zh.md)（省略＝门店 / 客户地址） |
 | movement_start_at | 是 | |
 
-**错误码：** `validation_failed`、`series_missing`、`transfer_nif_not_store`（调拨 NIF ≠ 本店）、`customer_nif_is_store`（外送用本店 NIF）、`recipient_name_required`、`transport_address_incomplete`、`movement_start_past`、`at_transport_unavailable`、`at_transport_rejected`（AT 原文 + Admin 前缀）、`at_number_taken`（AT `-3`）、`idempotency_conflict`。两条 NIF 规则与名称规则 Admin 签发前同码预检（不发请求），服务端为最终校验。
+**错误码：** `validation_failed`、`series_missing`、`transfer_nif_not_store`（调拨 NIF ≠ 本店）、`customer_nif_is_store`（外送用本店 NIF）、`recipient_name_required`、`transport_address_incomplete`、`movement_start_past`、`idempotency_conflict`。AT 的答复在 `at_status` / `at_message`，见 [`2026-12-30-transport-offline.md`](test-scenarios/2026-12-30-transport-offline.md)。两条 NIF 规则与名称规则 Admin 签发前同码预检（不发请求），服务端为最终校验。
 
 ### 7.2 作废
 

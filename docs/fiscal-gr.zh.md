@@ -42,7 +42,7 @@
 | 禁止散客默认 | 本地快照禁止空 NIF 静默变 `999999990`（与 FS 不同）；手工路径由 `applyManualRecipient` 撤销销售票散客改写并保留所填名称。AT 报文 `CustomerTaxID` 为必填字段，非纳税人现填 `999999990`（AT test 接受）——待与运输 WS 手册核对 |
 | 与 FT | 开 **FT** 时可选挂**同一购方**的 1..N 张 GR；金额不轧平；入口见 §6.3 |
 | 一张 GR 多张 FT | **允许**；首挂 → `F`，其后保持 `F`。再挂时先列出已开发票和金额（`delivery_already_invoiced`），确认后以 `confirm_reinvoice: true` 重发才开出 |
-| 作废 | 仅 `N`→`A`（须 reason，1–50 字）。开运时刻已过 → `movement_start_past`，不通信。未过则同一单号再报 `envioDocumentoTransporte`（`MovementStatus=A`），成功后本地才改 `A`；失败本地保持 `N`。`F`/`A` 禁止（`annul_not_allowed`） |
+| 作废 | 仅 `N`→`A`（须 reason，1–50 字）。AT 已确认且开运时刻已过 → `movement_start_past`，不通信。未过则同一单号再报 `envioDocumentoTransporte`（`MovementStatus=A`），AT 接受后本地才改 `A`；断网时请求留着自动重试，见 [`2026-12-30-transport-offline.md`](test-scenarios/2026-12-30-transport-offline.md)。`F`/`A` 禁止（`annul_not_allowed`） |
 | 签后补挂/解挂 | **禁止** |
 | 权限 | 已登录可开票操作员（不要求 `can_issue_nc`） |
 | 列表 / 营收 | GR 独立 Tab；**不计入**销售营收 |
@@ -66,14 +66,14 @@
 签发 GR：
   Admin 手工 document_type=GR
     → service.IssueDeliveryNote
-      → at.TransportClient.RegisterDocument（mock|test|prod）
-      → 成功拿到 ATDocCodeID
-      → store.IssueGR（同事务：系列序号 + Hash + ATCUD + 行 + 客户 + 装卸货地 + at_transport_doc_code）
+      → store.IssueGR（同事务：系列序号 + Hash + ATCUD + 行 + 客户 + 装卸货地；at_state=PENDING，打印任务 HELD）
+      → service.reportMovement → at.TransportClient.RegisterDocument（mock|test|prod）
+      → store.ConfirmMovement（存 ATDocCodeID，放行打印）
 
 作废：
   service.AnnulDeliveryNote → service.annulMovement
-    → 开运时刻未过
-    → at.TransportClient.RegisterDocument（MovementStatus=A，不占新号）
+    → store.RequestMovementAnnul（先记下请求）
+    → service.settleAnnul → at.TransportClient.RegisterDocument（MovementStatus=A，不占新号）
     → store.AnnulGR（仅 N→A）
 
 开 FT 挂 GR：
@@ -140,7 +140,7 @@
 | movement_start_at | 是 | 未来或「现在起允许的短窗」；禁止早于当前（对齐 AT） |
 | station_id | 否 | |
 
-**错误码：** `validation_failed`、`series_missing`、`recipient_name_required`、`transport_address_incomplete`、`movement_start_past`（本地或 AT `-100`）、`at_transport_unavailable`、`at_transport_rejected`（AT 业务拒绝，`message` 为 AT 原文，Admin 前缀「税务局（AT）拒绝」）、`at_number_taken`（AT `-3`：号已登记，本地系列落后于 AT）、`idempotency_conflict`。
+**错误码：** `validation_failed`、`series_missing`、`recipient_name_required`、`transport_address_incomplete`、`movement_start_past`、`idempotency_conflict`。AT 的答复不是开单错误，在返回的 `at_status` / `at_message` 里，见 [`2026-12-30-transport-offline.md`](test-scenarios/2026-12-30-transport-offline.md)。
 
 ### 6.2 作废
 
@@ -285,7 +285,7 @@ apps/fiscal-agent/internal/fiscal/at/testdata/transport/
    - 期望：响应含 `ATDocCodeID`。
 
 6. **接到 `IssueDeliveryNote`**  
-   通信成功 → 写库；失败 → `at_transport_rejected` / `at_transport_unavailable`，零发票行。
+   先写库再通信；AT 的答复记在 `at_status`，见 [`2026-12-30-transport-offline.md`](test-scenarios/2026-12-30-transport-offline.md)。
 
 ### 8.4 CI / 日常开发
 
