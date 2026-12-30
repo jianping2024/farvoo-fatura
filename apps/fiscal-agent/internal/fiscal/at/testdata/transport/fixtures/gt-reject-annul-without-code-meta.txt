@@ -1,0 +1,9 @@
+# GT GT2026T01/7 annulled without its ATDocCodeID → ReturnCode -3 and -5
+# source_dump=20261230T171306Z
+# captured_at≈20261230T171306 (UTC from filename)
+# desensitized=no UsernameToken; WorkContext stripped from response
+url=https://servicos.portaldasfinancas.gov.pt:701/sgdtws/documentosTransporte
+soap_action=https://servicos.portaldasfinancas.gov.pt/sgdtws/documentosTransporte/
+http_status=200
+request_body_bytes=1325
+response_bytes=821

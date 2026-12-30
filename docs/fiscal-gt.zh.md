@@ -105,7 +105,7 @@
 作废：
   service.AnnulTransportNote → service.annulMovement
     → store.RequestMovementAnnul（先记下请求）
-    → service.settleAnnul → at.TransportClient.RegisterDocument（MovementStatus=A，不占新号）
+    → service.settleAnnul → at.TransportClient.RegisterDocument（MovementStatus=A，带本单 ATDocCodeID，不占新号）
     → store.AnnulGT（仅 N→A）
 ```
 

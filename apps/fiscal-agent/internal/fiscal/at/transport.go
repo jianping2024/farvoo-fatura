@@ -35,8 +35,9 @@ type TransportDocument struct {
 	CompanyAddress        TransportAddress
 	DocumentNumber        string
 	ATCUD                 string // validation_code-seq; AT warns "Erro na validação do ATCUD" without it
+	ATDocCodeID           string // AT's code of a document it already has; without it AT takes every report as a new document
 	MovementType          string // GR | GT
-	MovementStatus        string // N
+	MovementStatus        string // N | A
 	MovementDate          string // YYYY-MM-DD the document was issued, not when the transport starts
 	MovementStartTime     string // YYYY-MM-DDTHH:MM:SS
 	CustomerTaxID         string
@@ -73,7 +74,8 @@ func NewTransportFromEnv() TransportClient {
 	}
 }
 
-// MockTransportClient returns a deterministic fake ATDocCodeID (CI / default).
+// MockTransportClient returns a deterministic fake ATDocCodeID (CI / default). Like AT, it annuls only the
+// document its code names.
 type MockTransportClient struct {
 	Fail bool
 }
@@ -88,5 +90,8 @@ func (m *MockTransportClient) RegisterDocument(ctx context.Context, doc Transpor
 	}
 	sum := sha256.Sum256([]byte(doc.DocumentNumber + "|" + doc.MovementType + "|" + doc.MovementStartTime))
 	code := "MOCK" + strings.ToUpper(hex.EncodeToString(sum[:4]))
+	if doc.MovementStatus == "A" && doc.ATDocCodeID != code {
+		return nil, returnCodeError(-3, "-3 mock: annulment without the document's ATDocCodeID")
+	}
 	return &TransportResult{ATDocCodeID: code, RawMessage: "mock ok " + time.Now().UTC().Format(time.RFC3339)}, nil
 }

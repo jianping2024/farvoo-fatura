@@ -202,6 +202,7 @@ func (s *FiscalService) tellAT(ctx context.Context, storeID, status string, m *s
 		CompanyAddress:        at.TransportAddress{Detail: m.IssuerAddr, City: m.IssuerCity, PostalCode: m.IssuerPost},
 		DocumentNumber:        m.InvoiceNo,
 		ATCUD:                 m.ATCUD,
+		ATDocCodeID:           m.ATDocCodeID,
 		MovementType:          m.DocumentType,
 		MovementStatus:        status,
 		MovementDate:          m.IssueDate,
@@ -258,7 +259,7 @@ func (s *FiscalService) reportMovement(ctx context.Context, storeID string, m *s
 			_ = s.db.InsertAuditLog("", "at_transport_unsaved", "invoice", m.InvoiceNo, string(detail))
 			return failedAs("issue_failed", fmt.Errorf("AT registered %s (ATDocCodeID %s) but it was not saved: %w", m.InvoiceNo, res.ATDocCodeID, err))
 		}
-		m.ATState = domain.ATConfirmed
+		m.ATState, m.ATDocCodeID = domain.ATConfirmed, res.ATDocCodeID
 		return nil
 	}
 	state := domain.ATRejected
@@ -312,7 +313,7 @@ func (s *FiscalService) settleAnnul(ctx context.Context, storeID string, m *stor
 			return nil, mapTransportRegisterError(err)
 		case confirmed:
 			return drop(atAnswer(err), mapTransportRegisterError(err))
-		case transportHint(err) == at.HintStartedAtAT:
+		case transportHint(err) == at.HintNumberTaken, transportHint(err) == at.HintStartedAtAT: // AT has it
 			if e := s.db.SetMovementState(m.DocumentID, domain.ATNumberTaken, atAnswer(err)); e != nil {
 				return nil, e
 			}

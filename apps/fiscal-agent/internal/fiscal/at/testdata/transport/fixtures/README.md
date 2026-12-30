@@ -10,6 +10,8 @@
 | `gt-success` | Admin GT GT2026T01/1 (transfer) → ATDocCodeID | `20261103T172356Z` |
 | `gt-reject-number-taken` | ReturnCode -3 document number already registered | `20261103T170849Z` |
 | `gt-reject-invalid-nif` | ReturnCode -1 recipient NIF not valid at AT | `20261103T180420Z` |
+| `gt-reject-annul-without-code` | 作废不带 `ATDocCodeID` → -3 和 -5 | `20261230T171306Z` |
+| `gt-annul-success` | 同一张单带上 `ATDocCodeID` 作废 → 0 | `20261230T171443Z` |
 
 每个前缀含：`*-request-body.xml`、`*-response.xml`、`*-meta.txt`。
 

@@ -98,6 +98,7 @@ type xmlStockMovement struct {
 	CompanyAddress        xmlAddress  `xml:"CompanyAddress"`
 	DocumentNumber        string      `xml:"DocumentNumber"`
 	ATCUD                 string      `xml:"ATCUD,omitempty"` // current AT schema (absent in the mirrored WSDL)
+	ATDocCodeID           string      `xml:"ATDocCodeID,omitempty"`
 	MovementStatus        string      `xml:"MovementStatus"`
 	MovementDate          string      `xml:"MovementDate"`
 	MovementType          string      `xml:"MovementType"`
@@ -155,6 +156,7 @@ func buildTransportBody(doc TransportDocument) (string, error) {
 		CompanyAddress:        toXMLAddress(doc.CompanyAddress),
 		DocumentNumber:        doc.DocumentNumber,
 		ATCUD:                 strings.TrimSpace(doc.ATCUD),
+		ATDocCodeID:           strings.TrimSpace(doc.ATDocCodeID),
 		MovementStatus:        status,
 		MovementDate:          doc.MovementDate,
 		MovementType:          doc.MovementType,
