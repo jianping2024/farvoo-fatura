@@ -140,9 +140,9 @@ func (d *DB) UpsertFiscalProductByCode(in ProductUpsertInput) (string, error) {
 				id, product_code, category_id, display_name, name_pt, name_en, saft_name,
 				product_type, unit_of_measure, unit_price_gross, vat_rate, tax_code,
 				tax_exemption_code, source, remote_item_id, active, created_at, updated_at
-			) VALUES (?, ?, NULL, ?, ?, NULL, ?, 'P', 'UN', ?, ?, ?, ?, 'REMOTE_SYNC', ?, 1, ?, ?)`,
+			) VALUES (?, ?, NULL, ?, ?, NULL, ?, ?, 'UN', ?, ?, ?, ?, 'REMOTE_SYNC', ?, 1, ?, ?)`,
 			id, in.ProductCode, nullStr(in.DisplayName), nullStr(in.SaftName), in.SaftName,
-			in.UnitPriceGross, in.VATRate, in.TaxCode, nullStr(exemption), nullStr(in.RemoteItemID), now, now)
+			domain.ProductGoods, in.UnitPriceGross, in.VATRate, in.TaxCode, nullStr(exemption), nullStr(in.RemoteItemID), now, now)
 		if err != nil {
 			return "", err
 		}

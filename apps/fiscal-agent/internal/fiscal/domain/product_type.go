@@ -12,7 +12,7 @@ const (
 	ProductService = "S"
 )
 
-// ParseProductType is the ONLY check of a chosen product type; empty means goods.
+// ParseProductType is the ONLY rule for a product type; empty means goods.
 func ParseProductType(v string) (string, error) {
 	switch v = strings.TrimSpace(v); v {
 	case "", ProductGoods:
