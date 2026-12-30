@@ -35,10 +35,11 @@ type FiscalProductRow struct {
 	TaxCode        string `json:"tax_code"`
 	// Official exemption code; only meaningful, and then required to invoice, at 0%.
 	TaxExemptionCode string `json:"tax_exemption_code"`
+	ProductType      string `json:"product_type"` // SAF-T: P goods, S service
 	Source           string `json:"source"`
 	Active           int    `json:"active"`
 
-	// On a document already: saft_name can no longer change.
+	// On a document already: saft_name and product_type can no longer change.
 	NameLocked bool `json:"name_locked"`
 
 	Barcodes []ProductBarcode `json:"barcodes"`
@@ -46,12 +47,12 @@ type FiscalProductRow struct {
 
 // productColumns and columns are the ONLY read of a catalogue row; the two lists go together.
 const productColumns = `id, product_code, IFNULL(display_name,''), saft_name, unit_price_gross, vat_rate, tax_code,
-	IFNULL(tax_exemption_code,''), source, active,
+	IFNULL(tax_exemption_code,''), product_type, source, active,
 	EXISTS (SELECT 1 FROM invoice_lines l WHERE l.product_code = fiscal_products.product_code)`
 
 func (r *FiscalProductRow) columns() []any {
 	return []any{&r.ID, &r.ProductCode, &r.DisplayName, &r.SaftName, &r.UnitPriceGross, &r.VATRate, &r.TaxCode,
-		&r.TaxExemptionCode, &r.Source, &r.Active, &r.NameLocked}
+		&r.TaxExemptionCode, &r.ProductType, &r.Source, &r.Active, &r.NameLocked}
 }
 
 // LocalProductInput is input for UpsertLocalFiscalProduct (ONLY LOCAL product write).
@@ -63,6 +64,7 @@ type LocalProductInput struct {
 	VATRate          string // percent "23.00"
 	TaxCode          string
 	TaxExemptionCode string // required at 0%
+	ProductType      string // P goods (empty too) or S service
 
 	Create   bool            // a new product: refuse a code that already exists
 	Barcodes *[]BarcodeInput // full list, saved with the product; nil leaves them as they are
@@ -114,7 +116,7 @@ func (d *DB) UpsertFiscalProductByCode(in ProductUpsertInput) (string, error) {
 		in.TaxCode = TaxCodeFromVATPercent(in.VATRate)
 	}
 	itemCode := in.ProductCode
-	if in.ProductCode, err = productCodeFor(d.SQL, itemCode, in.SaftName); err != nil {
+	if in.ProductCode, err = productCodeFor(d.SQL, itemCode, in.SaftName, domain.ProductGoods); err != nil {
 		return "", err
 	}
 	now := time.Now().UTC().Format(time.RFC3339)
@@ -191,6 +193,9 @@ func (d *DB) UpsertLocalFiscalProduct(in LocalProductInput) (*FiscalProductRow, 
 		return nil, err
 	}
 	in.VATRate = normVAT
+	if in.ProductType, err = domain.ParseProductType(in.ProductType); err != nil {
+		return nil, err
+	}
 	if in.TaxExemptionCode, _, err = exemptionFor(in.VATRate, in.TaxExemptionCode); err != nil {
 		return nil, err
 	}
@@ -204,8 +209,9 @@ func (d *DB) UpsertLocalFiscalProduct(in LocalProductInput) (*FiscalProductRow, 
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	var id, source, name string
-	err = tx.QueryRow(`SELECT id, source, saft_name FROM fiscal_products WHERE product_code = ?`, in.ProductCode).Scan(&id, &source, &name)
+	var id, source, name, kind string
+	err = tx.QueryRow(`SELECT id, source, saft_name, product_type FROM fiscal_products WHERE product_code = ?`, in.ProductCode).
+		Scan(&id, &source, &name, &kind)
 	if err == nil && source == "REMOTE_SYNC" {
 		return nil, refusal.New(refusal.ProductFromCloud, "store: product_code %q owned by REMOTE_SYNC", in.ProductCode)
 	}
@@ -216,13 +222,16 @@ func (d *DB) UpsertLocalFiscalProduct(in LocalProductInput) (*FiscalProductRow, 
 		return nil, err
 	}
 	isNew := err != nil
-	if in.SaftName != name {
-		issued, err := issuedProductName(tx, in.ProductCode)
+	if in.SaftName != name || in.ProductType != kind {
+		issued, issuedType, err := issuedProduct(tx, in.ProductCode)
 		if err != nil {
 			return nil, err
 		}
 		if issued != "" && issued != in.SaftName {
 			return nil, refusal.New(refusal.ProductNameLocked, "store: product_code %q is on documents as %q", in.ProductCode, issued)
+		}
+		if issued != "" && issuedType != in.ProductType {
+			return nil, refusal.New(refusal.ProductTypeLocked, "store: product_code %q is on documents as type %s", in.ProductCode, issuedType)
 		}
 	}
 	if isNew {
@@ -232,18 +241,18 @@ func (d *DB) UpsertLocalFiscalProduct(in LocalProductInput) (*FiscalProductRow, 
 				id, product_code, category_id, display_name, name_pt, name_en, saft_name,
 				product_type, unit_of_measure, unit_price_gross, vat_rate, tax_code,
 				tax_exemption_code, source, remote_item_id, active, created_at, updated_at
-			) VALUES (?, ?, NULL, ?, ?, NULL, ?, 'P', 'UN', ?, ?, ?, ?, 'LOCAL', NULL, 1, ?, ?)`,
+			) VALUES (?, ?, NULL, ?, ?, NULL, ?, ?, 'UN', ?, ?, ?, ?, 'LOCAL', NULL, 1, ?, ?)`,
 			id, in.ProductCode, nullStr(in.DisplayName), nullStr(in.SaftName), in.SaftName,
-			in.UnitPriceGross, in.VATRate, in.TaxCode, nullStr(in.TaxExemptionCode), now, now)
+			in.ProductType, in.UnitPriceGross, in.VATRate, in.TaxCode, nullStr(in.TaxExemptionCode), now, now)
 		if err != nil {
 			return nil, err
 		}
 	} else {
 		_, err = tx.Exec(`
-			UPDATE fiscal_products SET display_name = ?, name_pt = ?, saft_name = ?,
+			UPDATE fiscal_products SET display_name = ?, name_pt = ?, saft_name = ?, product_type = ?,
 				unit_price_gross = ?, vat_rate = ?, tax_code = ?, tax_exemption_code = ?, source = 'LOCAL', updated_at = ?
 			WHERE product_code = ? AND source = 'LOCAL'`,
-			nullStr(in.DisplayName), nullStr(in.SaftName), in.SaftName,
+			nullStr(in.DisplayName), nullStr(in.SaftName), in.SaftName, in.ProductType,
 			in.UnitPriceGross, in.VATRate, in.TaxCode, nullStr(in.TaxExemptionCode), now, in.ProductCode)
 		if err != nil {
 			return nil, err

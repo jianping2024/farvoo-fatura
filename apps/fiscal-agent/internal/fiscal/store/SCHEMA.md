@@ -49,7 +49,9 @@ idempotency → series 占号 → invoice(+lines/snapshot/payments) → ORIGINAL
 
 **REMOTE 商品同步唯一写路径：** `ProcessBillSyncJob`（开票成功后）→ `UpsertFiscalProductByCode`（不覆盖 LOCAL；餐厅改名后用另一个编码）。
 
-**商品编码唯一规则：** `productCodeFor`（新单 `insertSaleLines` 和 `UpsertFiscalProductByCode` 都用它）；开过单据的编码不改名，LOCAL 改名由 `UpsertLocalFiscalProduct` 拒绝（`product_name_locked`）。
+**商品编码唯一规则：** `productCodeFor`（新单 `insertSaleLines` 和 `UpsertFiscalProductByCode` 都用它）；开过单据的编码不改名也不改类型，LOCAL 改动由 `UpsertLocalFiscalProduct` 拒绝（`product_name_locked`、`product_type_locked`）。
+
+**商品类型唯一规则：** `domain.ParseProductType`（`P` 货物、`S` 服务，空 = 货物）。商品行取商品资料的类型，来源单转票带原行类型，餐厅菜品固定 `P`。
 
 **LOCAL 商品唯一写路径：** `UpsertLocalFiscalProduct`（API `POST /local/v1/products`），条码同事务经 `setProductBarcodes`。
 

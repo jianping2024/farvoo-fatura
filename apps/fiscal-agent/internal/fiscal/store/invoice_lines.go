@@ -139,14 +139,14 @@ func toPrintLines(lines []preparedLine) []fiscalprint.LineAmounts {
 }
 
 // insertSaleLines stores the lines of a new sale document (FT/FS/FR, PF, GR, GT), each under the
-// code of its name and with the product's current EAN.
+// code of its name and type and with the product's current EAN.
 func insertSaleLines(tx *sql.Tx, invoiceID, taxRegion string, lines []preparedLine) error {
 	for _, ln := range lines {
 		var err error
 		if ln.ProductEAN, err = productEAN(tx, ln.ProductCode, ln.ProductDescription); err != nil {
 			return fmt.Errorf("store: line %d EAN: %w", ln.LineNumber, err)
 		}
-		if ln.ProductCode, err = productCodeFor(tx, ln.ProductCode, ln.ProductDescription); err != nil {
+		if ln.ProductCode, err = productCodeFor(tx, ln.ProductCode, ln.ProductDescription, ln.ProductType); err != nil {
 			return fmt.Errorf("store: line %d product code: %w", ln.LineNumber, err)
 		}
 		if _, err := insertInvoiceLine(tx, invoiceID, taxRegion, ln); err != nil {

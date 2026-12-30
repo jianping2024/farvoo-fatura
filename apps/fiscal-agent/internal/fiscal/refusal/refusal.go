@@ -22,6 +22,8 @@ const (
 	ProductFieldsRequired  = "product_fields_required"
 	ProductFromCloud       = "product_from_cloud"
 	ProductNameLocked      = "product_name_locked"
+	ProductTypeInvalid     = "product_type_invalid"
+	ProductTypeLocked      = "product_type_locked"
 	PaymentMethodInvalid   = "payment_method_invalid"
 	CashTenderedInvalid    = "cash_tendered_invalid"
 	CashPartInvalid        = "cash_part_invalid"
