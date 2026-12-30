@@ -2043,6 +2043,8 @@
   function isRecovering() { return !!(currentOrder && currentOrder.recovery); }
 
   const PAYMENT_METHODS = ['CASH', 'CARD', 'MBWAY', 'MULTIBANCO', 'MIXED', 'ACCOUNT', 'OTHER'];
+  /** Types nobody pays with: a CM is shown before payment, a GR or GT goes with the goods. */
+  const UNPAID_DOC_TYPES = ['CM', 'GR', 'GT'];
   /** ONLY list of what a document type can be paid with (mirrors domain.CanBeOnAccount). */
   function paymentMethodsFor(docType) {
     return docType === 'FS' || docType === 'FR' ? PAYMENT_METHODS.filter(m => m !== 'ACCOUNT') : PAYMENT_METHODS;
@@ -6138,13 +6140,12 @@
     const pay = $('#invPay').value.trim() || 'CASH';
     const docType = ($('#docType').value || DEFAULT_SALE_DOC);
     const isPf = docType === 'PF';
-    const isCm = docType === 'CM';
     const isGr = docType === 'GR';
     const isGt = docType === 'GT';
     let tender = { ok: true, tendered: '' };
     let split = { ok: true, cashPart: '' };
     let shipFrom = null, shipTo = null, movementStart = '';
-    if (!isPf && !isCm && !isGr && !isGt) {
+    if (!isPf && !UNPAID_DOC_TYPES.includes(docType)) {
       tender = readCashTenderedOrToast($('#invPay'), $('#invTendered'), orderCashTenderDue());
       if (!tender.ok) return;
       split = readCashPartOrToast($('#invPay'), $('#invCashPart'), orderCashTenderDue());
@@ -7691,8 +7692,7 @@
     $('#docType').addEventListener('change', syncGrFieldsVisibility);
     $('#docType').addEventListener('change', () => syncSupplyDate());
     syncGrFieldsVisibility();
-    // A CM is shown before anybody pays.
-    const syncPayRow = () => $('#invPayRow').classList.toggle('hidden', $('#docType').value === 'CM');
+    const syncPayRow = () => $('#invPayRow').classList.toggle('hidden', UNPAID_DOC_TYPES.includes($('#docType').value));
     $('#docType').addEventListener('change', syncPayRow);
     syncPayRow();
   }

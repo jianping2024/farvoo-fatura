@@ -38,6 +38,11 @@ func TestBuildTransportBody(t *testing.T) {
 			t.Fatalf("missing %s\n%s", want, body)
 		}
 	}
+	annul := sampleTransportDoc()
+	annul.MovementStatus, annul.ATDocCodeID = "A", "1108714649"
+	if body, err = buildTransportBody(annul); err != nil || !strings.Contains(body, `<ATCUD>AAJFJ48HR6-1</ATCUD><ATDocCodeID>1108714649</ATDocCodeID><MovementStatus>A</MovementStatus>`) {
+		t.Fatalf("annulment: %v\n%s", err, body)
+	}
 	for _, mut := range []func(*TransportDocument){
 		func(d *TransportDocument) { d.DocumentNumber = "GR/req-123" }, // old provisional form
 		func(d *TransportDocument) { d.TaxRegistrationNumber = "1234" },

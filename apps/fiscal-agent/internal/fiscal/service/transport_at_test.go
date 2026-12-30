@@ -26,7 +26,16 @@ func (c *captureTransport) RegisterDocument(ctx context.Context, doc at.Transpor
 	if c.before != nil {
 		c.before()
 	}
-	return &at.TransportResult{ATDocCodeID: "ATDOC-" + doc.DocumentNumber}, nil
+	return atTakes(doc, "ATDOC-"+doc.DocumentNumber)
+}
+
+// atTakes answers as AT does: an annulment that does not carry the document's code is a new document whose
+// number is taken (AT test, 2026-12-30).
+func atTakes(doc at.TransportDocument, code string) (*at.TransportResult, error) {
+	if doc.MovementStatus == "A" && doc.ATDocCodeID != code {
+		return nil, atHas
+	}
+	return &at.TransportResult{ATDocCodeID: code}, nil
 }
 
 // transportFixture: store 519655290 (address Rua 1, 1000-001 Lisboa), GR series GR2026T02, AT creds.

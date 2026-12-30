@@ -53,6 +53,7 @@ type CommunicatedMovement struct {
 	MovementStart  string
 	Recovered      bool // AT knows the original, not this document
 	ATState        string
+	ATDocCodeID    string        // empty until AT confirms the document
 	Annul          *AnnulRequest // asked for and not taken by AT yet
 	Customer       domain.CustomerInput
 	ShipFrom       domain.Address
@@ -73,7 +74,7 @@ func (d *DB) LoadCommunicatedMovement(storeID, documentID string) (*Communicated
 	var annulling bool
 	var annul AnnulRequest
 	dest := []any{&m.DocumentType, &m.DocumentStatus, &m.InvoiceNo, &m.ATCUD, &m.IssueDate, &moveAt, &m.Recovered,
-		&m.ATState, &annulling, &annul.RequestID, &annul.OperatorID, &annul.Reason}
+		&m.ATState, &m.ATDocCodeID, &annulling, &annul.RequestID, &annul.OperatorID, &annul.Reason}
 	dest = append(dest, from.dest()...)
 	dest = append(dest, to.dest()...)
 	dest = append(dest,
@@ -82,7 +83,7 @@ func (d *DB) LoadCommunicatedMovement(storeID, documentID string) (*Communicated
 		&m.IssuerNIF, &m.IssuerName, &m.IssuerAddr, &m.IssuerCity, &m.IssuerPost,
 	)
 	err := d.SQL.QueryRow(`SELECT i.document_type, i.document_status, i.invoice_no, i.atcud, i.invoice_date, i.movement_start_at, i.recovered_source IS NOT NULL,
-		IFNULL(i.at_state,''), i.annul_requested_at IS NOT NULL, IFNULL(i.annul_request_id,''), IFNULL(i.annul_requested_by,''), IFNULL(i.annul_request_reason,''), `+
+		IFNULL(i.at_state,''), IFNULL(i.at_transport_doc_code,''), i.annul_requested_at IS NOT NULL, IFNULL(i.annul_request_id,''), IFNULL(i.annul_requested_by,''), IFNULL(i.annul_request_reason,''), `+
 		shipAddressSelect("i.ship_from")+`, `+shipAddressSelect("i.ship_to")+`,
 		COALESCE(cs.customer_tax_id,''), COALESCE(cs.company_name,''), COALESCE(cs.address_detail,''),
 		COALESCE(cs.city,''), COALESCE(cs.postal_code,''), COALESCE(cs.country,''),

@@ -25,7 +25,7 @@ func (a *atSite) RegisterDocument(_ context.Context, doc at.TransportDocument) (
 	if a.fail != nil {
 		return nil, a.fail
 	}
-	return &at.TransportResult{ATDocCodeID: "7788" + doc.ATCUD[strings.LastIndex(doc.ATCUD, "-")+1:]}, nil
+	return atTakes(doc, "7788"+doc.ATCUD[strings.LastIndex(doc.ATCUD, "-")+1:])
 }
 
 func (a *atSite) statuses() string {
@@ -194,6 +194,32 @@ func TestTransport_NumberTakenTakesTheCodeByHand(t *testing.T) {
 		_, err = m.svc.EnterMovementCode("", res.DocumentID, "op-demo-cashier", "999")
 		wantCode(m.T, err, service.ErrCodeMovementNotOpen)
 		mustEqual(m.T, "audit", queryText(m.T, m.db, `SELECT operator_id FROM audit_log WHERE action = 'AT_CODE_ENTERED'`), "op-demo-cashier")
+	})
+}
+
+// AT has the document but its code is not known here: it is not annulled, whatever the user says, until the
+// code is entered.
+func TestTransport_NumberTakenIsAnnulledWithItsCode(t *testing.T) {
+	eachTransportType(t, atDown, func(m *movements, docType string) {
+		res := m.issue(docType, "taken")
+		m.at.fail = atHas
+		_, err := m.annul(docType, res.DocumentID, "a-1", true)
+		wantCode(m.T, err, service.ErrCodeATNumberTaken)
+		m.start(res.DocumentID, longAgo)
+		_, err = m.annul(docType, res.DocumentID, "a-2", true)
+		wantCode(m.T, err, service.ErrCodeATNumberTaken)
+		m.is("AT has it", res.DocumentID, "N at:number_taken code: print:HELD/")
+
+		m.start(res.DocumentID, time.Now().Add(24*time.Hour).Format("2006-01-02T15:04:05"))
+		m.at.fail, m.at.sent = nil, nil
+		if _, err := m.svc.EnterMovementCode("", res.DocumentID, "op-demo-cashier", "77881"); err != nil {
+			m.Fatal(err)
+		}
+		if _, err := m.annul(docType, res.DocumentID, "a-3", false); err != nil {
+			m.Fatal(err)
+		}
+		m.is("annulled", res.DocumentID, "A at: code:77881 print:FAILED/77881")
+		mustEqual(m.T, "sent", m.at.statuses()+" "+m.at.sent[0].ATDocCodeID, "A 77881")
 	})
 }
 
