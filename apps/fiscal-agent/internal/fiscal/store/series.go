@@ -320,12 +320,18 @@ func (h *docHead) signPayload(gross string) string {
 	return compliance.BuildSignPayload(h.invoiceDate, h.systemEntry, h.invoiceNo, gross, h.series.lastHash)
 }
 
-// printedAt is the date on paper: a recovered document shows its original's day, without an hour.
+// printedAt is the date on paper.
 func (h *docHead) printedAt() string {
-	if h.recovery != nil {
-		return h.invoiceDate
+	return shownDate(h.invoiceDate, h.systemEntry, h.recovery != nil)
+}
+
+// shownDate is the ONLY rule for the date people see: the entry time, or the document's own day without an
+// hour when that is another day (AT answered after midnight) or an original's (recovered).
+func shownDate(day, entered string, recovered bool) string {
+	if recovered || !strings.HasPrefix(entered, day) {
+		return day
 	}
-	return h.systemEntry
+	return entered
 }
 
 // recoveredFrom is the original named on paper, empty for a normal document.

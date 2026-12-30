@@ -1,0 +1,45 @@
+/* FiscalUI Select — ONLY look of an open <select> list (select.js). A dark page sets the --select-* colours. */
+.fiscal-select__panel {
+  position: fixed;
+  z-index: 1300; /* over dialogs and the date and time popups, under toasts */
+  max-width: calc(100vw - 16px);
+  padding: 0.375rem;
+  background: var(--select-bg, #fff);
+  color: var(--select-ink, #14201b);
+  border: 1px solid var(--select-line, #ddd4c4);
+  border-radius: 12px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.16), 0 2px 6px rgba(0, 0, 0, 0.08);
+  font-size: 0.9rem;
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+.fiscal-select__list {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.fiscal-select__option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.55rem 0.75rem;
+  border-radius: 8px;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.fiscal-select__option + .fiscal-select__option { margin-top: 2px; }
+.fiscal-select__option span { min-width: 0; overflow-wrap: anywhere; }
+.fiscal-select__option svg { flex: none; color: var(--select-accent, #1a8a5e); }
+.fiscal-select__option.is-active { background: var(--select-active, #f3f1ec); }
+.fiscal-select__option[aria-selected="true"] { background: var(--select-selected, #e8f3ed); font-weight: 700; }
+.fiscal-select__option[aria-selected="true"].is-active { background: var(--select-selected-active, #dcece3); }
+.fiscal-select__option[aria-disabled="true"] { opacity: 0.45; cursor: not-allowed; }
+
+select.fiscal-select--open {
+  border-color: var(--select-accent, #1a8a5e);
+  outline: 2px solid color-mix(in srgb, var(--select-accent, #1a8a5e) 25%, transparent);
+}

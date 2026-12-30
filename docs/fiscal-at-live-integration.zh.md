@@ -333,7 +333,7 @@ apps/fiscal-agent/internal/fiscal/at/
 
 | 项 | 定法 |
 |----|------|
-| 单据号 | **真实号**：`PrepareTransport` 读下一号（如 `GR GR2026T02/1`）+ ATCUD → AT → `IssueGR/IssueGT(ExpectedSeq)`；号变动 → `ErrTransportSeqMoved` 失败关闭。`transportMu` 串行（Agent 单进程独占 DB） |
+| 单据号 | **真实号**：`PrepareTransport` 读下一号（如 `GR GR2026T02/1`）+ ATCUD → AT → `IssueGR/IssueGT(Communicated)`；号变动 → `ErrTransportSeqMoved` 失败关闭。`MovementDate` = 单据的开单日期（手册 1.8「Data de emissão」），不是起运日；等 AT 回复时跨过零点，单据仍用已报给 AT 的日期。作废重报用原开单日期（改了会被 -16 拒绝）。`transportMu` 串行（Agent 单进程独占 DB） |
 | 幂等 | 同 `request_id` 已签发 → 直接返回，**不再**通信 AT |
 | 地址 | `domain.Address` 结构化贯穿 API / DB（迁移 017）/ 打印 / SAF-T / AT；不做文本解析。省略装货地＝门店地址，省略卸货地＝客户地址；三者 `ValidatePT` 在 service 统一校验（mock 同 live） |
 | ATCUD | 报文带 `<ATCUD>`（现行 AT schema；镜像 WSDL 无此字段，缺则 AT 告警） |

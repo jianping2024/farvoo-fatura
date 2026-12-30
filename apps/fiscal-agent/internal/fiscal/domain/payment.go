@@ -30,6 +30,10 @@ func IsSettlingPaymentMethod(m string) bool {
 	return NormalizePaymentMethod(m) != PaymentAccount
 }
 
+// CanBeOnAccount is the ONLY rule for which sale may be left unpaid: an FT. An FS is paid at once and an
+// FR is itself the receipt.
+func CanBeOnAccount(dt DocumentType) bool { return dt == DocumentFT }
+
 // KnownPaymentMethods returns schema-allowed payment_method codes (copy).
 func KnownPaymentMethods() []string {
 	out := make([]string, len(knownPaymentMethods))

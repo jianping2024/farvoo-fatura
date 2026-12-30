@@ -23,7 +23,7 @@ type InvoiceListItem struct {
 	PrintStatus      string `json:"print_status"`
 	GrossTotal       string `json:"gross_total"`
 	SystemEntryDate  string `json:"system_entry_date"`
-	IssuedAt         string `json:"issued_at"` // system_entry_date; the original's day for a recovered document
+	IssuedAt         string `json:"issued_at"` // see shownDate
 	RecoveredFrom    string `json:"recovered_from,omitempty"` // see domain.RecoveredMark
 	Hash             string `json:"hash"`
 	PreviousHash     string `json:"previous_hash"`
@@ -342,10 +342,8 @@ func scanInvoiceListItems(rows *sql.Rows) ([]InvoiceListItem, error) {
 		); err != nil {
 			return nil, err
 		}
-		it.IssuedAt = it.SystemEntryDate
-		if it.RecoveredFrom = from.Mark(it.DocumentType); it.RecoveredFrom != "" {
-			it.IssuedAt = day
-		}
+		it.RecoveredFrom = from.Mark(it.DocumentType)
+		it.IssuedAt = shownDate(day, it.SystemEntryDate, it.RecoveredFrom != "")
 		it.TableDisplayName = tableNameFromMeta(displayMeta)
 		items = append(items, it)
 	}

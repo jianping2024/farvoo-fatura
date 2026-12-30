@@ -131,6 +131,9 @@ func buildTransportBody(doc TransportDocument) (string, error) {
 	default:
 		return "", invalid("movement type %q", doc.MovementType)
 	}
+	if _, err := time.Parse(time.DateOnly, doc.MovementDate); err != nil {
+		return "", invalid("issue date %q must be YYYY-MM-DD", doc.MovementDate)
+	}
 	if _, err := time.Parse("2006-01-02T15:04:05", doc.MovementStartTime); err != nil {
 		return "", invalid("movement start %q must be YYYY-MM-DDTHH:MM:SS", doc.MovementStartTime)
 	}
@@ -140,10 +143,6 @@ func buildTransportBody(doc TransportDocument) (string, error) {
 	status := doc.MovementStatus
 	if status == "" {
 		status = "N"
-	}
-	date := doc.MovementDate
-	if date == "" {
-		date = doc.MovementStartTime[:10]
 	}
 	cust := strings.TrimSpace(doc.CustomerTaxID)
 	if cust == "" {
@@ -157,7 +156,7 @@ func buildTransportBody(doc TransportDocument) (string, error) {
 		DocumentNumber:        doc.DocumentNumber,
 		ATCUD:                 strings.TrimSpace(doc.ATCUD),
 		MovementStatus:        status,
-		MovementDate:          date,
+		MovementDate:          doc.MovementDate,
 		MovementType:          doc.MovementType,
 		CustomerTaxID:         cust,
 		CustomerName:          truncRunes(strings.TrimSpace(doc.CustomerName), 100),

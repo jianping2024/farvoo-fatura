@@ -156,7 +156,7 @@ func mapTransportRegisterError(err error) error {
 
 // communicateTransport registers a new GR/GT: reserve the real next number
 // (PrepareTransport), then envioDocumentoTransporte with MovementStatus=N.
-// Caller must hold s.transportMu until store.IssueGR/IssueGT (ExpectedSeq) commits.
+// Caller must hold s.transportMu until store.IssueGR/IssueGT (Communicated) commits.
 // Annulment uses communicateAnnul (same RegisterDocument, status A, no new number).
 func (s *FiscalService) communicateTransport(ctx context.Context, storeID, docType string,
 	snap domain.SaleSnapshot, shipFrom, shipTo domain.Address, moveAt string) (*transportComm, error) {
@@ -183,15 +183,13 @@ func (s *FiscalService) communicateTransport(ctx context.Context, storeID, docTy
 		ATCUD:                 prep.ATCUD,
 		MovementType:          docType,
 		MovementStatus:        "N",
+		MovementDate:          prep.IssueDate,
 		MovementStartTime:     moveAt,
 		CustomerTaxID:         strings.TrimSpace(snap.Customer.TaxID),
 		CustomerName:          strings.TrimSpace(snap.Customer.CompanyName),
 		CustomerAddress:       toATAddress(customerAddress(snap.Customer)),
 		ShipFrom:              toATAddress(shipFrom),
 		ShipTo:                toATAddress(shipTo),
-	}
-	if len(moveAt) >= 10 {
-		doc.MovementDate = moveAt[:10]
 	}
 	for _, ln := range prep.Lines {
 		doc.Lines = append(doc.Lines, at.TransportLine{
@@ -247,15 +245,13 @@ func (s *FiscalService) communicateAnnul(ctx context.Context, storeID string, m 
 		ATCUD:                 m.ATCUD,
 		MovementType:          m.DocumentType,
 		MovementStatus:        "A",
+		MovementDate:          m.IssueDate,
 		MovementStartTime:     moveAt,
 		CustomerTaxID:         strings.TrimSpace(m.Customer.TaxID),
 		CustomerName:          strings.TrimSpace(m.Customer.CompanyName),
 		CustomerAddress:       toATAddress(customerAddress(m.Customer)),
 		ShipFrom:              toATAddress(m.ShipFrom),
 		ShipTo:                toATAddress(m.ShipTo),
-	}
-	if len(moveAt) >= 10 {
-		doc.MovementDate = moveAt[:10]
 	}
 	for _, ln := range m.Lines {
 		doc.Lines = append(doc.Lines, at.TransportLine{

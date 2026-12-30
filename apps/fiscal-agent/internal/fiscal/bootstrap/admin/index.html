@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>OULIN 开票</title>
   <link rel="stylesheet" href="/fiscal-ui/toast.css"/>
+  <link rel="stylesheet" href="/fiscal-ui/select.css"/>
   <link rel="stylesheet" href="/fiscal-ui/date-picker.css"/>
   <link rel="stylesheet" href="/fiscal-ui/time-picker.css"/>
   <link rel="stylesheet" href="/fiscal-ui/date-range.css"/>
@@ -82,22 +83,9 @@
       background-repeat: no-repeat;
       background-position: right var(--select-pad-x) center;
       background-size: 0.75rem;
+      cursor: pointer;
     }
-    /* ONLY look of an open list, same as .order-options. Browsers without base-select keep their own list. */
-    @supports (appearance: base-select) {
-      select, ::picker(select) { appearance: base-select; }
-      select { min-block-size: 0; line-height: 1.2; align-items: center; white-space: nowrap; overflow: hidden; cursor: pointer; }
-      select:disabled { cursor: not-allowed; }
-      select::picker-icon { display: none; }
-      ::picker(select) {
-        margin: 0.25rem 0; padding: 0.3rem; max-height: 22rem; max-width: min(100% - 1rem, max(anchor-size(self-inline), 16rem));
-        background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow);
-      }
-      option { padding: 0.55rem 0.6rem; border-radius: 8px; font-weight: 500; white-space: normal; cursor: pointer; }
-      option:hover, option:focus-visible { background: #f0f7f2; outline: none; }
-      option:checked { font-weight: 700; color: var(--brand-dark); }
-      option::checkmark { color: var(--brand-mid); }
-    }
+    select:disabled { cursor: not-allowed; }
     input[type="checkbox"] {
       width: 1rem; height: 1rem; padding: 0; margin: 0; flex: 0 0 auto;
       accent-color: var(--mode); cursor: pointer;
@@ -1204,8 +1192,12 @@
               <div class="settings-panel-body">
                 <h3 style="margin:0.75rem 0 0.5rem;font-size:0.95rem" data-i18n="settings.store.heading">门店</h3>
                 <div class="split">
-                  <div class="field"><label for="nif">NIF</label><input id="nif" autocomplete="off" /><span class="field-error" id="nifError"></span></div>
+                  <div class="field"><label for="nif">NIF</label><input id="nif" autocomplete="off" /><span class="hint hidden" id="nifLockedHint" data-i18n="settings.store.nif_locked">已经开过票，NIF 不能再改</span><span class="field-error" id="nifError"></span></div>
                   <div class="field"><label for="legal" data-i18n="settings.store.name">店名</label><input id="legal" autocomplete="off" /><span class="field-error" id="legalError"></span></div>
+                </div>
+                <div class="split">
+                  <div class="field"><label for="tradeName" data-i18n="settings.store.trade_name">商号（可不填）</label><input id="tradeName" autocomplete="off" /><span class="hint" data-i18n="settings.store.trade_name_hint">店招上的名字，印在公司名下面</span></div>
+                  <div class="field"><label for="storeEmail" data-i18n="settings.store.email">邮箱（可不填）</label><input id="storeEmail" type="email" autocomplete="off" /><span class="hint" data-i18n="settings.store.email_hint">客户回复发票邮件时寄到这里</span><span class="field-error" id="storeEmailError"></span></div>
                 </div>
                 <div class="field"><label for="addr" data-i18n="settings.store.addr">地址</label><input id="addr" autocomplete="off" /></div>
                 <div class="split">
@@ -1971,10 +1963,7 @@
     </div>
   </div>
 
-  <script>
-    /* An open list keeps its keys: Esc must not also close the dialog, nor a digit reach the scan box. First listener on purpose. */
-    window.addEventListener('keydown', e => { if (e.target.tagName === 'OPTION') e.stopImmediatePropagation(); }, true);
-  </script>
+  <script src="/fiscal-ui/select.js"></script>
   <script src="/fiscal-ui/toast.js"></script>
   <script src="/fiscal-ui/date-picker.js"></script>
   <script src="/fiscal-ui/time-picker.js"></script>
@@ -2046,6 +2035,10 @@
   function isRecovering() { return !!(currentOrder && currentOrder.recovery); }
 
   const PAYMENT_METHODS = ['CASH', 'CARD', 'MBWAY', 'MULTIBANCO', 'MIXED', 'ACCOUNT', 'OTHER'];
+  /** ONLY list of what a document type can be paid with (mirrors domain.CanBeOnAccount). */
+  function paymentMethodsFor(docType) {
+    return docType === 'FS' || docType === 'FR' ? PAYMENT_METHODS.filter(m => m !== 'ACCOUNT') : PAYMENT_METHODS;
+  }
   /** Settling methods for RG receipt (no ACCOUNT). */
   const RECEIPT_PAYMENT_METHODS = ['CASH', 'CARD', 'MBWAY', 'MULTIBANCO', 'MIXED', 'OTHER'];
   /** ONLY mainland PT catalog IVA% rates (percent strings → NOR/INT/RED/ISE). */
@@ -2089,8 +2082,8 @@
     return SALE_DOC_TYPES.includes(String(docType || '').trim());
   }
 
-  function paymentMethodOptionsHtml() {
-    return PAYMENT_METHODS.map((v) =>
+  function paymentMethodOptionsHtml(docType) {
+    return paymentMethodsFor(docType).map((v) =>
       '<option value="' + v + '">' + FiscalAdminI18n.t('pay.' + v) + '</option>'
     ).join('');
   }
@@ -2322,6 +2315,18 @@
   }
 
   /** ONLY refresh for sale-doc + pay selects (locale / enter). */
+  /** ONLY writer of the #invPay options: those of the chosen document type. */
+  function fillOrderPayment() {
+    const sel = $('#invPay');
+    const type = $('#docType').value;
+    const was = sel.value || 'CASH';
+    const fits = paymentMethodsFor(type).includes(was);
+    sel.innerHTML = paymentMethodOptionsHtml(type);
+    sel.value = fits ? was : 'CASH';
+    if (!fits) toast(FiscalAdminI18n.fmt('pay.account_only_ft', { type }), 'info');
+    syncOrderPayment();
+  }
+
   function refreshLocalizedSelects() {
     refreshClockNotice();
     const docSel = $('#docType');
@@ -2330,12 +2335,7 @@
       const cur = pickEnabledDocType(docSel.value || DEFAULT_SALE_DOC, enabled, DEFAULT_SALE_DOC);
       docSel.innerHTML = saleDocTypeOptionsHtml(cur, enabled.length ? enabled : [DEFAULT_SALE_DOC]);
     }
-    const paySel = $('#invPay');
-    if (paySel) {
-      const cur = paySel.value || 'CASH';
-      paySel.innerHTML = paymentMethodOptionsHtml();
-      paySel.value = cur;
-    }
+    fillOrderPayment();
     syncSaleDocTypeSuggestion($('#docType'), $('#invNif'));
     syncOrderPayment();
   }
@@ -3629,15 +3629,16 @@
     return sid;
   }
   /** ONLY Portuguese buyer NIF check (Mod-11; empty = 散客; 999999990 OK). */
-  function nifDigits(raw) {
-    return String(raw || '').replace(/\D/g, '').slice(0, 9);
+  /** Mirrors ptnif.Clean: only separators go; a letter or an extra digit stays and makes the NIF wrong. */
+  function cleanNif(raw) {
+    return String(raw || '').replace(/[\s.-]/g, '');
   }
 
   function validatePortugueseNif(raw) {
-    const nif = nifDigits(raw);
+    const nif = cleanNif(raw);
     if (nif.length === 0) return true;
     if (nif === '999999990') return true;
-    if (nif.length !== 9 || nif[0] === '0') return false;
+    if (!/^[1-9]\d{8}$/.test(nif)) return false;
     let sum = 0;
     for (let i = 0; i < 8; i++) sum += Number(nif[i]) * (9 - i);
     let expected = 11 - (sum % 11);
@@ -3647,15 +3648,15 @@
 
   /** ONLY "identified buyer" test: valid 9-digit PT NIF other than the walk-in 999999990. */
   function isIdentifiedNif(raw) {
-    const nif = nifDigits(raw);
-    return nif.length === 9 && nif !== '999999990' && validatePortugueseNif(nif);
+    const nif = cleanNif(raw);
+    return nif !== '' && nif !== '999999990' && validatePortugueseNif(nif);
   }
 
   function customerNifInputError(nif) {
     const t = String(nif || '').trim();
     if (!t) return '';
-    const d = nifDigits(t);
-    if (d.length !== 9) return FiscalAdminI18n.t('customers.err.nif_len');
+    const d = cleanNif(t);
+    if (d.length !== 9 || /\D/.test(d)) return FiscalAdminI18n.t('customers.err.nif_len');
     if (!validatePortugueseNif(d)) return FiscalAdminI18n.t('customers.err.nif_check');
     return '';
   }
@@ -3727,7 +3728,7 @@
   /** Fills the saved name, and the saved address where none is typed. What was filled in for one NIF is
    *  taken out again when the NIF becomes another one. */
   function fillCustomerFromCatalog(nifEl, nameEl, addrPrefix) {
-    const nif = nifDigits(nifEl.value);
+    const nif = cleanNif(nifEl.value);
     const was = nifEl._filled;
     if (was && was.nif !== nif) {
       if (nameEl.value === was.name) nameEl.value = '';
@@ -3920,7 +3921,7 @@
     'customer.company_name': 'correctName', 'customer.address_detail': 'correctAddr', 'customer.city': 'correctAddrCity', 'customer.postal_code': 'correctAddrPostal'
   };
   const TAXPAYER_SAFT_FIELDS = {
-    'taxpayer.legal_name': 'legal', 'taxpayer.address_detail': 'addr', 'taxpayer.city': 'city', 'taxpayer.postal_code': 'postal'
+    'taxpayer.legal_name': 'legal', 'taxpayer.business_name': 'tradeName', 'taxpayer.address_detail': 'addr', 'taxpayer.city': 'city', 'taxpayer.postal_code': 'postal'
   };
   const ORDER_SAFT_FIELDS = {
     'customer.company_name': 'invName',
@@ -3946,8 +3947,10 @@
     const nif = ($('#nif').value || '').trim();
     const legal = ($('#legal').value || '').trim();
     const postal = ($('#postal').value || '').trim();
-    ok = setFieldError($('#nif'), $('#nifError'), nif ? '' : FiscalAdminI18n.t('settings.store.nif_required')) && ok;
+    ok = setFieldError($('#nif'), $('#nifError'), !nif ? FiscalAdminI18n.t('settings.store.nif_required')
+      : $('#nif').readOnly || isIdentifiedNif(nif) ? '' : FiscalAdminI18n.t('errors.taxpayer_nif_invalid')) && ok;
     ok = setFieldError($('#legal'), $('#legalError'), legal ? '' : FiscalAdminI18n.t('settings.store.name_required')) && ok;
+    ok = setFieldError($('#storeEmail'), $('#storeEmailError'), $('#storeEmail').checkValidity() ? '' : FiscalAdminI18n.t('settings.store.email_invalid')) && ok;
     ok = setFieldError($('#postal'), $('#postalError'), postal ? '' : FiscalAdminI18n.t('settings.store.postal_required')) && ok;
     return ok;
   }
@@ -3972,6 +3975,8 @@
       st = await j('PUT', '/local/v1/setup/taxpayer', {
         tax_registration_number: $('#nif').value.trim(),
         legal_name: $('#legal').value.trim(),
+        business_name: $('#tradeName').value.trim(),
+        email: $('#storeEmail').value.trim(),
         address_detail: $('#addr').value.trim(),
         city: $('#city').value.trim(),
         postal_code: $('#postal').value.trim(),
@@ -4348,7 +4353,11 @@
       const t = await j('GET', '/local/v1/setup/taxpayer');
       if (t && t.tax_registration_number) {
         $('#nif').value = t.tax_registration_number;
+        $('#nif').readOnly = t.nif_locked;
+        $('#nifLockedHint').classList.toggle('hidden', !t.nif_locked);
         $('#legal').value = t.legal_name || '';
+        $('#tradeName').value = t.business_name || '';
+        $('#storeEmail').value = t.email || '';
         $('#addr').value = t.address_detail || '';
         $('#city').value = t.city || '';
         $('#postal').value = t.postal_code || '';
@@ -5015,8 +5024,8 @@
     const setText = () => ORDER_TEXT_FIELDS.forEach((id, i) => { $('#' + id).value = f.text[i]; });
     setText();
     $('#invMovementPurpose').value = f.purpose;
-    setSelectValue($('#invPay'), f.pay);
     if (enabledManualDocTypes(setupStatusCache).includes(f.docType)) setSelectValue($('#docType'), f.docType);
+    if (paymentMethodsFor($('#docType').value).includes(f.pay)) setSelectValue($('#invPay'), f.pay); // the type decides the choices
     syncGrFieldsVisibility();
     setText(); // the type may have filled in the shop as recipient
     syncBuyerFields();
@@ -5197,7 +5206,7 @@
 
   function focusPayment() {
     const pay = $('#invPay');
-    if (document.activeElement === pay) setSelectValue(pay, PAYMENT_METHODS[(pay.selectedIndex + 1) % PAYMENT_METHODS.length]);
+    if (document.activeElement === pay) setSelectValue(pay, pay.options[(pay.selectedIndex + 1) % pay.options.length].value);
     pay.focus();
   }
 
@@ -5531,11 +5540,19 @@
     $('#cNif').value = c ? c.customer_tax_id : '';
     $('#cNif').readOnly = !!c;
     $('#cName').value = c && !customerNameMissing(c) ? c.company_name : '';
-    $('#cNif')._filled = null;
     writeAddress('cAddr', knownAddress(c));
     clearSAFTTextField(CUSTOMER_SAFT_FIELDS);
     $('#customerForm').classList.remove('hidden');
     $(c ? '#cName' : '#cNif').focus();
+  }
+
+  /** The new-customer form was given the NIF of a saved customer: goes on as an edit of that one. */
+  async function editSavedCustomer(nif) {
+    const data = await j('GET', buildCustomersQueryPath(nif, 1, CUSTOMER_LIST_PAGE_SIZE));
+    const c = (data.customers || []).find(x => x.customer_tax_id === nif);
+    if (!c || editingCustomer || cleanNif($('#cNif').value) !== nif) return;
+    openCustomerForm(c);
+    toast(FiscalAdminI18n.t('customers.toast.exists'), 'success');
   }
 
   /** ONLY reprint API path (list + detail + order buttons). */
@@ -6976,7 +6993,7 @@
     syncBuyerFields();
     if (link.correctsInvoiceId) {
       $('#invBusiness').checked = !!inv.buyer_is_business;
-      if (PAYMENT_METHODS.includes(inv.payment_method)) setSelectValue($('#invPay'), inv.payment_method);
+      if (paymentMethodsFor($('#docType').value).includes(inv.payment_method)) setSelectValue($('#invPay'), inv.payment_method);
     }
     renderOrderSource();
     saveOrderDraft();
@@ -7167,7 +7184,12 @@
     $('#invNif').addEventListener(ev, syncBuyerFields);
     $('#correctNif').addEventListener(ev, syncCorrectFields);
   });
-  bindCustomerNifAutofill($('#cNif'), $('#cName'), 'cAddr');
+  $('#cNif').addEventListener('change', () => {
+    const nif = cleanNif($('#cNif').value);
+    const err = customerNifInputError(nif);
+    if (err) toast(err, 'error');
+    else if (isIdentifiedNif(nif)) editSavedCustomer(nif).catch(reportError);
+  });
   bindSaleDocTypeSuggestion($('#docType'), $('#invNif'));
   $('#invPay').addEventListener('change', syncOrderPayment);
   $('#invCashPart').addEventListener('input', syncOrderPayment);
@@ -7225,15 +7247,15 @@
       }
       clearSAFTTextField(CUSTOMER_SAFT_FIELDS);
       try {
-        // The save replaces the whole record, so an edit sends back the fields this form does not show.
-        const { country, email } = editingCustomer || {};
         const { address_detail, city, postal_code } = readShipPoint('cAddr') || NO_ADDRESS;
         await j('POST', '/local/v1/customers', {
-          address_detail, city, postal_code, country, email,
+          address_detail, city, postal_code,
+          create: !editingCustomer,
           customer_tax_id: tax,
           company_name: $('#cName').value.trim()
         });
       } catch (er) {
+        if (er && er.error === 'customer_exists') return editSavedCustomer(cleanNif(tax));
         focusSAFTTextField(er, CUSTOMER_SAFT_FIELDS);
         throw er;
       }
@@ -7457,7 +7479,7 @@
 
   /** A person's NIF does not say whether they buy for business: they are asked (mirrors ptnif.IsPerson). */
   function syncBusinessChoice(id, docType, nif) {
-    const show = (docType === 'FT' || docType === 'FR') && isIdentifiedNif(nif) && /^[1-4]/.test(nifDigits(nif));
+    const show = (docType === 'FT' || docType === 'FR') && isIdentifiedNif(nif) && /^[1-4]/.test(cleanNif(nif));
     $('#' + id + 'Wrap').classList.toggle('hidden', !show);
     if (!show) $('#' + id).checked = false;
   }
@@ -7522,7 +7544,7 @@
       $('#invGrLinkPicker').innerHTML = '';
       return;
     }
-    const buyer = isIdentifiedNif($('#invNif').value) ? nifDigits($('#invNif').value) : '';
+    const buyer = isIdentifiedNif($('#invNif').value) ? cleanNif($('#invNif').value) : '';
     currentOrder.deliveryNotes = linkedDeliveryNotes().filter(n => (n.customer_tax_id || '') === buyer);
     renderGrLinks(buyer, null);
     if (!buyer) return;
@@ -7568,17 +7590,18 @@
         document_id: r.document_id, invoice_no: r.invoice_no, customer_tax_id: r.customer_tax_id || '',
         invoice_date: r.issued_at.length === 10 ? r.issued_at : FiscalUI.ymdInTimezone(new Date(r.issued_at), INVOICE_TZ)
       }]);
-      renderGrLinks(nifDigits($('#invNif').value), null);
+      renderGrLinks(cleanNif($('#invNif').value), null);
     });
     $('#invGrLinkWrap').addEventListener('click', (e) => {
       const btn = e.target && e.target.closest && e.target.closest('[data-gr-unlink]');
       if (!btn || !currentOrder) return;
       currentOrder.deliveryNotes = linkedDeliveryNotes().filter(n => n.document_id !== btn.dataset.grUnlink);
-      renderGrLinks(nifDigits($('#invNif').value), null);
+      renderGrLinks(cleanNif($('#invNif').value), null);
     });
     ['input', 'change'].forEach(ev => $('#invNif').addEventListener(ev, syncGrLinkPicker));
   }
   if ($('#docType')) {
+    $('#docType').addEventListener('change', fillOrderPayment);
     $('#docType').addEventListener('change', syncGrLinkPicker);
     $('#docType').addEventListener('change', syncGrFieldsVisibility);
     $('#docType').addEventListener('change', () => syncSupplyDate());

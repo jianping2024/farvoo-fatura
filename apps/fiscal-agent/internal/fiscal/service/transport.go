@@ -112,7 +112,7 @@ func (s *FiscalService) IssueTransportNote(ctx context.Context, req domain.Trans
 		if comm, err = s.communicateTransport(ctx, req.StoreID, "GT", req.Snapshot, shipFrom, shipTo, moveAt); err != nil {
 			return nil, err
 		}
-		params.ATDocCodeID, params.ExpectedSeq = comm.atRes.ATDocCodeID, comm.prep.Seq
+		params.ATDocCodeID, params.Communicated = comm.atRes.ATDocCodeID, comm.prep
 	}
 	rec, err := s.db.IssueGT(ctx, sig, params)
 	if errors.Is(err, store.ErrConflict) {

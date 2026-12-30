@@ -22,8 +22,10 @@ type LocalCustomerInput struct {
 	AddressDetail string
 	City          string
 	PostalCode    string
-	Country       string
-	Email         string
+	Country       *string // nil leaves it as it is; PT for a new customer
+	Email         *string // nil leaves it as it is
+
+	Create bool // a new customer: refuse a NIF that is saved already
 }
 
 // CustomerRow is a thin customer master row.
@@ -74,37 +76,38 @@ func (d *DB) UpsertLocalCustomer(in LocalCustomerInput) (*CustomerRow, error) {
 	if postal == "" {
 		postal = domain.Unknown
 	}
-	country := strings.TrimSpace(in.Country)
+	now := time.Now().UTC().Format(time.RFC3339)
+
+	var id, country, email string
+	err = d.SQL.QueryRow(`SELECT id, country, COALESCE(email,'') FROM customers WHERE customer_tax_id = ?`, tax).Scan(&id, &country, &email)
+	isNew := errors.Is(err, sql.ErrNoRows)
+	if err != nil && !isNew {
+		return nil, err
+	}
+	if !isNew && in.Create {
+		return nil, refusal.New(refusal.CustomerExists, "store: customer %s is saved already", tax)
+	}
+	if in.Country != nil {
+		country = strings.TrimSpace(*in.Country)
+	}
 	if country == "" {
 		country = "PT"
 	}
-	email := strings.ToLower(strings.TrimSpace(in.Email))
-	now := time.Now().UTC().Format(time.RFC3339)
-
-	var id string
-	err = d.SQL.QueryRow(`SELECT id FROM customers WHERE customer_tax_id = ?`, tax).Scan(&id)
-	if errors.Is(err, sql.ErrNoRows) {
+	if in.Email != nil {
+		email = strings.ToLower(strings.TrimSpace(*in.Email))
+	}
+	if isNew {
 		id = uuid.NewString()
 		_, err = d.SQL.Exec(`INSERT INTO customers (
 			id, customer_tax_id, company_name, address_detail, city, postal_code, country, email,
 			account_id, self_billing_indicator, completeness_status, created_at, updated_at
 		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Desconhecido', 0, 'LOCAL', ?, ?)`,
 			id, tax, name, addr, city, postal, country, nullStr(email), now, now)
-		if err != nil {
-			return nil, err
-		}
-		return &CustomerRow{
-			ID: id, CustomerTaxID: tax, CompanyName: name,
-			AddressDetail: addr, City: city, PostalCode: postal, Country: country,
-			Email: email, Completeness: "LOCAL",
-		}, nil
+	} else {
+		_, err = d.SQL.Exec(`UPDATE customers SET company_name = ?, address_detail = ?, city = ?,
+			postal_code = ?, country = ?, email = ?, completeness_status = 'LOCAL', updated_at = ? WHERE id = ?`,
+			name, addr, city, postal, country, nullStr(email), now, id)
 	}
-	if err != nil {
-		return nil, err
-	}
-	_, err = d.SQL.Exec(`UPDATE customers SET company_name = ?, address_detail = ?, city = ?,
-		postal_code = ?, country = ?, email = ?, completeness_status = 'LOCAL', updated_at = ? WHERE id = ?`,
-		name, addr, city, postal, country, nullStr(email), now, id)
 	if err != nil {
 		return nil, err
 	}

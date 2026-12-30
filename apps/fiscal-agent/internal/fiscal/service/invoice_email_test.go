@@ -46,7 +46,7 @@ func seedTestInvoiceForEmail(t *testing.T, db *store.DB, docID, docType, invoice
 	} else {
 		row, err := db.UpsertLocalCustomer(store.LocalCustomerInput{
 			CustomerTaxID: customerTaxID, CompanyName: "Cliente Lda",
-			AddressDetail: "Av. Liberdade 1", City: "Lisboa", PostalCode: "1250-001", Country: "PT",
+			AddressDetail: "Av. Liberdade 1", City: "Lisboa", PostalCode: "1250-001",
 		})
 		if err != nil {
 			t.Fatal(err)

@@ -83,6 +83,7 @@ GT ──(通常无)──► （调拨可永远无销售票）
 | **开具方法** | ① ACTIVE **FS** 系列。② 账单同步 / 手工默认多为 FS；超过法定限额时签发路径改开 FT（`domain.ApplyFSLimit`，见下行）。③ **不可**经账单同步选 FR。④ 签发 → 打印。⑤ Admin 软推荐**只升不降**：填有效 NIF 时 FS → FT，付款方式不影响；从不把已选的 FT 降回 FS，也不改 FR / PF / GR / GT。 |
 | **限额** | CIVA art. 40 n.º 1，按折后**不含 IVA** 的合计（Ofício-Circulado 30141/2013）：零售店（`fiscal_profile = retail`）卖货物、客人没给 NIF → €1000；其他（餐馆、服务、给了 NIF、业态未知）→ €100。法定值，不是门店设置。 |
 | **NIF** | **可选**；空 → 散客 `999999990` / Consumidor Final。 |
+| **付款** | 当场付清，**不可**挂账 `ACCOUNT`（`domain.CanBeOnAccount`：只有 FT 可以）。 |
 | **不可当** | 运输单；P0 不做「FS 兼 GT」。 |
 | **可被** | NC / ND；**不可**开 RG（P0 RG 仅 FT）。 |
 | **权威** | [`fiscal-m6-fs-fr-nd.zh.md`](fiscal-m6-fs-fr-nd.zh.md) |
@@ -96,6 +97,7 @@ GT ──(通常无)──► （调拨可永远无销售票）
 | **用途** | 开票同时证明已收讫（销售发票 + 收据语义）。 |
 | **当事人** | **本店 → 购方客户**。 |
 | **开具方法** | ① ACTIVE **FR** 系列（可选注册；不挡 `ready_to_issue`）。② **仅手工 / Local API** 选 FR；账单同步 **拒绝** FR。③ 签发同 `IssueDocument`。 |
+| **付款** | 本身就是收款证明，**不可**挂账 `ACCOUNT`；要挂账开 FT。 |
 | **NIF** | 与手工销售票同规则。 |
 | **可被** | NC / ND；不可 RG。 |
 | **权威** | [`fiscal-m6-fs-fr-nd.zh.md`](fiscal-m6-fs-fr-nd.zh.md) |

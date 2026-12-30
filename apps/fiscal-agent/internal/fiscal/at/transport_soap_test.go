@@ -12,7 +12,7 @@ func sampleTransportDoc() TransportDocument {
 		Username: "519655290/1", Password: "s3cret",
 		TaxRegistrationNumber: "519655290", CompanyName: "FAINA VAIDOSA LDA",
 		CompanyAddress: TransportAddress{Detail: "Rua 1", City: "Lisboa", PostalCode: "1000-001"},
-		DocumentNumber: "GR GR2026T01/1", ATCUD: "AAJFJ48HR6-1", MovementType: "GR", MovementStartTime: "2026-11-02T15:00:00",
+		DocumentNumber: "GR GR2026T01/1", ATCUD: "AAJFJ48HR6-1", MovementType: "GR", MovementDate: "2026-10-31", MovementStartTime: "2026-11-02T15:00:00",
 		CustomerTaxID: "509442013", CustomerName: "Cliente <GR>",
 		ShipFrom: TransportAddress{Detail: "Rua A 1", City: "Lisboa", PostalCode: "1000-001"},
 		ShipTo:   TransportAddress{Detail: "Rua B 2", City: "Porto", PostalCode: "4000-123"},
@@ -28,7 +28,7 @@ func TestBuildTransportBody(t *testing.T) {
 	for _, want := range []string{
 		`<tns:envioDocumentoTransporteRequestElem xmlns:tns="https://servicos.portaldasfinancas.gov.pt/sgdtws/documentosTransporte/">`,
 		`<TaxRegistrationNumber>519655290</TaxRegistrationNumber><CompanyName>FAINA VAIDOSA LDA</CompanyName>`,
-		`<DocumentNumber>GR GR2026T01/1</DocumentNumber><ATCUD>AAJFJ48HR6-1</ATCUD><MovementStatus>N</MovementStatus><MovementDate>2026-11-02</MovementDate><MovementType>GR</MovementType><CustomerTaxID>509442013</CustomerTaxID>`,
+		`<DocumentNumber>GR GR2026T01/1</DocumentNumber><ATCUD>AAJFJ48HR6-1</ATCUD><MovementStatus>N</MovementStatus><MovementDate>2026-10-31</MovementDate><MovementType>GR</MovementType><CustomerTaxID>509442013</CustomerTaxID>`,
 		`<CustomerName>Cliente &lt;GR&gt;</CustomerName>`,
 		`<AddressTo><Addressdetail>Rua B 2</Addressdetail><City>Porto</City><PostalCode>4000-123</PostalCode><Country>PT</Country></AddressTo>`,
 		`<AddressFrom><Addressdetail>Rua A 1</Addressdetail><City>Lisboa</City><PostalCode>1000-001</PostalCode><Country>PT</Country></AddressFrom><MovementStartTime>2026-11-02T15:00:00</MovementStartTime>`,
@@ -42,6 +42,7 @@ func TestBuildTransportBody(t *testing.T) {
 		func(d *TransportDocument) { d.DocumentNumber = "GR/req-123" }, // old provisional form
 		func(d *TransportDocument) { d.TaxRegistrationNumber = "1234" },
 		func(d *TransportDocument) { d.MovementStartTime = "2026-11-02T15:00:00Z" },
+		func(d *TransportDocument) { d.MovementDate = "" },
 		func(d *TransportDocument) { d.Lines = nil },
 	} {
 		d := sampleTransportDoc()

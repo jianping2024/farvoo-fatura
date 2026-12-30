@@ -2,6 +2,7 @@ package main
 
 import (
 	"path/filepath"
+	"reflect"
 	"testing"
 	"time"
 )
@@ -93,43 +94,62 @@ func TestDeviceIDForPairingCreatesIDWhenMissing(t *testing.T) {
 	}
 }
 
-func TestShouldKeepStationPrinters_sameRestaurant(t *testing.T) {
-	prev := &config{
-		RestaurantID:    "11111111-1111-4111-8111-111111111111",
-		StationPrinters: map[string]string{"kitchen": "tcp:10.0.0.1:9100"},
+// Pairing writes its own fields and leaves every other setting of this PC alone, whichever are added later.
+func TestPairingKeepsEveryOtherSetting(t *testing.T) {
+	saved := &config{}
+	v := reflect.ValueOf(saved).Elem()
+	for i := range v.NumField() {
+		switch f := v.Field(i); f.Kind() {
+		case reflect.String:
+			f.SetString("saved")
+		case reflect.Bool:
+			f.SetBool(true)
+		case reflect.Int:
+			f.SetInt(5)
+		case reflect.Map:
+			f.Set(reflect.ValueOf(map[string]string{"kitchen": "tcp:10.0.0.1:9100"}))
+		case reflect.Pointer:
+			f.Set(reflect.New(f.Type().Elem()))
+		default:
+			t.Fatalf("%s: teach this test the kind %s", v.Type().Field(i).Name, f.Kind())
+		}
 	}
-	next := &config{RestaurantID: "11111111-1111-4111-8111-111111111111"}
-	if !shouldKeepStationPrinters(prev, next) {
-		t.Fatal("expected to keep mappings on same-restaurant re-pair")
+	path := filepath.Join(t.TempDir(), "config.json")
+	if err := saveConfig(path, saved); err != nil {
+		t.Fatal(err)
+	}
+	ofRestaurant := map[string]bool{"StationPrinters": true, "Schedule": true, "Poll": true}
+	for _, restaurant := range []string{"saved", "another"} {
+		p := pairing{RestaurantID: restaurant}
+		pv := reflect.ValueOf(&p).Elem()
+		for i := range pv.NumField() {
+			if pv.Type().Field(i).Name != "RestaurantID" {
+				pv.Field(i).SetString("paired")
+			}
+		}
+		got := reflect.ValueOf(pairedConfig(path, p)).Elem()
+		for i := range got.NumField() {
+			name := got.Type().Field(i).Name
+			want := v.Field(i).Interface()
+			if f := pv.FieldByName(name); f.IsValid() {
+				want = f.Interface()
+			} else if ofRestaurant[name] && restaurant == "another" {
+				want = reflect.Zero(got.Field(i).Type()).Interface()
+			}
+			if !reflect.DeepEqual(got.Field(i).Interface(), want) {
+				t.Errorf("restaurant %q: %s = %v, want %v", restaurant, name, got.Field(i).Interface(), want)
+			}
+		}
 	}
 }
 
-func TestShouldKeepStationPrinters_restaurantTransfer(t *testing.T) {
-	prev := &config{
-		RestaurantID:    "11111111-1111-4111-8111-111111111111",
-		StationPrinters: map[string]string{"kitchen": "tcp:10.0.0.1:9100"},
-	}
-	next := &config{RestaurantID: "22222222-2222-4222-8222-222222222222"}
-	if shouldKeepStationPrinters(prev, next) {
-		t.Fatal("expected to drop mappings on restaurant transfer")
-	}
-}
-
-func TestMergePairConfig_clearsStationPrintersOnTransfer(t *testing.T) {
-	prev := &config{
-		RestaurantID:    "11111111-1111-4111-8111-111111111111",
-		StationPrinters: map[string]string{"kitchen": "tcp:10.0.0.1:9100"},
-		UILocale:        "zh",
-	}
-	next := &config{
-		RestaurantID: "22222222-2222-4222-8222-222222222222",
-		AgentJWT:     "jwt",
-	}
-	mergePairConfig(prev, next)
-	if next.StationPrinters != nil {
-		t.Fatalf("expected nil StationPrinters after transfer, got %v", next.StationPrinters)
-	}
-	if next.UILocale != "zh" {
-		t.Fatalf("expected ui locale preserved, got %q", next.UILocale)
+func TestSameRestaurant(t *testing.T) {
+	for _, c := range []struct {
+		saved, paired string
+		want          bool
+	}{{"a", "a", true}, {"a", "b", false}, {"a", "", false}, {"", "b", true}} {
+		if got := sameRestaurant(c.saved, c.paired); got != c.want {
+			t.Errorf("sameRestaurant(%q, %q) = %v", c.saved, c.paired, got)
+		}
 	}
 }

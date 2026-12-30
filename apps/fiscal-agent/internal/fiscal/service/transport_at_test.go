@@ -410,3 +410,72 @@ func TestAnnulDeliveryNote_PastOrRejectedDoesNotChangeLocal(t *testing.T) {
 		t.Fatalf("status after AT reject: %s %v", status, err)
 	}
 }
+
+// AT's MovementDate is the day the document was issued (manual 1.8 "Data de emissão"), not the day the
+// goods leave; the annulment repeats it.
+func TestTransport_ATGetsTheIssueDate(t *testing.T) {
+	svc, db, ct := transportFixture(t)
+	if err := db.UpsertActiveSeries("store-demo-001", "GT", "GT2026T02", "AAJFJB8H9C", 2026); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	start := time.Now().AddDate(0, 0, 3)
+	gr := grRequest("gr-later")
+	gr.MovementStartAt = start.UTC().Format(time.RFC3339)
+	issuedGR, err := svc.IssueDeliveryNote(ctx, gr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	issuedGT, err := svc.IssueTransportNote(ctx, domain.TransportNoteRequest{
+		StoreID: gr.StoreID, RequestID: "gt-later", OperatorID: gr.OperatorID,
+		FiscalTerminalID: gr.FiscalTerminalID, FiscalTerminalLabel: gr.FiscalTerminalLabel, Snapshot: gr.Snapshot,
+		MovementPurpose: domain.MovementPurposeCustomer, MovementStartAt: gr.MovementStartAt, RecipientIsVATPayer: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = svc.AnnulDeliveryNote(ctx, domain.AnnulDeliveryNoteRequest{
+		RequestID: "a-gr", DocumentID: issuedGR.DocumentID, OperatorID: gr.OperatorID, Reason: "Engano"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = svc.AnnulTransportNote(ctx, domain.AnnulTransportNoteRequest{
+		RequestID: "a-gt", DocumentID: issuedGT.DocumentID, OperatorID: gr.OperatorID, Reason: "Engano"}); err != nil {
+		t.Fatal(err)
+	}
+	if len(ct.docs) != 4 {
+		t.Fatalf("AT calls: %d", len(ct.docs))
+	}
+	lisbon, err := time.LoadLocation("Europe/Lisbon")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range ct.docs {
+		var signed string
+		if err := db.SQL.QueryRow(`SELECT invoice_date FROM invoices WHERE invoice_no = ?`, d.DocumentNumber).Scan(&signed); err != nil {
+			t.Fatal(err)
+		}
+		if d.MovementDate != signed || !strings.HasPrefix(d.MovementStartTime, start.In(lisbon).Format(time.DateOnly)) {
+			t.Fatalf("%s %s: AT date %s, signed %s, start %s", d.DocumentNumber, d.MovementStatus, d.MovementDate, signed, d.MovementStartTime)
+		}
+	}
+}
+
+// A sale issued while AT answers must not stop the transport document AT already knows.
+func TestTransport_SaleWhileATAnswers(t *testing.T) {
+	svc, db, ct := transportFixture(t)
+	ct.before = func() {
+		snap, err := catalog.BuildManualSaleSnapshot(db, catalog.ManualIssueInput{RequestID: "ft-between", DocumentType: "FT", PaymentMethod: "CASH",
+			Lines: []catalog.ManualLineInput{{DisplayName: "Item", SaftName: "Item", UnitPriceGross: "12.30", VATRatePercent: "23", Quantity: "1"}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(1100 * time.Millisecond) // the sale is a second later than the number told to AT
+		if _, err = svc.IssueDocument(context.Background(), domain.IssueRequest{RequestID: "ft-between", OperatorID: "op-demo-cashier",
+			FiscalTerminalID: domain.LoopbackFiscalTerminalID, FiscalTerminalLabel: "127.0.0.1", Snapshot: snap}, domain.DocumentFT); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := svc.IssueDeliveryNote(context.Background(), grRequest("gr-between")); err != nil {
+		t.Fatal(err)
+	}
+}

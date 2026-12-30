@@ -27,7 +27,7 @@ func newUUID() string {
 	return h[0:8] + "-" + h[8:12] + "-" + h[12:16] + "-" + h[16:20] + "-" + h[20:32]
 }
 
-func claim(apiBase, code, deviceID string) (*config, error) {
+func claim(apiBase, code, deviceID string) (*pairing, error) {
 	bodyMap := map[string]string{
 		"code":      code,
 		"device_id": deviceID,
@@ -68,7 +68,7 @@ func claim(apiBase, code, deviceID string) (*config, error) {
 	if out.AgentJWT == "" {
 		return nil, &cloudHTTPError{Status: res.StatusCode, Body: "missing agentjwt"}
 	}
-	cfg := &config{
+	return &pairing{
 		APIBase:      strings.TrimRight(strings.TrimSpace(apiBase), "/"),
 		AgentJWT:     out.AgentJWT,
 		DeviceID:     deviceID,
@@ -78,9 +78,7 @@ func claim(apiBase, code, deviceID string) (*config, error) {
 		AccessToken:  out.AccessToken,
 		RefreshToken: out.RefreshToken,
 		AnonKey:      out.AnonKey,
-	}
-	_ = alignSupabaseURLWithAPIBase(cfg)
-	return cfg, nil
+	}, nil
 }
 
 type printJob struct {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"farvoo-fiscal-agent/internal/fiscal/compliance"
 	"farvoo-fiscal-agent/internal/fiscal/domain"
@@ -48,7 +49,7 @@ func (s *FiscalService) ListInvoices(q store.InvoiceListQuery) (*store.InvoiceLi
 // Empty NIF → none; an invalid NIF is a validation error.
 func (s *FiscalService) ListLinkableDeliveryNotes(customerNIF string) ([]store.InvoiceListItem, error) {
 	nif := ""
-	if ptnif.Digits(customerNIF) != "" {
+	if strings.TrimSpace(customerNIF) != "" {
 		var err error
 		if nif, err = ptnif.NormalizeBuyer(customerNIF); err != nil {
 			return nil, err

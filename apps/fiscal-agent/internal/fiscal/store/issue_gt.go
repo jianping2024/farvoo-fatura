@@ -39,7 +39,7 @@ type IssueGTParams struct {
 	MovementStartAt     string
 	RecipientIsVATPayer bool
 	ATDocCodeID         string           // required; from TransportClient
-	ExpectedSeq         int64            // number communicated to AT (PrepareTransport); 0 = unchecked (tests)
+	Communicated        *TransportPrep   // what AT was told: the document keeps its number and day; nil = AT was not told
 	Recovery            *domain.Recovery // set: the document was first issued elsewhere
 	NowUTC              time.Time
 }
@@ -86,12 +86,9 @@ func (d *DB) IssueGT(ctx context.Context, signer Signer, p IssueGTParams) (*Issu
 		return rec, nil
 	}
 
-	h, err := d.openDocument(tx, p.StoreID, "GT", p.NowUTC, p.Recovery)
+	h, err := d.openTransport(tx, p.StoreID, "GT", p.NowUTC, p.Recovery, p.Communicated)
 	if err != nil {
 		return nil, err
-	}
-	if p.ExpectedSeq != 0 && h.seq != p.ExpectedSeq {
-		return nil, fmt.Errorf("%w: AT got %d, next is %d", ErrTransportSeqMoved, p.ExpectedSeq, h.seq)
 	}
 
 	lines, total, err := buildLines(p.Snapshot.Lines)

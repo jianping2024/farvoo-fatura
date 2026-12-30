@@ -3,6 +3,9 @@ package main
 import (
 	_ "embed"
 	"net/http"
+	"strings"
+
+	"farvoo-fiscal-agent/internal/fiscal/bootstrap"
 )
 
 //go:embed wizard_ui_shared.js
@@ -14,8 +17,9 @@ func registerWizardUISharedRoute(mux *http.ServeMux) {
 		w.Header().Set("Cache-Control", "no-cache")
 		_, _ = w.Write(wizardUISharedJS)
 	})
+	bootstrap.RegisterSelectUI(mux)
 }
 
 func isWizardStaticPath(path string) bool {
-	return path == "/wizard-ui-shared.js"
+	return path == "/wizard-ui-shared.js" || strings.HasPrefix(path, "/fiscal-ui/")
 }

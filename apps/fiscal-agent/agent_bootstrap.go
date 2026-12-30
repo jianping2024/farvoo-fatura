@@ -36,10 +36,11 @@ func initAgentSession(runCtx context.Context, args []string) (*agentSession, boo
 	if err != nil || cfg.AgentJWT == "" {
 		if *code != "" {
 			deviceID := deviceIDForPairing(path)
-			cfg, err = claim(*apiBase, strings.TrimSpace(*code), deviceID)
+			paired, err := claim(*apiBase, strings.TrimSpace(*code), deviceID)
 			if err != nil {
 				return nil, *showConsole, err
 			}
+			cfg = pairedConfig(path, *paired)
 			if dp := strings.TrimSpace(*defaultPrinter); dp != "" {
 				cfg.DefaultPrinter = dp
 				cfg.PrinterHost = dp

@@ -3,12 +3,13 @@ package store
 import "testing"
 
 // A NIF saved under the walk-in name before domain.BuyerName: migration 025 turns it into
-// "name missing" (stored as the NIF), and the list has every field an edit must send back.
+// "name missing" (stored as the NIF), and the list has the fields a customer keeps.
 func TestMigrate025ClearsPlaceholderCustomerNames(t *testing.T) {
 	db := openTestDB(t)
+	email := "a@example.com"
 	for _, c := range [][2]string{{"517535009", "Farvoo Lda"}, {"509442013", "x"}} {
 		if _, err := db.UpsertLocalCustomer(LocalCustomerInput{
-			CustomerTaxID: c[0], CompanyName: c[1], City: "Lisboa", Email: "a@example.com",
+			CustomerTaxID: c[0], CompanyName: c[1], City: "Lisboa", Email: &email,
 		}); err != nil {
 			t.Fatal(err)
 		}
