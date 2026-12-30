@@ -329,17 +329,18 @@ func registerPairWizardRoute(mux *http.ServeMux, configPath string, cfg **config
 		}
 
 		deviceID := deviceIDForPairing(configPath)
-		next, err := claim(apiBase, code, deviceID)
+		paired, err := claim(apiBase, code, deviceID)
 		if err != nil {
 			writeWizardError(w, nil, http.StatusBadRequest, claimErrorCode(err), err)
 			return
 		}
-		if err := savePairConfig(configPath, next); err != nil {
+		next := pairedConfig(configPath, *paired)
+		if err := saveConfig(configPath, next); err != nil {
 			writeWizardError(w, nil, http.StatusInternalServerError, wizConfigSaveFailed, err)
 			return
 		}
 		if cfg != nil {
-			*cfg = reloadConfig(configPath, next)
+			*cfg = next
 		}
 		agentLogLocale(localeFromConfigPath(configPath), "log_pair_ok")
 		writePairJSON(w, http.StatusOK, map[string]string{"status": "ok"})

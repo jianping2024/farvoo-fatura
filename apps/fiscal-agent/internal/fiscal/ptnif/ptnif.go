@@ -13,28 +13,28 @@ const FinalConsumer = "999999990"
 // FinalConsumerName is the walk-in buyer name paired with FinalConsumer on sales invoices.
 const FinalConsumerName = "Consumidor Final"
 
-// Digits keeps at most 9 decimal digits.
-func Digits(raw string) string {
-	var b strings.Builder
-	for _, r := range raw {
-		if unicode.IsDigit(r) {
-			b.WriteRune(r)
-			if b.Len() == 9 {
-				break
-			}
+// Clean takes out the separators people type or paste (spaces, dots, hyphens) and nothing else: a letter
+// or an extra digit means another number, often a foreign one, and must be refused, not cut off.
+func Clean(raw string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsSpace(r) || r == '.' || r == '-' {
+			return -1
 		}
-	}
-	return b.String()
+		return r
+	}, raw)
 }
 
-// Valid reports whether nif passes Portuguese Mod-11 (or is FinalConsumer).
+func nineDigits(nif string) bool {
+	return len(nif) == 9 && strings.Trim(nif, "0123456789") == ""
+}
+
+// Valid reports whether nif is 9 digits that pass Portuguese Mod-11 (or FinalConsumer).
 // Empty is invalid here — callers treat empty as “use final consumer” separately.
 func Valid(nif string) bool {
-	nif = Digits(nif)
 	if nif == FinalConsumer {
 		return true
 	}
-	if len(nif) != 9 || nif[0] == '0' {
+	if !nineDigits(nif) || nif[0] == '0' {
 		return false
 	}
 	sum := 0
@@ -51,11 +51,11 @@ func Valid(nif string) bool {
 // NormalizeBuyer validates a non-empty buyer NIF.
 // Returns canonical 9 digits or a clear error (Chinese).
 func NormalizeBuyer(raw string) (string, error) {
-	nif := Digits(raw)
+	nif := Clean(raw)
 	if nif == "" {
 		return "", refusal.New(refusal.CustomerNIFInvalid, "购方 NIF 无效")
 	}
-	if len(nif) != 9 {
+	if !nineDigits(nif) {
 		return "", refusal.New(refusal.CustomerNIFInvalid, "购方 NIF「%s」须为 9 位数字", strings.TrimSpace(raw))
 	}
 	if !Valid(nif) {

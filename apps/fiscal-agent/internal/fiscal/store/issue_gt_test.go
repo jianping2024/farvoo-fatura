@@ -55,7 +55,7 @@ func TestIssueGT_Annul(t *testing.T) {
 		FiscalTerminalID: domain.LoopbackFiscalTerminalID, FiscalTerminalLabel: "127.0.0.1",
 		MovementPurpose: domain.MovementPurposeTransfer,
 		ShipFrom:        testShipFrom, ShipTo: testShipTo, MovementStartAt: moveAt,
-		RecipientIsVATPayer: true, ATDocCodeID: "MOCKABCD1234",
+		RecipientIsVATPayer: true,
 		NowUTC: time.Date(2026, 10, 15, 12, 0, 0, 0, time.UTC),
 		Snapshot: domain.SaleSnapshot{
 			SourceSystem: "manual", SourceSaleID: "gt-sale-1", ScopeType: "manual", ScopeID: "gt-sale-1",
@@ -72,6 +72,9 @@ func TestIssueGT_Annul(t *testing.T) {
 	}
 	rec, err := db.IssueGT(context.Background(), sig, gtParams)
 	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.ConfirmMovement(rec.DocumentID, "MOCKABCD1234"); err != nil {
 		t.Fatal(err)
 	}
 	if rec.DocumentType != domain.DocumentGT || rec.DocumentStatus != domain.WorkStatusNormal {
@@ -107,7 +110,7 @@ func TestIssueGT_Annul(t *testing.T) {
 		FiscalTerminalID: domain.LoopbackFiscalTerminalID, FiscalTerminalLabel: "127.0.0.1",
 		MovementPurpose: domain.MovementPurposeCustomer,
 		ShipFrom:        testShipFrom, ShipTo: testShipTo, MovementStartAt: moveAt,
-		RecipientIsVATPayer: true, ATDocCodeID: "MOCK2",
+		RecipientIsVATPayer: true,
 		NowUTC: time.Date(2026, 10, 15, 12, 30, 0, 0, time.UTC),
 		Snapshot: domain.SaleSnapshot{
 			SourceSystem: "manual", SourceSaleID: "gt-sale-2", ScopeType: "manual", ScopeID: "gt-sale-2",

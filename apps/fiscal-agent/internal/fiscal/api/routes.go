@@ -312,6 +312,9 @@ func registerFiscalRoutes(mux *http.ServeMux, deps HandlerDeps) {
 	mux.HandleFunc("POST /local/v1/fiscal-documents/{documentId}/annul", g(func(w http.ResponseWriter, r *http.Request) {
 		handleAnnulDocument(w, r, deps)
 	}))
+	mux.HandleFunc("POST /local/v1/fiscal-documents/{documentId}/at-report", g(func(w http.ResponseWriter, r *http.Request) {
+		handleMovementAT(w, r, deps)
+	}))
 	mux.HandleFunc("POST /local/v1/saft/exports", g(func(w http.ResponseWriter, r *http.Request) {
 		handleExportSAFT(w, r, deps)
 	}))
@@ -554,11 +557,19 @@ func handleGetTaxpayer(w http.ResponseWriter, r *http.Request, deps HandlerDeps)
 		writeErr(w, http.StatusInternalServerError, "internal_error", err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, store.TaxpayerInput{
+	locked, err := deps.Fiscal.DB().StoreNIFLocked(storeID)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "internal_error", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, struct {
+		store.TaxpayerInput
+		NIFLocked bool `json:"nif_locked"`
+	}{store.TaxpayerInput{
 		StoreID: t.StoreID, TaxRegistrationNumber: t.TaxRegistrationNumber, LegalName: t.LegalName,
 		BusinessName: t.BusinessName, AddressDetail: t.AddressDetail, City: t.City, PostalCode: t.PostalCode,
 		Country: t.Country, Timezone: t.Timezone, Email: t.Email,
-	})
+	}, locked})
 }
 
 // handleGetATCredentials returns the saved AT username only — the password is never returned.

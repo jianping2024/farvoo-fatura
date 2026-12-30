@@ -16,17 +16,29 @@ func ClonePayloadForReprint(originalJSON []byte) (payloadJSON []byte, payloadHas
 		return nil, "", fmt.Errorf("print: reprint unmarshal: %w", err)
 	}
 	p.PrintPurpose = string(domain.PrintReprint)
+	return sealPayload(&p)
+}
+
+// WithATDocCode puts the code AT gave on the copy that waited for it.
+func WithATDocCode(heldJSON []byte, code string) (payloadJSON []byte, payloadHash string, err error) {
+	var p Payload
+	if err := json.Unmarshal(heldJSON, &p); err != nil {
+		return nil, "", fmt.Errorf("print: held payload: %w", err)
+	}
+	p.Transport.ATDocCodeID = code
+	return sealPayload(&p)
+}
+
+func sealPayload(p *Payload) (payloadJSON []byte, payloadHash string, err error) {
 	p.PayloadHash = ""
-	raw, err := json.Marshal(&p)
+	raw, err := json.Marshal(p)
 	if err != nil {
 		return nil, "", err
 	}
 	sum := sha256.Sum256(raw)
-	payloadHash = hex.EncodeToString(sum[:])
-	p.PayloadHash = payloadHash
-	raw, err = json.Marshal(&p)
-	if err != nil {
+	p.PayloadHash = hex.EncodeToString(sum[:])
+	if raw, err = json.Marshal(p); err != nil {
 		return nil, "", err
 	}
-	return raw, payloadHash, nil
+	return raw, p.PayloadHash, nil
 }

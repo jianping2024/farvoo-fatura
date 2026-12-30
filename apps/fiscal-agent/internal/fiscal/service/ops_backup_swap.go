@@ -49,7 +49,7 @@ func (s *FiscalService) VerifySeriesIntegrity(blockOnFail, healOnPass bool, oper
 // PrepareMachineSwap gives up the signing key and then makes the last backup (D6.4). In that order the
 // backup holds every document this PC will ever issue, so the new PC may go on with the same series.
 func (s *FiscalService) PrepareMachineSwap(doBackup bool, operatorID string) (*store.BackupFile, error) {
-	// A GR or GT may be waiting for AT with the next number.
+	// An answer of AT on its way has to be in the backup; what is still open the new PC reports.
 	s.transportMu.Lock()
 	defer s.transportMu.Unlock()
 	if err := s.db.ClearLocalActivation(); err != nil {

@@ -56,14 +56,15 @@ func (d *DB) CreateReprintPrintJob(invoiceID, operatorID, stationID string) (*Re
 // reprintInTx queues the copy inside the caller's transaction and returns the job id.
 func reprintInTx(tx *sql.Tx, invoiceID, operatorID, stationID string) (string, error) {
 	var docStatus, docType string
-	err := tx.QueryRow(`SELECT document_status, document_type FROM invoices WHERE id = ?`, invoiceID).Scan(&docStatus, &docType)
+	var settled bool
+	err := tx.QueryRow(`SELECT document_status, document_type, `+movementSettled+` FROM invoices i WHERE id = ?`, invoiceID).Scan(&docStatus, &docType, &settled)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", ErrNotFound
 	}
 	if err != nil {
 		return "", err
 	}
-	if !domain.IsReprintableDocument(docType, docStatus) {
+	if !settled || !domain.IsReprintableDocument(docType, docStatus) {
 		return "", ErrReprintNotAllowed
 	}
 

@@ -192,8 +192,9 @@ func handleUpsertCustomer(w http.ResponseWriter, r *http.Request, deps HandlerDe
 		AddressDetail string `json:"address_detail"`
 		City          string `json:"city"`
 		PostalCode    string `json:"postal_code"`
-		Country       string `json:"country"`
-		Email         string `json:"email"`
+		Country       *string `json:"country"`
+		Email         *string `json:"email"`
+		Create        bool    `json:"create"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeErr(w, http.StatusBadRequest, "bad_json", err.Error())
@@ -202,7 +203,7 @@ func handleUpsertCustomer(w http.ResponseWriter, r *http.Request, deps HandlerDe
 	row, err := deps.Fiscal.UpsertLocalCustomer(store.LocalCustomerInput{
 		CustomerTaxID: body.CustomerTaxID, CompanyName: body.CompanyName,
 		AddressDetail: body.AddressDetail, City: body.City, PostalCode: body.PostalCode, Country: body.Country,
-		Email: body.Email,
+		Email: body.Email, Create: body.Create,
 	})
 	if err != nil {
 		writeCoded(w, err)
@@ -303,6 +304,8 @@ func handleIssueManualFT(w http.ResponseWriter, r *http.Request, deps HandlerDep
 		"print_status":    res.PrintStatus,
 		"issued_at":       res.IssuedAt.UTC().Format(time.RFC3339),
 		"idempotent_hit":  res.IdempotentHit,
+		"at_status":       res.ATStatus,
+		"at_message":      res.ATMessage,
 
 		"buyer_details_missing": res.BuyerDetailsMissing,
 	})

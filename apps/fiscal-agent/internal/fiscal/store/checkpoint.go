@@ -27,8 +27,8 @@ type Checkpoint struct {
 }
 
 const (
-	checkpointVersion = 4
-	digestVersion     = 3 // first checkpoint version with today's signedDocuments: older digests cannot be compared
+	checkpointVersion = 5
+	digestVersion     = 5 // first checkpoint version with today's signedDocuments: older digests cannot be compared
 	annulmentVersion  = 4 // first one whose Annulled holds only what this program annulled
 )
 

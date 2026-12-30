@@ -24,6 +24,7 @@ var OwnerVisibleActions = map[string]bool{
 	"CLOCK_CONFIRM":       true,
 	"SERIES_CLOSE":        true,
 	"DOCUMENT_RECOVER":    true,
+	"AT_CODE_ENTERED":     true,
 }
 
 // ownerActionOrder is the ONLY stable ordering for SQL IN and dropdowns.
@@ -31,7 +32,7 @@ var ownerActionOrder = []string{
 	"LOGIN", "LOGIN_FAILED", "LOGOUT", "PIN_CHANGE", "PIN_RESET",
 	"OPERATOR_ACTIVATE", "OPERATOR_DEACTIVATE", "EXPORT_SAFT",
 	"SALE_ANNUL", "SALE_CORRECT", "DOCUMENT_ANNUL", "CLOCK_CONFIRM",
-	"SERIES_CLOSE", "DOCUMENT_RECOVER",
+	"SERIES_CLOSE", "DOCUMENT_RECOVER", "AT_CODE_ENTERED",
 }
 
 // OwnerActionList returns owner-visible actions in stable order.

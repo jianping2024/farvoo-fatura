@@ -333,12 +333,12 @@ apps/fiscal-agent/internal/fiscal/at/
 
 | 项 | 定法 |
 |----|------|
-| 单据号 | **真实号**：`PrepareTransport` 读下一号（如 `GR GR2026T02/1`）+ ATCUD → AT → `IssueGR/IssueGT(ExpectedSeq)`；号变动 → `ErrTransportSeqMoved` 失败关闭。`transportMu` 串行（Agent 单进程独占 DB） |
-| 幂等 | 同 `request_id` 已签发 → 直接返回，**不再**通信 AT |
+| 单据号 | **真实号**：先 `IssueGR/IssueGT` 存单，再用存下的单号 + ATCUD 上报，见 [`2026-12-30-transport-offline.md`](test-scenarios/2026-12-30-transport-offline.md)。`MovementDate` = 单据的开单日期（手册 1.8「Data de emissão」），不是起运日；重报、作废都用原开单日期（改了会被 -16 拒绝） |
+| 幂等 | 同 `request_id` 已签发 → 返回同一张；AT 还没确认的会再报一次 |
 | 地址 | `domain.Address` 结构化贯穿 API / DB（迁移 017）/ 打印 / SAF-T / AT；不做文本解析。省略装货地＝门店地址，省略卸货地＝客户地址；三者 `ValidatePT` 在 service 统一校验（mock 同 live） |
 | ATCUD | 报文带 `<ATCUD>`（现行 AT schema；镜像 WSDL 无此字段，缺则 AT 告警） |
-| 错误 | `at.ErrTransportInvalid`（本地拦截）/ `ErrTransportUnavailable`（网络、认证、配置，可重试）/ `ErrTransportRejected`（AT 拒绝；服务码 `at_transport_rejected`，`message` 仅为 AT `ReturnMessage`，Admin 显示「税务局（AT）拒绝，单据状态未变：<原文>」；ReturnCode `-3` → `at_number_taken`，`-100` → `movement_start_past`）；SOAP fault 与 ReturnCode 统一在 `at/errors.go`：先按**来源**分类（fault `<detail>` 命名空间为 `http://autenticacao.portaldasfinancas.gov.pt/…` 的认证层 fault 一律 unavailable，如 2026-11-02 AT 凭证后端返回 HTML 时的 33「mismatched tag, expected hr」），服务层 fault 再查码表（1199、118 → unavailable；33 schema → rejected）；ReturnCode 54 缺 WDT → rejected |
-| 对账 | AT 已登记但本地落库失败 → `audit_log` `at_transport_unsaved`（单号 + ATDocCodeID）并报错 |
+| 错误 | `at.ErrTransportInvalid`（本地拦截）/ `ErrTransportUnavailable`（网络、认证、配置，可重试）/ `ErrTransportRejected`（AT 拒绝；服务码 `at_transport_rejected`，`message` 仅为 AT `ReturnMessage`，ReturnCode `-3` → `at_number_taken`，`-100` → `movement_start_past`；开单时的答复记在 `at_status`）；SOAP fault 与 ReturnCode 统一在 `at/errors.go`：先按**来源**分类（fault `<detail>` 命名空间为 `http://autenticacao.portaldasfinancas.gov.pt/…` 的认证层 fault 一律 unavailable，如 2026-11-02 AT 凭证后端返回 HTML 时的 33「mismatched tag, expected hr」），服务层 fault 再查码表（1199、118 → unavailable；33 schema → rejected）；ReturnCode 54（缺 WDT 权限）、-12、-25、-99、-20000（AT 自身问题）→ unavailable，自动重报 |
+| 对账 | AT 已登记但代码没存下 → `audit_log` `at_transport_unsaved`（单号 + ATDocCodeID）；下次重报得到 -3，填入该代码 |
 | 子用户权限 | 运输需 **WDT**（Webservice de comunicação de documentos de transporte）；系列需 WSE |
 | SAF-T | `ShipTo`/`ShipFrom` 按 XSD 置于 `MovementStartTime` 前，写完整 `<Address>`（旧单据缺项填 `Desconhecido`） |
 
@@ -352,7 +352,7 @@ apps/fiscal-agent/internal/fiscal/at/
 | # | 条件 |
 |---|------|
 | 1 | test 港返回真实 `ATDocCodeID` |
-| 2 | 通信失败 → 零发票行（现有失败关闭语义） |
+| 2 | 通信失败 → 零发票行（2026-12-30 起改为先存单后上报，见 [`2026-12-30-transport-offline.md`](test-scenarios/2026-12-30-transport-offline.md)） |
 | 3 | mock / CI 全绿 |
 
 ### 7.3.1 关闭记录（2026-11-04）

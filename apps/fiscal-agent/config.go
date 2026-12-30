@@ -261,47 +261,39 @@ func (c *config) printerAddrForJob(job printJob) (string, error) {
 	return "", fmt.Errorf("unsupported print job type %q", job.Type)
 }
 
-// mergePairConfig keeps stable device identity and, on same-restaurant re-pair, local printer routing.
-func mergePairConfig(prev, next *config) {
-	if prev == nil || next == nil {
-		return
-	}
-	if strings.TrimSpace(prev.DeviceID) != "" && strings.TrimSpace(next.DeviceID) == "" {
-		next.DeviceID = prev.DeviceID
-	}
-	if shouldKeepStationPrinters(prev, next) {
-		next.StationPrinters = prev.StationPrinters
-	}
-	if strings.TrimSpace(prev.UILocale) != "" {
-		next.UILocale = prev.UILocale
-	}
-	if strings.TrimSpace(prev.TextEncoding) != "" && strings.TrimSpace(next.TextEncoding) == "" {
-		next.TextEncoding = prev.TextEncoding
-	}
-	if strings.TrimSpace(prev.StationPtNameSize) != "" && strings.TrimSpace(next.StationPtNameSize) == "" {
-		next.StationPtNameSize = prev.StationPtNameSize
-	}
-	if strings.TrimSpace(prev.PrintBuzzer) != "" && strings.TrimSpace(next.PrintBuzzer) == "" {
-		next.PrintBuzzer = prev.PrintBuzzer
-	}
-	if prev.CashDrawerPin == 2 || prev.CashDrawerPin == 5 {
-		if next.CashDrawerPin != 2 && next.CashDrawerPin != 5 {
-			next.CashDrawerPin = prev.CashDrawerPin
-		}
-	}
+// pairing is what claiming a pair code gives this PC, and all that pairing may change in config.json.
+type pairing struct {
+	APIBase      string
+	AgentJWT     string
+	DeviceID     string
+	RestaurantID string
+	ValidUntil   string
+	SupabaseURL  string
+	AnonKey      string
+	AccessToken  string
+	RefreshToken string
 }
 
-func shouldKeepStationPrinters(prev, next *config) bool {
-	if prev == nil || len(prev.StationPrinters) == 0 {
-		return false
+// pairedConfig is the ONLY way a pairing gets into config.json: the saved config with p written into it, so
+// every setting of this PC stays. What belongs to the restaurant itself goes when another one is paired.
+func pairedConfig(configPath string, p pairing) *config {
+	c, err := loadConfig(configPath)
+	if err != nil {
+		c = &config{}
 	}
-	prevRestaurant := strings.TrimSpace(prev.RestaurantID)
-	nextRestaurant := strings.TrimSpace(next.RestaurantID)
-	if prevRestaurant == "" {
-		// Legacy config before restaurant_id was persisted: keep mappings on first upgrade.
-		return true
+	if !sameRestaurant(c.RestaurantID, p.RestaurantID) {
+		c.StationPrinters, c.Schedule, c.Poll = nil, nil, nil
 	}
-	return nextRestaurant != "" && prevRestaurant == nextRestaurant
+	c.APIBase, c.AgentJWT, c.DeviceID, c.RestaurantID, c.ValidUntil = p.APIBase, p.AgentJWT, p.DeviceID, p.RestaurantID, p.ValidUntil
+	c.SupabaseURL, c.AnonKey, c.AccessToken, c.RefreshToken = p.SupabaseURL, p.AnonKey, p.AccessToken, p.RefreshToken
+	_ = alignSupabaseURLWithAPIBase(c)
+	return c
+}
+
+// sameRestaurant: a config from before restaurant_id was saved counts as the restaurant paired now.
+func sameRestaurant(saved, paired string) bool {
+	saved = strings.TrimSpace(saved)
+	return saved == "" || saved == strings.TrimSpace(paired)
 }
 
 // mappedPrinterTargets returns deduplicated routing targets from station_printers.
@@ -328,16 +320,6 @@ func (c *config) mappedPrinterTargets() []printerTarget {
 		out = append(out, pt)
 	}
 	return out
-}
-
-func savePairConfig(configPath string, next *config) error {
-	var prev *config
-	if p, err := loadConfig(configPath); err == nil {
-		prev = p
-	}
-	mergePairConfig(prev, next)
-	_ = alignSupabaseURLWithAPIBase(next)
-	return saveConfig(configPath, next)
 }
 
 func deviceIDForPairing(configPath string) string {

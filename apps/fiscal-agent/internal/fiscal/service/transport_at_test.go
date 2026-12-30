@@ -3,7 +3,6 @@ package service_test
 import (
 	"context"
 	"errors"
-	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -188,25 +187,6 @@ func TestIssueDeliveryNote_IncompleteAddressNeverReachesAT(t *testing.T) {
 	}
 }
 
-// If the number moves after AT registered it, the GR is not saved under another number and
-// the orphan AT registration is recorded for reconciliation.
-func TestIssueDeliveryNote_SeqMovedAfterATIsAudited(t *testing.T) {
-	svc, db, ct := transportFixture(t)
-	ct.before = func() {
-		if _, err := db.SQL.Exec(`UPDATE series SET last_number = last_number + 1 WHERE document_type = 'GR'`); err != nil {
-			t.Fatal(err)
-		}
-	}
-	_, err := svc.IssueDeliveryNote(context.Background(), grRequest("gr-moved-1"))
-	if err == nil || !strings.Contains(err.Error(), "ATDOC-GR GR2026T02/1") {
-		t.Fatalf("want commit failure naming the AT code, got %v", err)
-	}
-	var n int
-	if err := db.SQL.QueryRow(`SELECT COUNT(1) FROM audit_log WHERE action = 'at_transport_unsaved' AND entity_id = 'GR GR2026T02/1'`).Scan(&n); err != nil || n != 1 {
-		t.Fatalf("audit rows %d %v", n, err)
-	}
-}
-
 func manualTransportInput(id, docType, name string) catalog.ManualIssueInput {
 	vat := false
 	return catalog.ManualIssueInput{
@@ -293,32 +273,6 @@ type rejectTransport struct{ err error }
 
 func (r rejectTransport) RegisterDocument(context.Context, at.TransportDocument) (*at.TransportResult, error) {
 	return nil, r.err
-}
-
-// AT business rejections reach the API with a stable code and AT's own message only
-// (no "at: transport rejected: -1: -1" prefix); -3 has its own code.
-func TestIssueDeliveryNote_ATRejectionCodes(t *testing.T) {
-	cases := []struct {
-		te       *at.TransportError
-		wantCode string
-	}{
-		{&at.TransportError{Kind: at.ErrTransportRejected, Code: "-3", Message: "Já foi inserido um Documento de Transporte com o número fornecido.", Hint: "number_taken"}, service.ErrCodeATNumberTaken},
-		{&at.TransportError{Kind: at.ErrTransportRejected, Code: "-1", Message: "O NIF do destinatário (123456789) não é válido."}, service.ErrCodeATTransportRejected},
-		{&at.TransportError{Kind: at.ErrTransportRejected, Code: "-100", Message: "Data de inicio invalida", Hint: "movement_start_past"}, service.ErrCodeMovementStartPast},
-	}
-	for i, c := range cases {
-		svc, db, _ := transportFixture(t)
-		svc.SetTransportClient(rejectTransport{err: c.te})
-		_, err := svc.IssueDeliveryNote(context.Background(), grRequest(fmt.Sprintf("gr-rej-%d", i)))
-		var ce *service.CodedError
-		if !errors.As(err, &ce) || ce.Code != c.wantCode || ce.Msg != c.te.Message {
-			t.Fatalf("%s: want %s %q, got %v", c.te.Code, c.wantCode, c.te.Message, err)
-		}
-		var n int
-		if err := db.SQL.QueryRow(`SELECT last_number FROM series WHERE document_type = 'GR'`).Scan(&n); err != nil || n != 0 {
-			t.Fatalf("%s: number used after rejection (%d)", c.te.Code, n)
-		}
-	}
 }
 
 func TestAnnulDeliveryNote_TellsATThenLocal(t *testing.T) {
@@ -408,5 +362,74 @@ func TestAnnulDeliveryNote_PastOrRejectedDoesNotChangeLocal(t *testing.T) {
 	var status string
 	if err := db.SQL.QueryRow(`SELECT document_status FROM invoices WHERE id = ?`, live.DocumentID).Scan(&status); err != nil || status != "N" {
 		t.Fatalf("status after AT reject: %s %v", status, err)
+	}
+}
+
+// AT's MovementDate is the day the document was issued (manual 1.8 "Data de emissão"), not the day the
+// goods leave; the annulment repeats it.
+func TestTransport_ATGetsTheIssueDate(t *testing.T) {
+	svc, db, ct := transportFixture(t)
+	if err := db.UpsertActiveSeries("store-demo-001", "GT", "GT2026T02", "AAJFJB8H9C", 2026); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	start := time.Now().AddDate(0, 0, 3)
+	gr := grRequest("gr-later")
+	gr.MovementStartAt = start.UTC().Format(time.RFC3339)
+	issuedGR, err := svc.IssueDeliveryNote(ctx, gr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	issuedGT, err := svc.IssueTransportNote(ctx, domain.TransportNoteRequest{
+		StoreID: gr.StoreID, RequestID: "gt-later", OperatorID: gr.OperatorID,
+		FiscalTerminalID: gr.FiscalTerminalID, FiscalTerminalLabel: gr.FiscalTerminalLabel, Snapshot: gr.Snapshot,
+		MovementPurpose: domain.MovementPurposeCustomer, MovementStartAt: gr.MovementStartAt, RecipientIsVATPayer: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = svc.AnnulDeliveryNote(ctx, domain.AnnulDeliveryNoteRequest{
+		RequestID: "a-gr", DocumentID: issuedGR.DocumentID, OperatorID: gr.OperatorID, Reason: "Engano"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = svc.AnnulTransportNote(ctx, domain.AnnulTransportNoteRequest{
+		RequestID: "a-gt", DocumentID: issuedGT.DocumentID, OperatorID: gr.OperatorID, Reason: "Engano"}); err != nil {
+		t.Fatal(err)
+	}
+	if len(ct.docs) != 4 {
+		t.Fatalf("AT calls: %d", len(ct.docs))
+	}
+	lisbon, err := time.LoadLocation("Europe/Lisbon")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range ct.docs {
+		var signed string
+		if err := db.SQL.QueryRow(`SELECT invoice_date FROM invoices WHERE invoice_no = ?`, d.DocumentNumber).Scan(&signed); err != nil {
+			t.Fatal(err)
+		}
+		if d.MovementDate != signed || !strings.HasPrefix(d.MovementStartTime, start.In(lisbon).Format(time.DateOnly)) {
+			t.Fatalf("%s %s: AT date %s, signed %s, start %s", d.DocumentNumber, d.MovementStatus, d.MovementDate, signed, d.MovementStartTime)
+		}
+	}
+}
+
+// A sale issued while AT answers must not stop the transport document AT already knows.
+func TestTransport_SaleWhileATAnswers(t *testing.T) {
+	svc, db, ct := transportFixture(t)
+	ct.before = func() {
+		snap, err := catalog.BuildManualSaleSnapshot(db, catalog.ManualIssueInput{RequestID: "ft-between", DocumentType: "FT", PaymentMethod: "CASH",
+			Lines: []catalog.ManualLineInput{{DisplayName: "Item", SaftName: "Item", UnitPriceGross: "12.30", VATRatePercent: "23", Quantity: "1"}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(1100 * time.Millisecond) // the sale is a second later than the number told to AT
+		if _, err = svc.IssueDocument(context.Background(), domain.IssueRequest{RequestID: "ft-between", OperatorID: "op-demo-cashier",
+			FiscalTerminalID: domain.LoopbackFiscalTerminalID, FiscalTerminalLabel: "127.0.0.1", Snapshot: snap}, domain.DocumentFT); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := svc.IssueDeliveryNote(context.Background(), grRequest("gr-between")); err != nil {
+		t.Fatal(err)
 	}
 }

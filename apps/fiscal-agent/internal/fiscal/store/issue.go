@@ -165,6 +165,12 @@ func (d *DB) issueSaleInTx(tx *sql.Tx, signer Signer, p IssueParams, payloadHash
 		}
 	}
 
+	for _, pay := range payments {
+		if !domain.IsSettlingPaymentMethod(pay.Method) && !domain.CanBeOnAccount(p.DocType) {
+			return nil, refusal.New(refusal.PaymentMethodInvalid, "store: %s is paid at once, it cannot be on account", p.DocType)
+		}
+	}
+
 	hashB64, hashControl, keyVersion, err := signer.Sign(h.signPayload(grossStr))
 	if err != nil {
 		return nil, fmt.Errorf("store: sign: %w", err)

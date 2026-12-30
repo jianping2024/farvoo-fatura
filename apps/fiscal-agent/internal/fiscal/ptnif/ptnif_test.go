@@ -25,7 +25,13 @@ func TestNormalizeBuyer(t *testing.T) {
 	if err != nil || got != "123456789" {
 		t.Fatalf("got %q %v", got, err)
 	}
-	if _, err := NormalizeBuyer("111111111"); err == nil {
-		t.Fatal("expected error")
+	if got, err := NormalizeBuyer("517.535-009\u00a0"); err != nil || got != "517535009" {
+		t.Fatalf("separators: %q %v", got, err)
+	}
+	// The digits left after cutting the last ones pass Mod-11: only refusing them is safe.
+	for _, raw := range []string{"111111111", "DE123456789", "123456789X", "1234567890", "5175350091234", "PT517535009", "１２３456789", "12345678", "-"} {
+		if got, err := NormalizeBuyer(raw); err == nil {
+			t.Fatalf("%q accepted as %q", raw, got)
+		}
 	}
 }

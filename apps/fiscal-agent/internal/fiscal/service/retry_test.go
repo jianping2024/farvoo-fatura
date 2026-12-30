@@ -163,7 +163,7 @@ func TestDeliveryNoteRetryAfterStart(t *testing.T) {
 	first, err := db.IssueGR(context.Background(), sig, store.IssueGRParams{
 		StoreID: "store-demo-001", RequestID: "gr-late", Snapshot: snap, OperatorID: "op-demo-cashier", StationID: "st-uat",
 		FiscalTerminalID: domain.LoopbackFiscalTerminalID, FiscalTerminalLabel: "127.0.0.1",
-		ShipFrom: from, ShipTo: to, MovementStartAt: start, RecipientIsVATPayer: true, ATDocCodeID: "AT-1",
+		ShipFrom: from, ShipTo: to, MovementStartAt: start, RecipientIsVATPayer: true,
 	})
 	if err != nil {
 		t.Fatal(err)

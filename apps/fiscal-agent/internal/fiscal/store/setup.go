@@ -9,6 +9,9 @@ import (
 	"strings"
 	"time"
 
+	"farvoo-fiscal-agent/internal/fiscal/ptnif"
+	"farvoo-fiscal-agent/internal/fiscal/refusal"
+
 	"github.com/google/uuid"
 )
 
@@ -16,30 +19,70 @@ import (
 func (d *DB) UpsertTaxpayer(p TaxpayerInput) error {
 	now := time.Now().UTC().Format(time.RFC3339)
 	email := strings.ToLower(strings.TrimSpace(p.Email))
-	var id string
-	err := d.SQL.QueryRow(`SELECT id FROM taxpayer_settings WHERE store_id = ?`, p.StoreID).Scan(&id)
-	if errors.Is(err, sql.ErrNoRows) {
-		id = "tax-" + uuid.NewString()
-		_, err = d.SQL.Exec(`INSERT INTO taxpayer_settings (
+	tx, err := d.SQL.Begin()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	var saved string
+	err = tx.QueryRow(`SELECT tax_registration_number FROM taxpayer_settings WHERE store_id = ?`, p.StoreID).Scan(&saved)
+	isNew := errors.Is(err, sql.ErrNoRows)
+	if err != nil && !isNew {
+		return err
+	}
+	nif, err := storeNIF(tx, p.StoreID, saved, p.TaxRegistrationNumber)
+	if err != nil {
+		return err
+	}
+	if isNew {
+		_, err = tx.Exec(`INSERT INTO taxpayer_settings (
 			id, store_id, tax_registration_number, legal_name, business_name,
 			address_detail, city, postal_code, country, timezone, phone, email,
 			tax_country_region, created_at, updated_at
 		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, 'PT', ?, ?)`,
-			id, p.StoreID, p.TaxRegistrationNumber, p.LegalName, nullStr(p.BusinessName),
+			"tax-"+uuid.NewString(), p.StoreID, nif, p.LegalName, nullStr(p.BusinessName),
 			p.AddressDetail, p.City, p.PostalCode, p.Country, p.Timezone, nullStr(email), now, now)
-		return err
+	} else {
+		_, err = tx.Exec(`UPDATE taxpayer_settings SET
+			tax_registration_number=?, legal_name=?, business_name=?, address_detail=?, city=?, postal_code=?,
+			country=?, timezone=?, email=?, updated_at=?
+			WHERE store_id=?`,
+			nif, p.LegalName, nullStr(p.BusinessName), p.AddressDetail, p.City, p.PostalCode,
+			p.Country, p.Timezone, nullStr(email), now, p.StoreID)
 	}
 	if err != nil {
 		return err
 	}
-	_, err = d.SQL.Exec(`UPDATE taxpayer_settings SET
-		tax_registration_number=?, legal_name=?, business_name=?, address_detail=?, city=?, postal_code=?,
-		country=?, timezone=?, email=?, updated_at=?
-		WHERE store_id=?`,
-		p.TaxRegistrationNumber, p.LegalName, nullStr(p.BusinessName), p.AddressDetail, p.City, p.PostalCode,
-		p.Country, p.Timezone, nullStr(email), now, p.StoreID)
-	return err
+	return tx.Commit()
 }
+
+// storeNIF is the ONLY rule for the store's own NIF: a real one, and never another once a document was
+// issued under it (its QR code and signature carry it; another NIF is another company).
+func storeNIF(q querier, storeID, saved, typed string) (string, error) {
+	nif := ptnif.Clean(typed)
+	if saved != "" && nif == saved {
+		return saved, nil
+	}
+	if !ptnif.Valid(nif) || nif == ptnif.FinalConsumer {
+		return "", refusal.New(refusal.TaxpayerNIFInvalid, "store: %q is not a valid store NIF", typed)
+	}
+	locked, err := storeNIFLocked(q, storeID)
+	if err != nil {
+		return "", err
+	}
+	if locked {
+		return "", refusal.New(refusal.TaxpayerNIFLocked, "store: documents were issued under NIF %s", saved)
+	}
+	return nif, nil
+}
+
+func storeNIFLocked(q querier, storeID string) (locked bool, err error) {
+	err = q.QueryRow(`SELECT EXISTS (SELECT 1 FROM invoices WHERE store_id = ?)`, storeID).Scan(&locked)
+	return locked, err
+}
+
+// StoreNIFLocked tells the settings page that the NIF can no longer change.
+func (d *DB) StoreNIFLocked(storeID string) (bool, error) { return storeNIFLocked(d.SQL, storeID) }
 
 // TaxpayerInput is setup form data.
 type TaxpayerInput struct {

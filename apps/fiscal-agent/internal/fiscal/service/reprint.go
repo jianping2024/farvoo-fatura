@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"farvoo-fiscal-agent/internal/fiscal/compliance"
 	"farvoo-fiscal-agent/internal/fiscal/domain"
@@ -48,7 +49,7 @@ func (s *FiscalService) ListInvoices(q store.InvoiceListQuery) (*store.InvoiceLi
 // Empty NIF → none; an invalid NIF is a validation error.
 func (s *FiscalService) ListLinkableDeliveryNotes(customerNIF string) ([]store.InvoiceListItem, error) {
 	nif := ""
-	if ptnif.Digits(customerNIF) != "" {
+	if strings.TrimSpace(customerNIF) != "" {
 		var err error
 		if nif, err = ptnif.NormalizeBuyer(customerNIF); err != nil {
 			return nil, err
@@ -67,6 +68,13 @@ func (s *FiscalService) GetInvoiceDetail(documentID string) (*store.InvoiceDetai
 	if err != nil {
 		return nil, err
 	}
+	if d.DocumentType == domain.DocumentGR || d.DocumentType == domain.DocumentGT {
+		m, err := s.db.GetMovementAT(documentID)
+		if err != nil {
+			return d, err
+		}
+		d.ATStatus, d.ATMessage = m.Status, m.Message
+	}
 	if d.Customer, err = s.db.LoadInvoiceCustomer(documentID); err != nil {
 		return d, err
 	}
@@ -80,7 +88,7 @@ func (s *FiscalService) GetInvoiceDetail(documentID string) (*store.InvoiceDetai
 	case domain.DocumentCM:
 		d.CanIssueSaleFrom = domain.CanInvoiceConsulta(d.SourceSystem, string(d.DocumentStatus))
 	case domain.DocumentGR:
-		d.CanIssueSaleFrom = domain.IsLinkableDeliveryNoteStatus(string(d.DocumentStatus))
+		d.CanIssueSaleFrom = d.ATStatus == "" && domain.IsLinkableDeliveryNoteStatus(string(d.DocumentStatus))
 	default:
 		d.CanIssueSaleFrom = domain.CanInvoiceAgain(d.DocumentType, d.DocumentStatus)
 	}

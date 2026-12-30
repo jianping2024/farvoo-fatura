@@ -12,7 +12,7 @@ func sampleTransportDoc() TransportDocument {
 		Username: "519655290/1", Password: "s3cret",
 		TaxRegistrationNumber: "519655290", CompanyName: "FAINA VAIDOSA LDA",
 		CompanyAddress: TransportAddress{Detail: "Rua 1", City: "Lisboa", PostalCode: "1000-001"},
-		DocumentNumber: "GR GR2026T01/1", ATCUD: "AAJFJ48HR6-1", MovementType: "GR", MovementStartTime: "2026-11-02T15:00:00",
+		DocumentNumber: "GR GR2026T01/1", ATCUD: "AAJFJ48HR6-1", MovementType: "GR", MovementDate: "2026-10-31", MovementStartTime: "2026-11-02T15:00:00",
 		CustomerTaxID: "509442013", CustomerName: "Cliente <GR>",
 		ShipFrom: TransportAddress{Detail: "Rua A 1", City: "Lisboa", PostalCode: "1000-001"},
 		ShipTo:   TransportAddress{Detail: "Rua B 2", City: "Porto", PostalCode: "4000-123"},
@@ -28,7 +28,7 @@ func TestBuildTransportBody(t *testing.T) {
 	for _, want := range []string{
 		`<tns:envioDocumentoTransporteRequestElem xmlns:tns="https://servicos.portaldasfinancas.gov.pt/sgdtws/documentosTransporte/">`,
 		`<TaxRegistrationNumber>519655290</TaxRegistrationNumber><CompanyName>FAINA VAIDOSA LDA</CompanyName>`,
-		`<DocumentNumber>GR GR2026T01/1</DocumentNumber><ATCUD>AAJFJ48HR6-1</ATCUD><MovementStatus>N</MovementStatus><MovementDate>2026-11-02</MovementDate><MovementType>GR</MovementType><CustomerTaxID>509442013</CustomerTaxID>`,
+		`<DocumentNumber>GR GR2026T01/1</DocumentNumber><ATCUD>AAJFJ48HR6-1</ATCUD><MovementStatus>N</MovementStatus><MovementDate>2026-10-31</MovementDate><MovementType>GR</MovementType><CustomerTaxID>509442013</CustomerTaxID>`,
 		`<CustomerName>Cliente &lt;GR&gt;</CustomerName>`,
 		`<AddressTo><Addressdetail>Rua B 2</Addressdetail><City>Porto</City><PostalCode>4000-123</PostalCode><Country>PT</Country></AddressTo>`,
 		`<AddressFrom><Addressdetail>Rua A 1</Addressdetail><City>Lisboa</City><PostalCode>1000-001</PostalCode><Country>PT</Country></AddressFrom><MovementStartTime>2026-11-02T15:00:00</MovementStartTime>`,
@@ -42,6 +42,7 @@ func TestBuildTransportBody(t *testing.T) {
 		func(d *TransportDocument) { d.DocumentNumber = "GR/req-123" }, // old provisional form
 		func(d *TransportDocument) { d.TaxRegistrationNumber = "1234" },
 		func(d *TransportDocument) { d.MovementStartTime = "2026-11-02T15:00:00Z" },
+		func(d *TransportDocument) { d.MovementDate = "" },
 		func(d *TransportDocument) { d.Lines = nil },
 	} {
 		d := sampleTransportDoc()
@@ -80,7 +81,11 @@ func TestSOAPTransport_Responses(t *testing.T) {
 		// real AT test response 2026-11-02 (with ATCUD)
 		{200, `<?xml version="1.0" encoding="UTF-8"?><S:Envelope xmlns:S="http://schemas.xmlsoap.org/soap/envelope/"><S:Header><WorkContext xmlns="http://oracle.com/weblogic/soap/workarea/">x</WorkContext></S:Header><S:Body><ns0:envioDocumentoTransporteResponseElem xmlns:ns0="https://servicos.portaldasfinancas.gov.pt/sgdtws/documentosTransporte/"><ResponseStatus><ReturnCode>0</ReturnCode><ReturnMessage>OK</ReturnMessage></ResponseStatus><DocumentNumber>GR GR2026T01/2</DocumentNumber><ATCUD>AAJFJ48HR6-2</ATCUD><ATDocCodeID>1108714649</ATDocCodeID></ns0:envioDocumentoTransporteResponseElem></S:Body></S:Envelope>`, "1108714649", nil, ""},
 		// real AT test response: sub-user without WDT
-		{200, `<S:Envelope xmlns:S="http://schemas.xmlsoap.org/soap/envelope/"><S:Body><ns0:envioDocumentoTransporteResponseElem xmlns:ns0="` + transportNS + `"><ResponseStatus><ReturnCode>54</ReturnCode><ReturnMessage>N&#227;o tem permiss&#245;es para aceder a esta opera&#231;&#227;o.</ReturnMessage></ResponseStatus></ns0:envioDocumentoTransporteResponseElem></S:Body></S:Envelope>`, "", ErrTransportRejected, "WDT"},
+		{200, `<S:Envelope xmlns:S="http://schemas.xmlsoap.org/soap/envelope/"><S:Body><ns0:envioDocumentoTransporteResponseElem xmlns:ns0="` + transportNS + `"><ResponseStatus><ReturnCode>54</ReturnCode><ReturnMessage>N&#227;o tem permiss&#245;es para aceder a esta opera&#231;&#227;o.</ReturnMessage></ResponseStatus></ns0:envioDocumentoTransporteResponseElem></S:Body></S:Envelope>`, "", ErrTransportUnavailable, "WDT"},
+		{200, `<S:Envelope xmlns:S="http://schemas.xmlsoap.org/soap/envelope/"><S:Body><ns0:envioDocumentoTransporteResponseElem xmlns:ns0="` + transportNS + `"><ResponseStatus><ReturnCode>-4</ReturnCode><ReturnMessage>N&#227;o tem permiss&#245;es para aceder a esta opera&#231;&#227;o.</ReturnMessage></ResponseStatus></ns0:envioDocumentoTransporteResponseElem></S:Body></S:Envelope>`, "", ErrTransportRejected, "already_annulled"},
+		{200, `<S:Envelope xmlns:S="http://schemas.xmlsoap.org/soap/envelope/"><S:Body><ns0:envioDocumentoTransporteResponseElem xmlns:ns0="` + transportNS + `"><ResponseStatus><ReturnCode>-13</ReturnCode><ReturnMessage>N&#227;o tem permiss&#245;es para aceder a esta opera&#231;&#227;o.</ReturnMessage></ResponseStatus></ns0:envioDocumentoTransporteResponseElem></S:Body></S:Envelope>`, "", ErrTransportRejected, "started_at_at"},
+		{200, `<S:Envelope xmlns:S="http://schemas.xmlsoap.org/soap/envelope/"><S:Body><ns0:envioDocumentoTransporteResponseElem xmlns:ns0="` + transportNS + `"><ResponseStatus><ReturnCode>-99</ReturnCode><ReturnMessage>N&#227;o tem permiss&#245;es para aceder a esta opera&#231;&#227;o.</ReturnMessage></ResponseStatus></ns0:envioDocumentoTransporteResponseElem></S:Body></S:Envelope>`, "", ErrTransportUnavailable, "retry later"},
+		{200, `<S:Envelope xmlns:S="http://schemas.xmlsoap.org/soap/envelope/"><S:Body><ns0:envioDocumentoTransporteResponseElem xmlns:ns0="` + transportNS + `"><ResponseStatus><ReturnCode>-12</ReturnCode><ReturnMessage>N&#227;o tem permiss&#245;es para aceder a esta opera&#231;&#227;o.</ReturnMessage></ResponseStatus></ns0:envioDocumentoTransporteResponseElem></S:Body></S:Envelope>`, "", ErrTransportUnavailable, "retry later"},
 		{200, `<S:Envelope xmlns:S="http://schemas.xmlsoap.org/soap/envelope/"><S:Body><ns2:envioDocumentoTransporteResponseElem xmlns:ns2="` + transportNS + `"><ResponseStatus><ReturnCode>-100</ReturnCode><ReturnMessage>Data de inicio invalida</ReturnMessage></ResponseStatus></ns2:envioDocumentoTransporteResponseElem></S:Body></S:Envelope>`, "", ErrTransportRejected, "movement_start_past"},
 		// real AT test responses 2026-11-03: number already registered / recipient NIF unknown at AT
 		{200, `<S:Envelope xmlns:S="http://schemas.xmlsoap.org/soap/envelope/"><S:Body><ns0:envioDocumentoTransporteResponseElem xmlns:ns0="` + transportNS + `"><ResponseStatus><ReturnCode>-3</ReturnCode><ReturnMessage>J&#225; foi inserido um Documento de Transporte com o n&#250;mero fornecido.</ReturnMessage></ResponseStatus></ns0:envioDocumentoTransporteResponseElem></S:Body></S:Envelope>`, "", ErrTransportRejected, "number_taken"},

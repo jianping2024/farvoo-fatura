@@ -102,7 +102,7 @@ func TestLiveTransportGR(t *testing.T) {
 		TaxRegistrationNumber: "519655290", CompanyName: "FAINA VAIDOSA LDA",
 		CompanyAddress: TransportAddress{Detail: "Rua Teste 1", City: "Lisboa", PostalCode: "1000-001"},
 		DocumentNumber: "GR GR2026T01/" + seq, ATCUD: "AAJFJ48HR6-" + seq, // GR2026T01 validation code at AT
-		MovementType: "GR", MovementStartTime: start,
+		MovementType: "GR", MovementDate: time.Now().In(lisbon).Format(time.DateOnly), MovementStartTime: start,
 		CustomerTaxID: "999999990", CustomerName: "Consumidor final teste",
 		CustomerAddress: TransportAddress{Detail: "Rua Destino 2", City: "Porto", PostalCode: "4000-123"},
 		ShipFrom:        TransportAddress{Detail: "Rua Teste 1", City: "Lisboa", PostalCode: "1000-001"},

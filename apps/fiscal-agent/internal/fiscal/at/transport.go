@@ -37,7 +37,7 @@ type TransportDocument struct {
 	ATCUD                 string // validation_code-seq; AT warns "Erro na validação do ATCUD" without it
 	MovementType          string // GR | GT
 	MovementStatus        string // N
-	MovementDate          string // YYYY-MM-DD
+	MovementDate          string // YYYY-MM-DD the document was issued, not when the transport starts
 	MovementStartTime     string // YYYY-MM-DDTHH:MM:SS
 	CustomerTaxID         string
 	CustomerName          string

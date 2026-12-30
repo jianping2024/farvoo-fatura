@@ -38,14 +38,12 @@ type IssueGRParams struct {
 	ShipTo              domain.Address // unload point
 	MovementStartAt     string
 	RecipientIsVATPayer bool
-	ATDocCodeID         string           // required; from TransportClient
-	ExpectedSeq         int64            // number communicated to AT (PrepareTransport); 0 = unchecked (tests)
 	Recovery            *domain.Recovery // set: the document was first issued elsewhere
 	NowUTC              time.Time
 }
 
 // IssueGR is the ONLY SQLite write path for GR (guia de remessa) documents.
-// Must not be called via IssueFT. ATDocCodeID must already be obtained.
+// Must not be called via IssueFT. AT is told afterwards (at_state PENDING), except of a recovered original.
 func (d *DB) IssueGR(ctx context.Context, signer Signer, p IssueGRParams) (*IssueRecord, error) {
 	_ = ctx
 	if p.NowUTC.IsZero() {
@@ -53,12 +51,13 @@ func (d *DB) IssueGR(ctx context.Context, signer Signer, p IssueGRParams) (*Issu
 	}
 	shipFrom, shipTo := p.ShipFrom.Normalize(), p.ShipTo.Normalize()
 	moveAt := strings.TrimSpace(p.MovementStartAt)
-	atCode := strings.TrimSpace(p.ATDocCodeID)
+	// The copy is held until ConfirmMovement has AT's code; a recovered original brings its own.
+	atState, atCode, jobStatus, printStatus := domain.ATPending, "", jobHeld, domain.PrintHeld
+	if p.Recovery != nil {
+		atState, atCode, jobStatus, printStatus = "", strings.TrimSpace(p.Recovery.ATDocCode), "PENDING", domain.PrintPending
+	}
 	if shipFrom.IsZero() || shipTo.IsZero() || moveAt == "" {
 		return nil, refusal.New(refusal.TransportDataInvalid, "store: ship_from, ship_to, and movement_start_at required")
-	}
-	if atCode == "" && p.Recovery == nil {
-		return nil, fmt.Errorf("store: at_transport_doc_code required")
 	}
 	cust, err := normalizeGRCustomer(p.Snapshot.Customer, p.RecipientIsVATPayer)
 	if err != nil {
@@ -85,9 +84,6 @@ func (d *DB) IssueGR(ctx context.Context, signer Signer, p IssueGRParams) (*Issu
 	h, err := d.openDocument(tx, p.StoreID, "GR", p.NowUTC, p.Recovery)
 	if err != nil {
 		return nil, err
-	}
-	if p.ExpectedSeq != 0 && h.seq != p.ExpectedSeq {
-		return nil, fmt.Errorf("%w: AT got %d, next is %d", ErrTransportSeqMoved, p.ExpectedSeq, h.seq)
 	}
 
 	lines, total, err := buildLines(p.Snapshot.Lines)
@@ -192,7 +188,7 @@ func (d *DB) IssueGR(ctx context.Context, signer Signer, p IssueGRParams) (*Issu
 	args := []any{
 		docID, p.StoreID, h.series.ID, h.series.Code, h.seq, h.invoiceNo,
 		h.atcud, hashB64, hashControl, keyVersion, h.series.lastHash, qr,
-		h.invoiceDate, h.systemEntry,
+		h.invoiceDate, h.systemEntry, string(printStatus),
 		grossStr, netStr, taxStr, custID, p.OperatorID,
 		software.CertificateNumber, nullStr(sourceSystem), nullStr(p.Snapshot.SourceSaleID),
 		nullStr(p.Snapshot.ScopeType), nullStr(p.Snapshot.ScopeID),
@@ -201,7 +197,7 @@ func (d *DB) IssueGR(ctx context.Context, signer Signer, p IssueGRParams) (*Issu
 	}
 	args = append(args, shipAddressArgs(shipFrom)...)
 	args = append(args, shipAddressArgs(shipTo)...)
-	args = append(args, moveAt, nullStr(atCode), vatFlag)
+	args = append(args, moveAt, nullStr(atCode), nullStr(atState), vatFlag)
 	_, err = tx.Exec(`INSERT INTO invoices (
 		id, store_id, document_type, series_id, series_code, sequence_number, invoice_no,
 		atcud, hash, hash_control, signing_key_version, previous_hash, qr_content,
@@ -211,10 +207,10 @@ func (d *DB) IssueGR(ctx context.Context, signer Signer, p IssueGRParams) (*Issu
 		fiscal_purpose, external_bill_id, display_meta_json, credited_gross_total, received_gross_total, created_at,
 		fiscal_terminal_id, fiscal_terminal_label, status_reason, status_changed_at, valid_until,
 		ship_from_detail, ship_from_city, ship_from_postal_code, ship_from_country,
-		ship_to_detail, ship_to_city, ship_to_postal_code, ship_to_country, movement_start_at, at_transport_doc_code, recipient_is_vat_payer
-	) VALUES (?, ?, 'GR', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'N', 'PENDING',
+		ship_to_detail, ship_to_city, ship_to_postal_code, ship_to_country, movement_start_at, at_transport_doc_code, at_state, recipient_is_vat_payer
+	) VALUES (?, ?, 'GR', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'N', ?,
 		?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, '0.00', '0.00', ?, ?, ?, NULL, ?, NULL,
-		?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, args...)
+		?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("store: insert GR invoice: %w", err)
 	}
@@ -241,8 +237,8 @@ func (d *DB) IssueGR(ctx context.Context, signer Signer, p IssueGRParams) (*Issu
 	_, err = tx.Exec(`INSERT INTO local_print_jobs (
 		id, invoice_id, document_type, print_purpose, job_status, logical_role,
 		payload_json, payload_hash, attempts, last_error, created_at, updated_at, printed_at, created_by, station_id
-	) VALUES (?, ?, 'GR', 'ORIGINAL', 'PENDING', 'fiscal_receipt_printer', ?, ?, 0, NULL, ?, ?, NULL, ?, ?)`,
-		printJobID, docID, string(payloadJSON), payloadHashPrint, nowRFC, nowRFC, p.OperatorID, nullStr(p.StationID))
+	) VALUES (?, ?, 'GR', 'ORIGINAL', ?, 'fiscal_receipt_printer', ?, ?, 0, NULL, ?, ?, NULL, ?, ?)`,
+		printJobID, docID, jobStatus, string(payloadJSON), payloadHashPrint, nowRFC, nowRFC, p.OperatorID, nullStr(p.StationID))
 	if err != nil {
 		return nil, fmt.Errorf("store: insert print job: %w", err)
 	}
@@ -266,7 +262,7 @@ func (d *DB) IssueGR(ctx context.Context, signer Signer, p IssueGRParams) (*Issu
 		DocumentType:   domain.DocumentGR,
 		DocumentStatus: domain.WorkStatusNormal,
 		PrintJobID:     printJobID,
-		PrintStatus:    domain.PrintPending,
+		PrintStatus:    printStatus,
 		IssuedAt:       p.NowUTC,
 		Hash:           hashB64,
 		QRContent:      qr,
@@ -400,9 +396,12 @@ func (d *DB) AnnulGR(ctx context.Context, p AnnulGRParams) (*IssueRecord, error)
 	statusAt := p.NowUTC.In(loc).Format("2006-01-02T15:04:05")
 	nowRFC := p.NowUTC.Format(time.RFC3339)
 
-	_, err = tx.Exec(`UPDATE invoices SET document_status = 'A', status_reason = ?, status_changed_at = ?, status_source_id = ?
+	_, err = tx.Exec(`UPDATE invoices SET document_status = 'A', status_reason = ?, status_changed_at = ?, status_source_id = ?, `+clearAnnulRequest+`
 		WHERE id = ? AND document_status = 'N'`, reason, statusAt, p.OperatorID, p.DocumentID)
 	if err != nil {
+		return nil, err
+	}
+	if err := dropWaitingCopies(tx, p.DocumentID, nowRFC); err != nil {
 		return nil, err
 	}
 
@@ -453,8 +452,9 @@ func linkDeliveryNotesInTx(tx *sql.Tx, p IssueParams, saleInvoiceID, statusChang
 		seen[grID] = struct{}{}
 
 		var docType, docStatus string
-		err := tx.QueryRow(`SELECT document_type, document_status FROM invoices WHERE id = ? AND store_id = ?`,
-			grID, storeID).Scan(&docType, &docStatus)
+		var settled bool
+		err := tx.QueryRow(`SELECT document_type, document_status, `+movementSettled+` FROM invoices i WHERE id = ? AND store_id = ?`,
+			grID, storeID).Scan(&docType, &docStatus, &settled)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrNotFound
 		}
@@ -464,7 +464,7 @@ func linkDeliveryNotesInTx(tx *sql.Tx, p IssueParams, saleInvoiceID, statusChang
 		if docType != string(domain.DocumentGR) {
 			return ErrDeliveryNotAllowed
 		}
-		if !domain.IsLinkableDeliveryNoteStatus(docStatus) {
+		if !settled || !domain.IsLinkableDeliveryNoteStatus(docStatus) { // still open at AT: it may have to be annulled
 			return ErrDeliveryNotAllowed
 		}
 		var ftTax, ftName, grTax, grName string

@@ -1064,8 +1064,8 @@ func TestAdminHTMLConfirmActionSinglePath(t *testing.T) {
 		t.Fatalf("CONFIRM_ACTION_REASON_MAX must be declared once as 50, got %d", n)
 	}
 	nCalls := strings.Count(adminHTML, "openConfirmAction({") - strings.Count(adminHTML, "function openConfirmAction({")
-	if nCalls != 9 {
-		t.Fatalf("openConfirmAction must be called from exactly 9 sites, got %d", nCalls)
+	if nCalls != 10 {
+		t.Fatalf("openConfirmAction must be called from exactly 10 sites, got %d", nCalls)
 	}
 	// PF/GR/GT annul must collect reason from the confirm modal (SAF-T ≤50), not hard-code Cancelado.
 	annulIdx := strings.Index(adminHTML, "$('#btnInvoiceDetailAnnulPf').onclick")

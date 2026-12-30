@@ -391,7 +391,7 @@ GT ──(通常无)──► （可无销售票）
 | GT-01 | 正 | GT 系列 + AT 通信可用 | 上路前开 GT | 签发；获 AT 文档码（或约定成功回执）；可打印 |
 | GT-02 | 正 | 店间调拨 | 仅 GT，不开 FT | **允许**；无销售票 |
 | GT-03 | 正 | 外送 | GT + 另开 FS | 两张独立；无强制父子引用 |
-| GT-04 | 负 | AT 通信失败 / 拒绝 | 开 GT | 整单失败、零单据行、不占号；不可用 → `at_transport_unavailable`，拒绝 → `at_transport_rejected` / `at_number_taken` |
+| GT-04 | 负 | AT 通信失败 / 拒绝 | 开 GT | 单据保留、占号、不打印；`at_status` = `pending` / `rejected` / `number_taken`，见 [`2026-12-30-transport-offline.md`](test-scenarios/2026-12-30-transport-offline.md) |
 | GT-05 | 负 | 收货地址不完整 / 邮编非 `NNNN-NNN` | 开 GT | `transport_address_incomplete`，定位到出错字段；装 / 卸货地全空 = 默认，不报错 |
 | GT-06 | 负 | 开运时间早于现在 | 签发 | `movement_start_past`；用户未改过的默认时间在签发时自动顺延到现在 + 1 分钟 |
 | GT-09 | 负 | 调拨 | NIF ≠ 本店 | `transfer_nif_not_store`，签发前拦截 |
