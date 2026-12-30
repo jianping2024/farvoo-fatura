@@ -90,6 +90,7 @@ func handleUpsertProduct(w http.ResponseWriter, r *http.Request, deps HandlerDep
 		TaxCode        string `json:"tax_code"`
 
 		TaxExemptionCode string `json:"tax_exemption_code"`
+		ProductType      string `json:"product_type"`
 
 		Create   bool                  `json:"create"`
 		Barcodes *[]store.BarcodeInput `json:"barcodes"`
@@ -101,7 +102,7 @@ func handleUpsertProduct(w http.ResponseWriter, r *http.Request, deps HandlerDep
 	row, err := deps.Fiscal.UpsertLocalProduct(store.LocalProductInput{
 		ProductCode: body.ProductCode, DisplayName: body.DisplayName, SaftName: body.SaftName,
 		UnitPriceGross: body.UnitPriceGross, VATRate: body.VATRate, TaxCode: body.TaxCode, TaxExemptionCode: body.TaxExemptionCode,
-		Create: body.Create, Barcodes: body.Barcodes,
+		ProductType: body.ProductType, Create: body.Create, Barcodes: body.Barcodes,
 	})
 	if err != nil {
 		if errors.Is(err, store.ErrProductExists) {

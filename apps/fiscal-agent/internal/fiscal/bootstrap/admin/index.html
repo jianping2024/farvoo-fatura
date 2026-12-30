@@ -110,7 +110,7 @@
     }
     .gr-link-chip button { border: 0; background: none; padding: 0 0.15rem; color: var(--muted); cursor: pointer; font-size: 0.9rem; }
     #invGrLinkPicker summary { cursor: pointer; font-size: 0.85rem; padding: 0.3rem 0; color: var(--ink); }
-    label { display: block; font-size: 0.82rem; color: var(--muted); margin: 0 0 0.35rem; font-weight: 600; }
+    label { display: block; font-size: 0.82rem; line-height: 1.5; color: var(--muted); margin: 0 0 0.35rem; font-weight: 600; }
     .field { margin: 0 0 0.85rem; }
     .hint { color: var(--muted); font-size: 0.85rem; line-height: 1.5; }
     .clock-notice { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.6rem;
@@ -1877,7 +1877,13 @@
           <div class="field"><label data-i18n="product.field.fiscal_name">葡语名称</label><input id="pSaft" placeholder="Cha sortido" /><p class="hint" data-i18n="product.fiscal_name_hint">写进 SAF-T 的葡语名称（2–200 字，不能含中文）；留空则用上面的名称</p></div>
           <div class="field"><label data-i18n="product.field.price">售价（含税）</label><input id="pPrice" placeholder="4.50" /></div>
         </div>
-        <div class="field"><label>IVA %</label><select id="pVat"></select></div>
+        <div class="row split">
+          <div class="field"><label for="pType" data-i18n="product.field.type">类型</label><select id="pType">
+            <option value="P" data-i18n="product.type.P">货物</option>
+            <option value="S" data-i18n="product.type.S">服务</option>
+          </select><p class="hint" data-i18n="product.type_hint">安装、维修等不是卖东西的选「服务」。会写进税务文件，开过单据后不能再改</p></div>
+          <div class="field"><label>IVA %</label><select id="pVat"></select></div>
+        </div>
         <div class="field hidden" id="pExemptWrap"><label for="pExempt" data-i18n="product.field.exemption">免税原因</label><select id="pExempt"></select>
           <p class="hint" data-i18n="product.exemption_hint">税率 0% 必须选免税原因，会印在票上并写进税务文件。不确定选哪个，请问会计。</p></div>
         <div class="field scanner-only">
@@ -5325,6 +5331,7 @@
     $('#pName').value = '';
     $('#pSaft').value = '';
     $('#pPrice').value = '';
+    $('#pType').value = 'P';
     $('#pVat').value = DEFAULT_PRODUCT_VAT;
     void syncProductExemption('');
     setProductBarcodeRows([]);
@@ -5335,6 +5342,7 @@
     $('#pName').value = p.display_name || '';
     $('#pSaft').value = p.saft_name || '';
     $('#pPrice').value = p.unit_price_gross || '';
+    $('#pType').value = p.product_type;
     $('#pVat').value = productVatOrDefault(p.vat_rate);
     syncProductExemption(p.tax_exemption_code || '').catch(reportError);
     setProductBarcodeRows((p.barcodes || []).map(b => ({ barcode: b.barcode, internal: b.kind === 'INTERNAL', is_primary: b.is_primary })));
@@ -5385,6 +5393,7 @@
       unit_price_gross: $('#pPrice').value.trim(),
       vat_rate: $('#pVat').value.trim(),
       tax_exemption_code: $('#pExempt').value,
+      product_type: $('#pType').value,
       create: productWorkbenchMode !== 'edit',
       barcodes: productBarcodeRows.map(b => ({ barcode: b.barcode, internal: b.internal }))
     };
@@ -5393,7 +5402,7 @@
   /** ONLY lock/unlock for product workbench fields (REMOTE_SYNC is view-only, except the 0% reason,
    *  which the restaurant system does not have). */
   function setProductFieldsLocked(locked) {
-    ['pCode', 'pName', 'pSaft', 'pPrice', 'pVat', 'pBarcode'].forEach(id => {
+    ['pCode', 'pName', 'pSaft', 'pPrice', 'pType', 'pVat', 'pBarcode'].forEach(id => {
       const el = $('#' + id);
       if (el) el.disabled = !!locked;
     });
@@ -5414,7 +5423,7 @@
     clearSAFTTextField(PRODUCT_SAFT_FIELDS);
     setProductFieldsLocked(readOnly);
     const nameLocked = mode === 'edit' && !!product && !readOnly && product.name_locked;
-    if (nameLocked) $('#pSaft').disabled = true;
+    if (nameLocked) $('#pSaft').disabled = $('#pType').disabled = true;
     saveBtn.classList.toggle('hidden', readOnly && !exemptionOnly);
     if (mode === 'edit' && product) {
       $('#productPickerTitle').textContent = FiscalAdminI18n.t(readOnly ? 'picker.title.readonly' : 'picker.title.edit');
@@ -5518,7 +5527,8 @@
       return;
     }
     tbody.innerHTML = list.map(p =>
-      '<tr class="clickable" data-product-code="' + escHtml(p.product_code) + '"><td>' + escHtml(p.product_code) + '</td><td>' + escHtml(p.display_name) + '</td><td class="scanner-only">' + escHtml(productBarcodeSummary(p)) + '</td><td>' + escHtml(p.unit_price_gross) +
+      '<tr class="clickable" data-product-code="' + escHtml(p.product_code) + '"><td>' + escHtml(p.product_code) + '</td><td>' + escHtml(p.display_name) +
+        (p.product_type === 'S' ? ' <span class="badge">' + escHtml(FiscalAdminI18n.t('product.type.S')) + '</span>' : '') + '</td><td class="scanner-only">' + escHtml(productBarcodeSummary(p)) + '</td><td>' + escHtml(p.unit_price_gross) +
         '</td><td>' + escHtml(fmtVatPercent(p.vat_rate)) + (p.vat_rate !== '0.00' ? '' : p.tax_exemption_code
           ? ' · ' + escHtml(p.tax_exemption_code)
           : ' <span class="badge wait">' + escHtml(FiscalAdminI18n.t('product.exemption_missing')) + '</span>') + '</td></tr>'
@@ -6241,6 +6251,7 @@
         unit_price_gross: String(ln.price),
         vat_rate_percent: String(ln.vat || '23.00'),
         tax_exemption_code: ln.exemption || '',
+        product_type: ln.type,
         quantity: String(ln.qty)
       };
       if (ln.before != null && ln.qty === ln.sourceQty) out.line_before_discount = ln.before.toFixed(2);
@@ -7009,6 +7020,7 @@
       price: Number(ln.unit_price_gross),
       vat: ln.vat_rate_percent,
       exemption: ln.tax_exemption_code || '',
+      type: ln.product_type,
       qty: Number(ln.quantity),
       sourceQty: Number(ln.quantity),
       before: Number(ln.line_before_discount),

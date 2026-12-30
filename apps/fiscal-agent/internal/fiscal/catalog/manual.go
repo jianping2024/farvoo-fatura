@@ -24,6 +24,8 @@ type ManualLineInput struct {
 	VATRatePercent string `json:"vat_rate_percent"`
 	// Line taken over from an issued PF / CM / GR: the code it has there. Price and name are the line's own.
 	SourceProductCode string `json:"source_product_code"`
+	// Temp line: goods (P, the default) or service (S); a catalog line takes the product's type.
+	ProductType string `json:"product_type"`
 	// Temp line at 0%; a catalog line takes the product's code.
 	TaxExemptionCode string `json:"tax_exemption_code"`
 	Quantity         string `json:"quantity"`
@@ -122,7 +124,7 @@ func BuildManualSaleSnapshot(db *store.DB, in ManualIssueInput) (domain.SaleSnap
 		if qty == "" {
 			qty = "1"
 		}
-		var display, saft, price, vatPercent, exemption string
+		var display, saft, price, vatPercent, exemption, productType string
 		if code != "" {
 			row, err := db.GetFiscalProductByCode(code)
 			if errors.Is(err, store.ErrNotFound) {
@@ -139,6 +141,7 @@ func BuildManualSaleSnapshot(db *store.DB, in ManualIssueInput) (domain.SaleSnap
 			}
 			vatPercent = row.VATRate
 			exemption = row.TaxExemptionCode
+			productType = row.ProductType
 			prices = append(prices, CurrentPrice{ProductCode: row.ProductCode, UnitPriceGross: price, VATRatePercent: vatPercent})
 			if display == "" {
 				display = code
@@ -149,6 +152,10 @@ func BuildManualSaleSnapshot(db *store.DB, in ManualIssueInput) (domain.SaleSnap
 			price = strings.TrimSpace(ln.UnitPriceGross)
 			vatPercent = strings.TrimSpace(ln.VATRatePercent)
 			exemption = ln.TaxExemptionCode
+			var err error
+			if productType, err = domain.ParseProductType(ln.ProductType); err != nil {
+				return domain.SaleSnapshot{}, refusal.AtLine(i+1, err)
+			}
 			if display == "" || saft == "" || price == "" || vatPercent == "" {
 				return domain.SaleSnapshot{}, refusal.AtLine(i+1, refusal.New(refusal.TempLineIncomplete, "catalog: temp line needs display_name, saft_name, unit_price_gross, vat_rate_percent"))
 			}
@@ -174,7 +181,7 @@ func BuildManualSaleSnapshot(db *store.DB, in ManualIssueInput) (domain.SaleSnap
 
 			TaxExemptionCode: exemption,
 
-			ProductType:   "P",
+			ProductType:   productType,
 			UnitOfMeasure: "UN",
 
 			LineBeforeDiscount: strings.TrimSpace(ln.LineBeforeDiscount),

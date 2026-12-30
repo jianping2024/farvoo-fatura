@@ -174,7 +174,7 @@ func (t Ticket) Sale() (TicketSale, error) {
 			ProductCode: strings.TrimSpace(ln.ItemCode), DisplayName: name, SaftName: name,
 			Quantity: compliance.FormatQuantity(decimal.RequireFromString(ln.Qty)), UnitPriceGross: ln.UnitPriceGross,
 			LineBeforeDiscount: ln.LineBeforeDiscount, DiscountAmount: ln.DiscountAmount,
-			VATRate: rate, ProductType: "P", UnitOfMeasure: "UN",
+			VATRate: rate, ProductType: domain.ProductGoods, UnitOfMeasure: "UN",
 		})
 	}
 	return TicketSale{DocumentType: docType, Snapshot: sale, Products: products}, nil
