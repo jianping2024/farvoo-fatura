@@ -152,10 +152,7 @@ func BuildManualSaleSnapshot(db *store.DB, in ManualIssueInput) (domain.SaleSnap
 			price = strings.TrimSpace(ln.UnitPriceGross)
 			vatPercent = strings.TrimSpace(ln.VATRatePercent)
 			exemption = ln.TaxExemptionCode
-			var err error
-			if productType, err = domain.ParseProductType(ln.ProductType); err != nil {
-				return domain.SaleSnapshot{}, refusal.AtLine(i+1, err)
-			}
+			productType = ln.ProductType
 			if display == "" || saft == "" || price == "" || vatPercent == "" {
 				return domain.SaleSnapshot{}, refusal.AtLine(i+1, refusal.New(refusal.TempLineIncomplete, "catalog: temp line needs display_name, saft_name, unit_price_gross, vat_rate_percent"))
 			}

@@ -183,7 +183,7 @@ func buildCorrectiveLines(origLines []origLineRow, credited map[string]lineShare
 		ln := preparedLine{
 			LineNumber: len(lines) + 1, ProductCode: ol.ProductCode, ProductEAN: ol.ProductEAN, ProductDescription: ol.ProductDescription,
 			DisplayName: ol.DisplayName, Quantity: qty, UnitOfMeasure: orDefault(ol.UnitOfMeasure, "UN"),
-			UnitPriceGross: ol.UnitPriceGross, VATRate: ol.VATRate, TaxCode: ol.TaxCode, ProductType: orDefault(ol.ProductType, "P"),
+			UnitPriceGross: ol.UnitPriceGross, VATRate: ol.VATRate, TaxCode: ol.TaxCode, ProductType: ol.ProductType,
 			TaxExemptionCode: ol.TaxExemptionCode, TaxExemptionReason: ol.TaxExemptionReason,
 		}
 		ln.setMoney(m)

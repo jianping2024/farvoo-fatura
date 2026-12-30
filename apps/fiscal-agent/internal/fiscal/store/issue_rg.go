@@ -184,7 +184,7 @@ func (d *DB) issueReceiptInTx(tx *sql.Tx, signer Signer, p IssueRGParams, payMet
 			LineNumber: i + 1, ProductCode: "RG-PAY", ProductDescription: "Recibo", DisplayName: "Recibo " + doc.InvoiceNo,
 			Quantity: "1", UnitOfMeasure: "UN", UnitPriceGross: doc.Amount, LineBeforeDiscount: doc.Amount, DiscountAmount: "0.00",
 			UnitPriceNet: doc.Amount, LineGross: doc.Amount, LineNet: doc.Amount, LineTax: "0.00", VATRate: "0.00",
-			TaxCode: "NS", TaxExemptionCode: "M99", TaxExemptionReason: "Não sujeito — recibo", ProductType: "S",
+			TaxCode: "NS", TaxExemptionCode: "M99", TaxExemptionReason: "Não sujeito — recibo", ProductType: domain.ProductService,
 		})
 	}
 	tableName := tableNameFromMeta(orig.DisplayMetaJSON)

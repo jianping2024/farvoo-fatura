@@ -36,7 +36,7 @@ func ApplyFSLimit(docType DocumentType, sale SaleSnapshot, retail bool) (Documen
 
 func onlyGoods(lines []SaleLine) bool {
 	for _, l := range lines {
-		if l.ProductType != "" && l.ProductType != ProductGoods { // empty is stored as P
+		if t, err := ParseProductType(l.ProductType); err != nil || t != ProductGoods {
 			return false
 		}
 	}

@@ -67,10 +67,14 @@ func buildLines(in []domain.SaleLine) ([]preparedLine, compliance.DocumentMoney,
 		if err != nil {
 			return nil, compliance.DocumentMoney{}, refusal.AtLine(i+1, err)
 		}
+		productType, err := domain.ParseProductType(sl.ProductType)
+		if err != nil {
+			return nil, compliance.DocumentMoney{}, refusal.AtLine(i+1, err)
+		}
 		ln := preparedLine{
 			LineNumber: i + 1, ProductCode: code, ProductDescription: sl.EffectiveSaftName(), DisplayName: sl.DisplayName,
 			Quantity: sl.Quantity, UnitOfMeasure: orDefault(sl.UnitOfMeasure, "UN"), UnitPriceGross: sl.UnitPriceGross,
-			VATRate: sl.VATRate, TaxCode: compliance.TaxCodeForRate(sl.VATRate), ProductType: orDefault(sl.ProductType, "P"),
+			VATRate: sl.VATRate, TaxCode: compliance.TaxCodeForRate(sl.VATRate), ProductType: productType,
 			TaxExemptionCode: exemptionCode, TaxExemptionReason: exemptionReason,
 		}
 		ln.setMoney(money[i])
