@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests of the commit gate, in a throwaway repository with a stand-in for go. Run it after changing the gate.
+# Tests of the commit gate, in a throwaway repository with stand-ins for go and the reviewer. Run it after changing the gate.
 set -euo pipefail
 SRC="$(cd "$(dirname "$0")/../.." && pwd)"
 T="$(mktemp -d)"; T="$(cd "$T" && pwd -P)"; trap 'rm -rf "$T"' EXIT
@@ -10,7 +10,18 @@ cat > "$T/bin/go" <<'G'
 [ "$1" = env ] && { echo darwin; exit; }
 ! grep -rqs "BROKEN-$GOOS" .
 G
-chmod +x "$T/bin/go"; export PATH="$T/bin:$PATH" GIT_CONFIG_GLOBAL=/dev/null GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
+# Reports a line with DUP, unless the author's reply says it is needed. $T/ai makes it fail or skip files.
+cat > "$T/bin/claude" <<'G'
+#!/bin/bash
+in="$(cat)"; mode="$(cat "$AI_MODE" 2>/dev/null)"
+case " $* " in *" --tools Read,Grep,Glob "*) ;; *) exit 9;; esac
+[ "$mode" != down ] || { echo '{"is_error":true,"result":"not logged in"}'; exit 1; }
+[ "$mode" != text ] || { echo '{"is_error":false,"result":"looks fine"}'; exit 0; }
+files="$(sed -n '/^# 改动的文件/,/^# diff/p' <<< "$in" | grep ^apps/)"; [ "$mode" != skip ] || files=
+found='[]'; if grep -q '^+.*DUP' <<< "$in" && ! grep -q '^needed' <<< "$in"; then found='[{"file":"a","line":1,"problem":"twice","fix":"one"}]'; fi
+jq -nc --arg f "$files" --argjson x "$found" '{is_error:false,structured_output:{files:($f/"\n"|map(select(.!="")|{path:.,checked:"c"})),callers:[],findings:$x}}'
+G
+chmod +x "$T/bin/go" "$T/bin/claude"; export AI_MODE="$T/ai" PATH="$T/bin:$PATH" GIT_CONFIG_GLOBAL=/dev/null GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 cd "$T/r"; git init -q; git symbolic-ref HEAD refs/heads/main
 mkdir -p scripts apps/fiscal-agent; cp -R "$SRC/.githooks" .; cp -R "$SRC/scripts/agent-gates" scripts/
 F=apps/fiscal-agent/a.go
@@ -22,7 +33,7 @@ yes() { local n="$1"; shift; if "$@" >"$T/out" 2>&1; then echo "PASS $n"; else e
 no() { local n="$1"; shift; if "$@" >"$T/out" 2>&1; then echo "FAIL $n: went through"; bad=1; else echo "PASS $n"; fi; }
 blocked() { local n="$1"; shift; if "$@" >"$T/out" 2>&1 || ! grep -q "提交被拦截" "$T/out"; then echo "FAIL $n"; cat "$T/out"; bad=1; else echo "PASS $n"; fi; }
 reports() { local d=".fatura-agent-gates/$(git rev-parse --abbrev-ref HEAD | sed 's,/,__,g')"; mkdir -p "$d"
-  printf '## 改动文件\n## 共用组件调用方\n## 发现与处理\n' > "$d/scan.md"; printf '## 测试项\n- a 通过\n' > "$d/uat.md"; }
+  printf '## 测试项\n- a 通过\n' > "$d/uat.md"; }
 all() { reports; g scan && g uat-evidence -- true && g uat && g check; }
 
 g install >/dev/null
@@ -33,6 +44,11 @@ blocked "git -c" git -c a.b=c commit -m x
 blocked "git --no-pager" git --no-pager commit -m x
 echo 'git commit -m x' > "$T/c.sh"; blocked "from a script" sh "$T/c.sh"
 blocked "no node, no hook of an AI tool needed" env PATH="$T/bin:/usr/bin:/bin" git commit -m x
+for m in down text skip; do echo $m > "$T/ai"; no "review: $m" g scan; blocked "commit after review: $m" git commit -m x; done; rm "$T/ai"
+echo DUP >> $F; git add $F; no "review finds something" g scan
+blocked "commit with a finding" git commit -m x
+echo needed > .fatura-agent-gates/feat__x/scan-reply.md; yes "review accepts the reply" g scan
+rm .fatura-agent-gates/feat__x/scan-reply.md; git show HEAD:$F > $F; echo x >> $F; git add $F
 yes "all checks" all
 echo y >> $F
 no "check with unstaged changes" g check

@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Commit gate of farvoo-fatura: a commit that changes the product (apps/) needs a redundancy report, test
-# evidence and go vet for exactly the content being committed. Git itself asks, through .githooks, so it is
+# Commit gate of farvoo-fatura: a commit that changes the product (apps/) needs an independent redundancy
+# review, test evidence and go vet for exactly the content being committed. Git itself asks, through .githooks, so it is
 # the same for every tool and person. How to use it: scripts/agent-gates/README.md.
 #
 #   gate.sh install                    turn the hooks on in this clone (once)
-#   gate.sh scan                       check scan.md
+#   gate.sh scan                       an AI that did not write the change reviews it; findings block
 #   gate.sh uat-evidence -- <cmd...>   run a test and keep its result; the last run of each command counts
 #   gate.sh uat                        check uat.md and the evidence
 #   gate.sh check                      go vet for this machine and for Windows
@@ -33,16 +33,46 @@ need_all_staged() {
 
 record() { mkdir -p "$RECORDS/$ID" && : > "$RECORDS/$ID/$1" && echo "已记录 $1（${ID:0:12}）"; }
 
-need_section() { grep -q "^## $2" "$1" 2>/dev/null || fail "$1 缺少「## $2」"; }
-
 cmd_install() {
   git config core.hooksPath .githooks
   echo "已启用：git commit / git merge 会先检查门禁"
 }
 
+REVIEW_SCHEMA='{"type":"object","required":["files","callers","findings"],"properties":{
+"files":{"type":"array","items":{"type":"object","required":["path","checked"],"properties":{"path":{"type":"string"},"checked":{"type":"string","minLength":1}}}},
+"callers":{"type":"array","items":{"type":"string"}},
+"findings":{"type":"array","items":{"type":"object","required":["file","line","problem","fix"],"properties":{"file":{"type":"string"},"line":{"type":"integer"},"problem":{"type":"string"},"fix":{"type":"string"}}}}}}'
+
+# The script starts the reviewer and keeps its verdict, so the author of the change has no part in it: a new
+# session with read-only tools and none of the user's or project's instructions.
 cmd_scan() {
-  local s
-  for s in 改动文件 共用组件调用方 发现与处理; do need_section "$REPORTS/scan.md" "$s"; done
+  local report="$REPORTS/scan.md" reply="$REPORTS/scan-reply.md" files answer review skipped
+  files="$(git diff --cached --name-only --no-renames HEAD -- "${PRODUCT[@]}")"
+  [[ -n "$files" ]] || { echo "没有要审查的 apps/ 改动"; return 0; }
+  echo "独立审查中，通常要几分钟……"
+  answer="$({
+    cat scripts/agent-gates/review.md
+    printf '\n# 改动的文件\n\n%s\n\n# diff\n\n' "$files"
+    git diff --cached --no-renames HEAD -- "${PRODUCT[@]}"
+    printf '\n# 上一次的审查报告\n\n'; cat "$report" 2>/dev/null || true
+    printf '\n# 作者的回复\n\n'; cat "$reply" 2>/dev/null || true
+  } | claude -p --restricted --safe-mode --strict-mcp-config --tools Read,Grep,Glob --no-session-persistence \
+    --output-format json --json-schema "$REVIEW_SCHEMA")" || true
+  review="$(jq -ce 'select(.is_error == false) | .structured_output | objects' <<< "$answer" 2>/dev/null)" ||
+    fail "审查没有完成，不算通过：$(jq -r '.result // "没有返回结果"' <<< "$answer" 2>/dev/null || echo "$answer")"$'\n'"登录过期就运行：claude auth login"
+  skipped="$(comm -23 <(sort <<< "$files") <(jq -r '.files[].path' <<< "$review" | sort))"
+  [[ -z "$skipped" ]] || fail "审查漏了这些文件，请重跑："$'\n'"$skipped"
+  need_all_staged
+  [[ "$(content_id)" == "$ID" ]] || fail "审查过程中 apps/ 变了，这次结果不算"
+  mkdir -p "$REPORTS"
+  jq -r --arg id "${ID:0:12}" '"# 独立审查（\($id)）", "", "## 改动文件", "", (.files[] | "- \(.path)：\(.checked)"),
+    "", "## 共用组件调用方", "", (if .callers == [] then "- 无" else .callers[] | "- \(.)" end),
+    "", "## 发现与处理", "", (if .findings == [] then "- 没有发现问题" else .findings[] | "- \(.file):\(.line) \(.problem)\n  - 建议：\(.fix)" end)' <<< "$review" > "$report"
+  sed -n '/^## 发现与处理/,$p' "$report"
+  if [[ "$(jq '.findings | length' <<< "$review")" != 0 ]]; then
+    rm -f "$RECORDS/$ID/scan"
+    fail "审查发现问题，提交前要处理：改好后重新 git add 再跑；认为不用改，就把理由写进 $reply 再跑，由审查员判断"
+  fi
   record scan
 }
 
@@ -62,7 +92,7 @@ cmd_uat_evidence() {
 }
 
 cmd_uat() {
-  need_section "$REPORTS/uat.md" 测试项
+  grep -q "^## 测试项" "$REPORTS/uat.md" 2>/dev/null || fail "$REPORTS/uat.md 缺少「## 测试项」"
   ! grep -qiwE 'fail|未通过' "$REPORTS/uat.md" || fail "$REPORTS/uat.md 仍有 fail / 未通过"
   local evidence="$RECORDS/$ID/evidence" failed
   [[ -s "$evidence" ]] || fail "这份代码还没有测试证据（代码一变，旧证据作废）：gate.sh uat-evidence -- <cmd...>"
