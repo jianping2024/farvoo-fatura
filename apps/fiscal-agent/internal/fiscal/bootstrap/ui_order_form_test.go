@@ -111,3 +111,26 @@ func TestLoginLandsOnTheTillForShops(t *testing.T) {
 		t.Error("logging out must drop the order")
 	}
 }
+
+// A notice above the order once pushed the issue button under the drawer bar: the page must share out the
+// window's height itself, and total, payment and issue button must stay outside the scrolling form.
+func TestOrderPageKeepsPaymentAndIssueInSight(t *testing.T) {
+	if strings.Contains(adminHTML, "calc(100vh") {
+		t.Error("no fixed deduction from the window height: notices change what is left")
+	}
+	if !strings.Contains(adminFunc(t, "showView"), "toggle('order-page', name === 'order')") {
+		t.Error("showView must switch the order page layout")
+	}
+	_, view, _ := strings.Cut(adminHTML, `id="view-order"`)
+	view, _, _ = strings.Cut(view, "</section>")
+	goods, sheet, ok := strings.Cut(view, `<div class="panel panel-sheet">`)
+	if !ok || !strings.Contains(goods, `id="orderRecent"`) {
+		t.Error("the last invoices belong under the goods, or they move the issue button")
+	}
+	_, foot, _ := strings.Cut(sheet, `<div class="sheet-foot">`)
+	for _, id := range []string{"invPay", "invTendered", "invChange", "btnIssueInvoice"} {
+		if !strings.Contains(foot, `id="`+id+`"`) {
+			t.Errorf("#%s must be in the pinned foot", id)
+		}
+	}
+}

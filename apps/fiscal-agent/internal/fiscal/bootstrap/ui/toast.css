@@ -1,7 +1,8 @@
-/* Styles for FiscalUI.showToast — layout matches restaurant ToastContainer (bottom-right). */
+/* Styles for FiscalUI.showToast — layout matches restaurant ToastContainer (bottom-right);
+   a page with something important there sets --fiscal-toast-bottom. */
 .fiscal-toast-root {
   position: fixed;
-  bottom: 1rem;
+  bottom: var(--fiscal-toast-bottom, 1rem);
   right: 1rem;
   z-index: 2147483647;
   display: flex;

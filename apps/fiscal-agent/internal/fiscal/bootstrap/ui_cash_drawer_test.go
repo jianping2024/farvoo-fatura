@@ -25,7 +25,7 @@ func TestAdminCashDrawerUniqueWriters(t *testing.T) {
 	if strings.Count(html, `syncMainChrome(name);`) != 1 {
 		t.Fatal("syncMainChrome must be called only from showView")
 	}
-	if !strings.Contains(html, `chrome.hidden = name !== 'invoices'`) {
+	if !strings.Contains(html, `chrome.hidden = name !== 'invoices';`) {
 		t.Fatal("open-drawer dock must show ONLY on invoices hub")
 	}
 	if strings.Count(html, `POST', '/local/v1/cash-drawer/open'`) != 1 {
@@ -65,7 +65,13 @@ func TestAdminCashDrawerDockBottomLeftPrimary(t *testing.T) {
 	if !strings.Contains(html, `class="btn-drawer" id="btnOpenCashDrawer"`) {
 		t.Fatal("btnOpenCashDrawer must use primary button + btn-drawer size only")
 	}
-	if n := strings.Count(html, `id="btnOpenCashDrawer"`); n != 1 {
-		t.Fatalf("ONLY one open-drawer control, got %d", n)
+	// The order page has its own button beside "issue": smaller in rank, same action.
+	_, foot, _ := strings.Cut(html, `<div class="order-actions">`)
+	foot, _, _ = strings.Cut(foot, "</div>")
+	if !strings.Contains(foot, `class="secondary" id="btnOrderCashDrawer"`) || !strings.Contains(foot, `id="btnIssueInvoice"`) {
+		t.Fatal("the order page needs a secondary drawer button beside the issue button")
+	}
+	if !strings.Contains(html, `['#btnOpenCashDrawer', '#btnOrderCashDrawer', '#btnCashDrawerTest'].forEach(`) {
+		t.Fatal("every drawer button must be bound in one place")
 	}
 }
