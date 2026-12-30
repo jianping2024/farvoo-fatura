@@ -42,7 +42,7 @@
 | 禁止散客默认 | 本地快照禁止空 NIF 静默变 `999999990`（与 FS 不同）；手工路径由 `applyManualRecipient` 撤销销售票散客改写并保留所填名称。AT 报文 `CustomerTaxID` 为必填字段，非纳税人现填 `999999990`（AT test 接受）——待与运输 WS 手册核对 |
 | 与 FT | 开 **FT** 时可选挂**同一购方**的 1..N 张 GR；金额不轧平；入口见 §6.3 |
 | 一张 GR 多张 FT | **允许**；首挂 → `F`，其后保持 `F`。再挂时先列出已开发票和金额（`delivery_already_invoiced`），确认后以 `confirm_reinvoice: true` 重发才开出 |
-| 作废 | 仅 `N`→`A`（须 reason，1–50 字）。AT 已确认且开运时刻已过 → `movement_start_past`，不通信。未过则同一单号再报 `envioDocumentoTransporte`（`MovementStatus=A`，必须带本单的 `ATDocCodeID`，否则 AT 当成新单拒绝：`-3`、`-5`），AT 接受后本地才改 `A`；断网时请求留着自动重试，见 [`2026-12-30-transport-offline.md`](test-scenarios/2026-12-30-transport-offline.md)。`F`/`A` 禁止（`annul_not_allowed`） |
+| 作废 | 仅 `N`→`A`（须 reason，1–50 字）。AT 已确认且开运时刻已过 → `annul_after_start`，不通信。未过则同一单号再报 `envioDocumentoTransporte`（`MovementStatus=A`，必须带本单的 `ATDocCodeID`，否则 AT 当成新单拒绝：`-3`、`-5`），AT 接受后本地才改 `A`；断网时请求留着自动重试，见 [`2026-12-30-transport-offline.md`](test-scenarios/2026-12-30-transport-offline.md)。`F`/`A` 禁止（`annul_not_allowed`） |
 | 签后补挂/解挂 | **禁止** |
 | 权限 | 已登录可开票操作员（不要求 `can_issue_nc`） |
 | 列表 / 营收 | GR 独立 Tab；**不计入**销售营收 |

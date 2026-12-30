@@ -133,7 +133,7 @@ func TestIssueDeliveryNote_RealNumberToAT_NoDoubleSend(t *testing.T) {
 	}
 }
 
-// Past movement start is refused before AT (same code as AT ReturnCode -100).
+// Past movement start is refused before AT.
 func TestIssueDeliveryNote_PastMovementStartNeverReachesAT(t *testing.T) {
 	svc, _, ct := transportFixture(t)
 	req := grRequest("gr-past-1")
@@ -349,7 +349,7 @@ func TestAnnulDeliveryNote_PastOrRejectedDoesNotChangeLocal(t *testing.T) {
 		OperatorID: "op-demo-cashier", Reason: "Cliente desistiu",
 	})
 	var ce *service.CodedError
-	if !errors.As(err, &ce) || ce.Code != service.ErrCodeMovementStartPast {
+	if !errors.As(err, &ce) || ce.Code != service.ErrCodeAnnulAfterStart {
 		t.Fatalf("past: %v", err)
 	}
 	if len(ct.docs) != 1 {
@@ -368,6 +368,12 @@ func TestAnnulDeliveryNote_PastOrRejectedDoesNotChangeLocal(t *testing.T) {
 	if !errors.As(err, &ce) || ce.Code != service.ErrCodeATTransportRejected || ce.Msg != "recusado" {
 		t.Fatalf("reject: %v", err)
 	}
+	svc.SetTransportClient(rejectTransport{err: &at.TransportError{Kind: at.ErrTransportRejected, Code: "-13", Message: "já decorreu", Hint: at.HintStartedAtAT}})
+	_, err = svc.AnnulDeliveryNote(context.Background(), domain.AnnulDeliveryNoteRequest{
+		StoreID: "store-demo-001", RequestID: "annul-started", DocumentID: live.DocumentID,
+		OperatorID: "op-demo-cashier", Reason: "Cliente desistiu",
+	})
+	wantCode(t, err, service.ErrCodeAnnulAfterStart)
 	var status string
 	if err := db.SQL.QueryRow(`SELECT document_status FROM invoices WHERE id = ?`, live.DocumentID).Scan(&status); err != nil || status != "N" {
 		t.Fatalf("status after AT reject: %s %v", status, err)

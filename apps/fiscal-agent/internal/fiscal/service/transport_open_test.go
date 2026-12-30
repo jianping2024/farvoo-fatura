@@ -312,7 +312,7 @@ func TestTransport_AnnulledOfflineTooLate(t *testing.T) {
 	m.is("stands", res.DocumentID, "N at: code:77881 print:PENDING/77881")
 	mustEqual(t, "sent", m.at.statuses(), "")
 	d, err := m.svc.GetInvoiceDetail(res.DocumentID)
-	if err != nil || d.ATMessage != service.ErrCodeMovementStartPast {
+	if err != nil || d.ATMessage != service.ErrCodeAnnulAfterStart {
 		t.Fatalf("%+v %v", d, err)
 	}
 }

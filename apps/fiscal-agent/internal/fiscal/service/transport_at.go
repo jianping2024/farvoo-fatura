@@ -25,6 +25,8 @@ const (
 	// ErrCodeATAnnulUnclear: AT refused to annul a document it never confirmed. The user has to look whether
 	// AT has it.
 	ErrCodeATAnnulUnclear = "at_annul_unclear"
+	// ErrCodeAnnulAfterStart: a document AT confirmed cannot be annulled once its transport has started.
+	ErrCodeAnnulAfterStart = "annul_after_start"
 	// ErrCodeATDocCodeInvalid: what was typed is no AT code.
 	ErrCodeATDocCodeInvalid = "at_doc_code_invalid"
 	// ErrCodeMovementNotOpen: the document already has its code, or was annulled.
@@ -132,8 +134,7 @@ func mapSeriesRegisterError(err error) error {
 	return coded(ErrCodeATSOAPFailed, err.Error())
 }
 
-// mapTransportRegisterError maps AT RegisterDocument failures to stable service codes.
-// ReturnCode -100 / HintMovementStartPast → ErrCodeMovementStartPast (same as local assert).
+// mapTransportRegisterError maps AT's refusal of an annulment to stable service codes.
 func mapTransportRegisterError(err error) error {
 	switch {
 	case err == nil:
@@ -149,7 +150,7 @@ func mapTransportRegisterError(err error) error {
 		}
 		switch te.Hint {
 		case at.HintMovementStartPast, at.HintStartedAtAT:
-			return coded(ErrCodeMovementStartPast, te.Message)
+			return coded(ErrCodeAnnulAfterStart, te.Message)
 		case at.HintNumberTaken:
 			return coded(ErrCodeATNumberTaken, te.Message)
 		}
@@ -303,7 +304,7 @@ func (s *FiscalService) settleAnnul(ctx context.Context, storeID string, m *stor
 		return nil, err
 	}
 	if confirmed && past != nil {
-		return drop(ErrCodeMovementStartPast, past)
+		return drop(ErrCodeAnnulAfterStart, coded(ErrCodeAnnulAfterStart, "the transport of "+m.InvoiceNo+" has started"))
 	}
 	if m.ATState != domain.ATRejected {
 		_, err := s.tellAT(ctx, storeID, "A", m)
