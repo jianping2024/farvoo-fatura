@@ -1,210 +1,103 @@
 #!/usr/bin/env bash
-# farvoo-fatura delivery gates — shared by Claude Code, Codex and Cursor.
-# Policy: AGENTS.md + scripts/agent-gates/README.md.
+# Commit gate of farvoo-fatura: a commit that changes the product (apps/) needs a redundancy report, test
+# evidence and go vet for exactly the content being committed. Git itself asks, through .githooks, so it is
+# the same for every tool and person. How to use it: scripts/agent-gates/README.md.
 #
-#   gate.sh scan                       validate scan.md, record redundancy marker
-#   gate.sh uat-evidence -- <cmd...>   run command, append `exit=N` under ## 证据
-#   gate.sh uat                        validate uat.md (## 测试项 + ## 证据)
-#   gate.sh check                      go vet ./... in apps/fiscal-agent
+#   gate.sh install                    turn the hooks on in this clone (once)
+#   gate.sh scan                       check scan.md
+#   gate.sh uat-evidence -- <cmd...>   run a test and keep its result; the last run of each command counts
+#   gate.sh uat                        check uat.md and the evidence
+#   gate.sh check                      go vet for this machine and for Windows
 #   gate.sh status
-#   gate.sh hook-commit | hook-push    (stdin: PreToolUse / Cursor hook JSON)
-#
-# Block contract: exit 2 + reason on stderr.
+#   gate.sh verify                     called by the hooks
 set -euo pipefail
 
-ROOT="$(git -C "${CLAUDE_PROJECT_DIR:-$PWD}" rev-parse --show-toplevel)"
-PRODUCT_PATHS_RE='^apps/'
+cd "$(git rev-parse --show-toplevel)"
+# Version and release notes carry no code and have their own release checks (validate-fiscal-agent-release.sh).
+PRODUCT=(apps ':(exclude)apps/fiscal-agent/VERSION' ':(exclude)apps/fiscal-agent/RELEASE_NOTES.md')
+BRANCH="$(git rev-parse --abbrev-ref HEAD)"
+REPORTS=".fatura-agent-gates/${BRANCH//\//__}"
+# In the common git dir: what was checked in a worktree counts when it is merged in the main checkout.
+RECORDS="$(cd "$(git rev-parse --git-common-dir)" && pwd)/agent-gates"
 
-bind_root() {
-  ROOT="$1"
-  cd "$ROOT"
-  BRANCH="$(git rev-parse --abbrev-ref HEAD)"
-  GATE_DIR="$ROOT/.fatura-agent-gates/${BRANCH//\//__}"
-}
-bind_root "$ROOT"
+fail() { printf '%s\n' "$1" >&2; exit 1; }
 
-rebind_root_from_command() {
-  local command="$1" dir="" toplevel=""
-  if [[ "$command" =~ git[[:space:]]+-C[[:space:]]+[\"\']?([^\"\'[:space:]]+) ]]; then
-    dir="${BASH_REMATCH[1]}"
-  elif [[ "$command" =~ (^|[\;\&\|[:space:]])cd[[:space:]]+[\"\']?([^\"\'[:space:]\;\&\|]+) ]]; then
-    dir="${BASH_REMATCH[2]}"
-  else
-    return 0
-  fi
-  dir="${dir/#\~/$HOME}"
-  toplevel="$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null)" || return 0
-  [[ -n "$toplevel" ]] && bind_root "$toplevel"
+# content_id is the ONLY identity of what is checked and committed: the staged product files.
+content_id() { git ls-files -s -- "${PRODUCT[@]}" | git hash-object --stdin; }
+
+# Checks run on the files on disk, the commit takes the staged ones: they must be the same.
+need_all_staged() {
+  git diff --quiet -- "${PRODUCT[@]}" && [[ -z "$(git ls-files -o --exclude-standard -- "${PRODUCT[@]}")" ]] ||
+    fail "apps/ 有还没 git add 的改动：先全部暂存，检查的内容才等于要提交的内容"
 }
 
-hash_product_tree() {
-  node -e '
-const fs = require("fs");
-const crypto = require("crypto");
-const { execFileSync } = require("child_process");
-const hashBlob = (buf) => crypto.createHash("sha1").update(`blob ${buf.length}\0`).update(buf).digest("hex");
-const paths = [...new Set(execFileSync("git", ["ls-files", "-c", "-o", "--exclude-standard", "-z", "--", "apps"]).toString("utf8").split("\0").filter(Boolean))];
-const entries = [];
-for (const path of paths) {
-  let st; try { st = fs.lstatSync(path); } catch { continue; }
-  if (st.isDirectory()) continue;
-  const isLink = st.isSymbolicLink();
-  const mode = isLink ? "120000" : (st.mode & 0o111) ? "100755" : "100644";
-  const buf = isLink ? Buffer.from(fs.readlinkSync(path), "utf8") : fs.readFileSync(path);
-  entries.push({ path, line: `${mode} ${hashBlob(buf)} 0\t${path}\n` });
-}
-entries.sort((a, b) => Buffer.compare(Buffer.from(a.path), Buffer.from(b.path)));
-process.stdout.write(hashBlob(Buffer.from(entries.map((e) => e.line).join(""), "utf8")) + "\n");
-'
-}
+record() { mkdir -p "$RECORDS/$ID" && : > "$RECORDS/$ID/$1" && echo "已记录 $1（${ID:0:12}）"; }
 
-base_ref() { git merge-base main HEAD 2>/dev/null || git rev-parse HEAD; }
+need_section() { grep -q "^## $2" "$1" 2>/dev/null || fail "$1 缺少「## $2」"; }
 
-changed_product_files() {
-  {
-    git diff --name-only "$(base_ref)"
-    git ls-files --others --exclude-standard
-  } | grep -E "$PRODUCT_PATHS_RE" | sort -u | while IFS= read -r f; do
-    [[ -e "$f" ]] && echo "$f"
-  done || true
-}
-
-marker_ok() { [[ -f "$GATE_DIR/$1.sha" && "$(cat "$GATE_DIR/$1.sha")" == "$2" ]]; }
-record_marker() { mkdir -p "$GATE_DIR"; printf '%s\n' "$2" > "$GATE_DIR/$1.sha"; }
-
-fail() { printf '%s\n' "$1" >&2; exit 2; }
-
-read_hook_command() {
-  node -e '
-const fs = require("fs");
-let raw = "";
-try { raw = fs.readFileSync(0, "utf8"); } catch {}
-try {
-  const j = JSON.parse(raw || "{}");
-  process.stdout.write(String(j.tool_input?.command ?? j.command ?? ""));
-} catch {}
-'
+cmd_install() {
+  git config core.hooksPath .githooks
+  echo "已启用：git commit / git merge 会先检查门禁"
 }
 
 cmd_scan() {
-  local report="$GATE_DIR/scan.md"
-  [[ -f "$report" ]] || fail "缺少清冗余报告：$report（需含「## 改动文件」「## 共用组件调用方」「## 发现与处理」三节）"
-  grep -q '^## 改动文件' "$report" || fail "scan.md 缺少「## 改动文件」"
-  grep -q '^## 共用组件调用方' "$report" || fail "scan.md 缺少「## 共用组件调用方」"
-  grep -q '^## 发现与处理' "$report" || fail "scan.md 缺少「## 发现与处理」"
-  local fp
-  fp="$(hash_product_tree)"
-  record_marker scan "$fp"
-  echo "清冗余标记已记录（指纹 ${fp:0:12}）"
+  local s
+  for s in 改动文件 共用组件调用方 发现与处理; do need_section "$REPORTS/scan.md" "$s"; done
+  record scan
 }
 
 cmd_uat_evidence() {
-  if [[ "${1:-}" == "--" ]]; then shift; fi
+  [[ "${1:-}" != "--" ]] || shift
   [[ $# -gt 0 ]] || fail "用法：gate.sh uat-evidence -- <cmd...>"
-  mkdir -p "$GATE_DIR"
-  local report="$GATE_DIR/uat.md"
-  if [[ ! -f "$report" ]]; then
-    cat > "$report" <<'EOF'
-# UAT
-
-## 测试项
-
-（先写测试项，再记证据）
-
-## 证据
-
-EOF
-  elif ! grep -q '^## 证据' "$report"; then
-    printf '\n## 证据\n\n' >> "$report"
-  fi
-  local rc=0
+  local rc=0 text="$*"
   "$@" || rc=$?
-  local ts
-  ts="$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
-  printf -- '- %s `%s` exit=%d\n' "$ts" "$*" "$rc" >> "$report"
-  echo "已追加证据：exit=$rc ← $*"
+  [[ $rc -ne 126 && $rc -ne 127 ]] || fail "命令没跑起来（exit=$rc），不记录：$text"
+  need_all_staged
+  [[ "$(content_id)" == "$ID" ]] || fail "测试过程中 apps/ 变了，这次结果不算"
+  mkdir -p "$RECORDS/$ID"
+  [[ $rc -eq 0 ]] || rm -f "$RECORDS/$ID/uat"
+  printf '%s\t%s\t%s\n' "$rc" "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "$(printf '%s' "$text" | tr '\t\n' '  ')" >> "$RECORDS/$ID/evidence"
+  echo "已记录证据：exit=$rc ← $text"
   return "$rc"
 }
 
 cmd_uat() {
-  local report="$GATE_DIR/uat.md"
-  [[ -f "$report" ]] || fail "缺少实测报告：$report（需含「## 测试项」「## 证据」）"
-  grep -q '^## 测试项' "$report" || fail "uat.md 缺少「## 测试项」"
-  grep -q '^## 证据' "$report" || fail "uat.md 缺少「## 证据」"
-  local evidence
-  evidence="$(awk '/^## 证据/{flag=1;next} /^## /{flag=0} flag' "$report")"
-  grep -q 'exit=0' <<< "$evidence" || fail "uat.md 的「## 证据」缺少 exit=0 记录"
-  if grep -qE 'exit=[1-9][0-9]*' <<< "$evidence"; then
-    fail "uat.md 的「## 证据」存在非零 exit="
-  fi
-  if awk '/^## 测试项/{flag=1;next} /^## /{flag=0} flag' "$report" | grep -qiE '\b(fail|未通过)\b'; then
-    fail "uat.md 的「## 测试项」仍有 fail / 未通过"
-  fi
-  local fp
-  fp="$(hash_product_tree)"
-  record_marker uat "$fp"
-  echo "实测标记已记录（指纹 ${fp:0:12}）"
+  need_section "$REPORTS/uat.md" 测试项
+  ! grep -qiwE 'fail|未通过' "$REPORTS/uat.md" || fail "$REPORTS/uat.md 仍有 fail / 未通过"
+  local evidence="$RECORDS/$ID/evidence" failed
+  [[ -s "$evidence" ]] || fail "这份代码还没有测试证据（代码一变，旧证据作废）：gate.sh uat-evidence -- <cmd...>"
+  failed="$(awk -F'\t' '{last[$3]=$1} END {for (c in last) if (last[c] != 0) print "  " c}' "$evidence")"
+  [[ -z "$failed" ]] || fail "这些测试最后一次没通过，修好后重跑："$'\n'"$failed"
+  record uat
 }
 
 cmd_check() {
-  (cd "$ROOT/apps/fiscal-agent" && go vet ./...)
-  local fp
-  fp="$(hash_product_tree)"
-  record_marker check "$fp"
-  echo "检查标记已记录（go vet ./..., 指纹 ${fp:0:12}）"
+  local os
+  for os in "$(go env GOHOSTOS)" windows; do
+    (cd apps/fiscal-agent && GOOS=$os go vet ./...) || fail "go vet 没通过（$os）"
+  done
+  record check
 }
 
 cmd_status() {
-  local fp
-  fp="$(hash_product_tree)"
-  echo "branch=$BRANCH fingerprint=${fp:0:12}"
-  for m in scan uat check; do
-    if marker_ok "$m" "$fp"; then
-      echo "  $m: ok"
-    else
-      echo "  $m: missing/stale"
-    fi
+  local s
+  echo "branch=$BRANCH content=${ID:0:12} hooks=$(git config core.hooksPath || echo '未启用，先跑 gate.sh install')"
+  for s in scan uat check; do
+    if [[ -f "$RECORDS/$ID/$s" ]]; then echo "  $s: ok"; else echo "  $s: 缺"; fi
   done
-  local changed
-  changed="$(changed_product_files)"
-  if [[ -n "$changed" ]]; then
-    echo "changed product files:"
-    printf '%s\n' "$changed" | sed 's/^/  /'
-  else
-    echo "changed product files: (none)"
-  fi
 }
 
-cmd_hook_commit() {
-  local cmd
-  cmd="$(read_hook_command)"
-  rebind_root_from_command "$cmd"
-  [[ "$cmd" =~ (^|[\;\&\|[:space:]])git([[:space:]]+-C[[:space:]]+[^[:space:]]+)?[[:space:]]+commit([[:space:]]|$) ]] || exit 0
-  if [[ -z "$(changed_product_files)" ]]; then
-    exit 0
-  fi
-  local fp
-  fp="$(hash_product_tree)"
-  marker_ok scan "$fp" || fail "commit 被拦截：请先完成清冗余并跑 bash scripts/agent-gates/gate.sh scan"
-  marker_ok uat "$fp" || fail "commit 被拦截：请先完成实测并跑 bash scripts/agent-gates/gate.sh uat"
-  marker_ok check "$fp" || fail "commit 被拦截：请先跑 bash scripts/agent-gates/gate.sh check（go vet ./...）"
-  exit 0
+cmd_verify() {
+  ! git diff --cached --quiet HEAD -- "${PRODUCT[@]}" || return 0
+  local s missing=""
+  for s in scan uat check; do [[ -f "$RECORDS/$ID/$s" ]] || missing="$missing $s"; done
+  [[ -z "$missing" ]] || fail "提交被拦截：要提交的 apps/ 内容还没通过$missing（见 scripts/agent-gates/README.md）"
 }
 
-cmd_hook_push() {
-  exit 0
-}
-
+ID="$(content_id)"
 case "${1:-}" in
-  scan) cmd_scan ;;
-  uat-evidence) shift; cmd_uat_evidence "$@" ;;
-  uat) cmd_uat ;;
-  check) cmd_check ;;
-  status) cmd_status ;;
-  hook-commit) cmd_hook_commit ;;
-  hook-push) cmd_hook_push ;;
-  *)
-    echo "用法：bash scripts/agent-gates/gate.sh scan|uat-evidence|uat|check|status" >&2
-    exit 2
-    ;;
+  install | status | verify) "cmd_$1" ;;
+  scan | uat | check) need_all_staged; "cmd_$1" ;;
+  uat-evidence) need_all_staged; shift; cmd_uat_evidence "$@" ;;
+  *) fail "用法：bash scripts/agent-gates/gate.sh install|scan|uat-evidence|uat|check|status" ;;
 esac

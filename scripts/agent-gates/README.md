@@ -1,26 +1,30 @@
-# Agent delivery gates（farvoo-fatura）
+# 提交门禁（farvoo-fatura）
 
-**唯一执行入口：** `bash scripts/agent-gates/gate.sh <cmd>`  
-**策略说明：** 根目录 `AGENTS.md` + `.cursor/rules/*`。
+改了 `apps/` 的提交，要先对**正要提交的内容**做完三项检查。由 Git 自带的钩子（`.githooks/`）拦截，所以用哪个工具、怎么写命令都一样，人手动提交也一样。
 
-## 门禁流程
+**每台电脑启用一次：** `bash scripts/agent-gates/gate.sh install`
 
-| 时机 | 命令 | 说明 |
-|---|---|---|
-| 清冗余后 | `gate.sh scan` | 校验 `.fatura-agent-gates/<branch>/scan.md`（需含 `## 改动文件`、`## 共用组件调用方`、`## 发现与处理`） |
-| 实测记录 | `gate.sh uat-evidence -- <cmd...>` | 执行命令并追加 `exit=N` 到 `uat.md` 的 `## 证据` |
-| 实测确认 | `gate.sh uat` | 校验 `uat.md`（`## 测试项` + `## 证据` 均通过且无非零 `exit=`） |
-| commit 前 | `gate.sh check` | 在 `apps/fiscal-agent` 跑 `go vet ./...` 并记录标记 |
-| 查看状态 | `gate.sh status` | 查看当前分支指纹与各标记状态 |
+## 流程
 
-- 标记目录：`.fatura-agent-gates/<branch>/`（已 gitignore；按 `apps/` 下产品树指纹失效）。
-- 仅改动 `docs/` / `.cursor/` 等非产品文件时不拦截 commit。
-- `git push` 不额外强制整仓交叉编译；发版/打 tag 时按 `.cursor/rules/release-and-ci.mdc` 执行。
+先 `git add` 全部 `apps/` 改动，再跑：
 
-## 钩子
-
-| 工具 | 配置 |
+| 命令 | 说明 |
 |---|---|
-| Claude Code | `.claude/settings.json` → `gate.sh hook-commit` / `hook-push` |
-| Codex | `.codex/hooks.json` → `gate.sh hook-commit` / `hook-push`（首次在 `/hooks` 里 review + trust） |
-| Cursor | `.cursor/hooks.json` → `.cursor/hooks/fatura-gate-shell.sh` → 同一 `gate.sh` |
+| `gate.sh scan` | 检查 `.fatura-agent-gates/<分支>/scan.md`，要有 `## 改动文件`、`## 共用组件调用方`、`## 发现与处理` |
+| `gate.sh uat-evidence -- <命令>` | 跑一个测试并记下结果；同一条命令以最后一次为准 |
+| `gate.sh uat` | 检查 `uat.md`（要有 `## 测试项`）和测试证据 |
+| `gate.sh check` | `go vet`，本机和 Windows 各一次 |
+| `gate.sh status` | 看还缺哪项 |
+
+## 规则
+
+- 记录跟着内容走：`apps/` 的内容一变，三项都要重做；内容没变，合并到 `main` 不用重做。
+- 记录存在 `.git/agent-gates/`，各个 worktree 共用。命令写错导致的失败记录，删掉里面对应内容编号的 `evidence` 再重跑。
+- 只改文档、只改 `VERSION` 和 `RELEASE_NOTES.md` 不拦；发版另有 `validate-fiscal-agent-release.sh`。
+
+## 拦不住的
+
+- `git commit --no-verify`，以及 `git cherry-pick`、`git rebase`（Git 不对它们跑这个钩子）。推送后由 GitHub 的 `fiscal-agent-ci.yml` 再查一遍。
+- 报告写得对不对：脚本只看有没有写。
+
+改了门禁后跑 `bash scripts/agent-gates/gate_test.sh`。

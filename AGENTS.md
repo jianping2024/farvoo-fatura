@@ -10,10 +10,12 @@ Guidance for AI coding agents in `farvoo-fatura`.
 
 ## Checks (commit gate)
 
-Before any product `git commit` touching `apps/`:
+Once per clone: `bash scripts/agent-gates/gate.sh install`. From then on Git itself refuses a commit or merge whose `apps/` content was not checked. Never use `--no-verify` to get past it.
 
-1. `bash scripts/agent-gates/gate.sh scan` (after redundancy scan in `.fatura-agent-gates/<branch>/scan.md`)
-2. `bash scripts/agent-gates/gate.sh uat-evidence -- <cmd...>` then `bash scripts/agent-gates/gate.sh uat`
-3. `bash scripts/agent-gates/gate.sh check` (`go vet ./...` in `apps/fiscal-agent`)
+Before a commit that touches `apps/`, `git add` the changes, then:
+
+1. `bash scripts/agent-gates/gate.sh scan` (after the redundancy scan in `.fatura-agent-gates/<branch>/scan.md`)
+2. `bash scripts/agent-gates/gate.sh uat-evidence -- <cmd...>` for each test, then `bash scripts/agent-gates/gate.sh uat` (with `uat.md`)
+3. `bash scripts/agent-gates/gate.sh check` (`go vet` for this machine and for Windows)
 
 Release / tag builds follow `.cursor/rules/release-and-ci.mdc`. Never commit secrets, certificates, or local SQLite data.
