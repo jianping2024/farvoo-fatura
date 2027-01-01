@@ -1,6 +1,10 @@
 package main
 
-import "farvoo-fiscal-agent/internal/escposenc"
+import (
+	"strings"
+
+	"farvoo-fiscal-agent/internal/escposenc"
+)
 
 // Display columns match Font A pitch on 80mm (escposWidth): firmware Han glyphs (ideographs,
 // CJK punctuation, full-width forms) = 2, Latin = 1.
@@ -93,4 +97,38 @@ func bitmapMaxDisplayCols(fontPx int) int {
 		return 1
 	}
 	return max
+}
+
+// wrapDisplayWords wraps at the last space that fits (Latin words stay whole); Han runs
+// and over-long words break per rune like wrapDisplay.
+func wrapDisplayWords(s string, maxCols int) []string {
+	s = strings.TrimSpace(s)
+	if s == "" || maxCols <= 0 {
+		return nil
+	}
+	var out []string
+	var b []rune
+	w := 0
+	for _, r := range s {
+		cw := displayCols(r)
+		if w+cw > maxCols && len(b) > 0 {
+			if i := lastSpaceRunes(b); i > 0 && r != ' ' {
+				out = append(out, strings.TrimSpace(string(b[:i])))
+				b = append([]rune(nil), b[i+1:]...)
+			} else {
+				out = append(out, strings.TrimSpace(string(b)))
+				b = b[:0]
+			}
+			w = displayWidth(string(b))
+			if len(b) == 0 && r == ' ' {
+				continue
+			}
+		}
+		b = append(b, r)
+		w += cw
+	}
+	if t := strings.TrimSpace(string(b)); t != "" {
+		out = append(out, t)
+	}
+	return out
 }

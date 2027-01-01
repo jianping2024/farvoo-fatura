@@ -68,40 +68,6 @@ func stationSlipNameIndent(lead string) int {
 	return displayWidth(lead)*2 + 1
 }
 
-// stationSlipWrap wraps at the last space that fits (Latin words stay whole); Han runs
-// and over-long words break per rune like wrapDisplay.
-func stationSlipWrap(s string, maxCols int) []string {
-	s = strings.TrimSpace(s)
-	if s == "" || maxCols <= 0 {
-		return nil
-	}
-	var out []string
-	var b []rune
-	w := 0
-	for _, r := range s {
-		cw := displayCols(r)
-		if w+cw > maxCols && len(b) > 0 {
-			if i := lastSpaceRunes(b); i > 0 && r != ' ' {
-				out = append(out, strings.TrimSpace(string(b[:i])))
-				b = append([]rune(nil), b[i+1:]...)
-			} else {
-				out = append(out, strings.TrimSpace(string(b)))
-				b = b[:0]
-			}
-			w = displayWidth(string(b))
-			if len(b) == 0 && r == ' ' {
-				continue
-			}
-		}
-		b = append(b, r)
-		w += cw
-	}
-	if t := strings.TrimSpace(string(b)); t != "" {
-		out = append(out, t)
-	}
-	return out
-}
-
 func stationSlipTotalQty(lines []jobLine) int {
 	n := 0
 	for _, ln := range lines {
@@ -252,7 +218,7 @@ func (w *escposWriter) writeStationItem(lead string, names []string, note string
 	if len(names) > 0 {
 		first = names[0]
 	}
-	chunks := stationSlipKeepLines(stationSlipWrap(first, maxFirst), w.stationNameOneLine)
+	chunks := stationSlipKeepLines(wrapDisplayWords(first, maxFirst), w.stationNameOneLine)
 
 	w.align(0)
 	w.bold(false)
@@ -285,14 +251,14 @@ func (w *escposWriter) writeStationItem(lead string, names []string, note string
 	if len(names) > 1 {
 		w.writeBody1x2()
 		for _, name := range names[1:] {
-			for _, c := range stationSlipKeepLines(stationSlipWrap(name, maxHang), w.stationNameOneLine) {
+			for _, c := range stationSlipKeepLines(wrapDisplayWords(name, maxHang), w.stationNameOneLine) {
 				w.writeStationHangLine(hangPad, c)
 			}
 		}
 	}
 	if note != "" {
 		w.writeBody1x2()
-		for _, c := range stationSlipKeepLines(stationSlipWrap(stationSlipNotePrefix+note, maxHang), w.stationNoteOneLine) {
+		for _, c := range stationSlipKeepLines(wrapDisplayWords(stationSlipNotePrefix+note, maxHang), w.stationNoteOneLine) {
 			w.writeStationHangLine(hangPad, c)
 		}
 	}
