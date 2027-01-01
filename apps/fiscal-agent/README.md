@@ -15,6 +15,16 @@ See [`docs/restaurant-tables-design.zh.md`](../../docs/restaurant-tables-design.
 
 **End-to-end print flow + Windows spooler rules (do not use `PRINTER_STATUS_*` preflight):** [`docs/print-agent-flow.zh.md`](../../docs/print-agent-flow.zh.md) — especially **§1 开发约束**.
 
+## Job payload — totals (`pre_bill`, `order_receipt`)
+
+| Field | On paper |
+|-------|----------|
+| `subtotal` | Original price and subtotal — only when `discounts` is not empty |
+| `discounts` | Optional `[{"label": string, "amount": number}]`, positive euros: one `label … -amount` row each, in order |
+| `amount_due` | Amount to pay; without `discounts` also the original price and subtotal (a staff % has no row of its own) |
+
+`split_payment` prints the amount to pay only.
+
 ## Commands
 
 ### Discover printers (LAN scan)

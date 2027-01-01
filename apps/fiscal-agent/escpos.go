@@ -188,6 +188,12 @@ type jobLine struct {
 	PrintNames []string `json:"print_names"`
 }
 
+// receiptDiscount — one named reduction on a bill (amount = positive euros it takes off).
+type receiptDiscount struct {
+	Label  string  `json:"label"`
+	Amount float64 `json:"amount"`
+}
+
 type jobPayload struct {
 	Locale               string              `json:"locale"`
 	ConnectionTest       bool                `json:"connection_test"`
@@ -204,6 +210,7 @@ type jobPayload struct {
 	HanBitmapFontPx      int                 `json:"han_bitmap_font_px"`
 	Lines                []jobLine           `json:"lines"`
 	Subtotal             float64             `json:"subtotal"`
+	Discounts            []receiptDiscount   `json:"discounts"`
 	AmountDue            float64             `json:"amount_due"`
 	AmountPaid           float64             `json:"amount_paid"`
 	PaymentMethod        string              `json:"payment_method"`
@@ -580,6 +587,36 @@ func (w *escposWriter) writeReceiptPadLine(left, right string) {
 	w.lf()
 }
 
+// receiptLabelRows splits a label so that every row leaves room for value on the right, both in
+// Font A columns and, where Han is a raster, at the store's Han size.
+func (w *escposWriter) receiptLabelRows(label, value string) []string {
+	pieces := []string{label}
+	if w.textMode == escposTextBitmap && escposenc.NeedsRaster(label) {
+		fontPx := hanFontPxForRole(w.hanFontPx, w.hanSizeRole())
+		maxPx := bitmapTextMaxWidthPx - measureHanTextWidth(value, fontPx, w.boldOn) - escposDisplayColToPx(1)
+		pieces = wrapHanTextByPx(label, maxPx, fontPx, w.boldOn)
+	}
+	var rows []string
+	for _, piece := range pieces {
+		rows = append(rows, wrapDisplayWords(piece, escposWidth-displayWidth(value)-1)...)
+	}
+	if len(rows) == 0 {
+		return []string{""}
+	}
+	return rows
+}
+
+// writeReceiptDiscountLine — label left, "-amount" right; a long label continues on the next rows.
+func (w *escposWriter) writeReceiptDiscountLine(d receiptDiscount) {
+	amount := "-" + formatMoney(d.Amount)
+	rows := w.receiptLabelRows(d.Label, amount)
+	w.writeReceiptPadLine(rows[0], amount)
+	for _, row := range rows[1:] {
+		w.text(row)
+		w.lf()
+	}
+}
+
 func (w *escposWriter) writeReceiptAmountDueLine(s string) {
 	w.align(2)
 	w.writeBody1x2Bold()
@@ -848,20 +885,25 @@ func buildOrderReceipt(p jobPayload, lab ticketLabels, withPayment bool, variant
 	w.writeTableContext(p, lab, true, meta...)
 	w.separator('-')
 
-	var sum float64
+	var original float64
 	hasPrice := false
 	if len(p.Lines) > 0 {
-		sum, hasPrice = w.writeReceiptMenuLines(p.Lines, lab)
+		original, hasPrice = w.writeReceiptMenuLines(p.Lines, lab)
 		w.separator('-')
 	}
 
 	if p.Subtotal > 0 {
-		sum = p.Subtotal
+		original = p.Subtotal
 		hasPrice = true
 	}
+	due := original
 	if p.AmountDue > 0 {
-		sum = p.AmountDue
+		due = p.AmountDue
 		hasPrice = true
+	}
+	// A reduction without a line of its own (staff %) prints as the net price only.
+	if len(p.Discounts) == 0 {
+		original = due
 	}
 	if hasPrice && len(p.Lines) == 0 {
 		w.separator('-')
@@ -870,12 +912,11 @@ func buildOrderReceipt(p jobPayload, lab ticketLabels, withPayment bool, variant
 		if !isSplit {
 			w.text(lab.feeDetails)
 			w.lf()
-			w.writeReceiptPadLine(lab.originalTotal, formatMoney(sum))
-			w.writeReceiptPadLine(lab.subtotal, formatMoney(sum))
-		}
-		due := sum
-		if p.AmountDue > 0 {
-			due = p.AmountDue
+			w.writeReceiptPadLine(lab.originalTotal, formatMoney(original))
+			w.writeReceiptPadLine(lab.subtotal, formatMoney(original))
+			for _, d := range p.Discounts {
+				w.writeReceiptDiscountLine(d)
+			}
 		}
 		w.writeReceiptAmountDueLine(lab.amountDue + ":" + formatMoney(due))
 		if withPayment {

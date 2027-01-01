@@ -297,7 +297,7 @@ func TestStationTicketLongNameWrapsUnderName(t *testing.T) {
 		t.Fatal("dish names must wrap, never ellipsis")
 	}
 	indent := stationSlipNameIndent(stationSlipQtyCodeLead(2, "012"))
-	chunks := stationSlipWrap(long, escposWidth-indent)
+	chunks := wrapDisplayWords(long, escposWidth-indent)
 	if len(chunks) < 2 {
 		t.Fatal("fixture too short to wrap")
 	}
