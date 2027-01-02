@@ -289,28 +289,41 @@ func TestRecoverEveryDocumentType(t *testing.T) {
 	}
 	// An everyday note on a recovered invoice quotes the original number.
 	base.RequestID, base.Recovery = "n-1", nil
-	if _, err := svc.IssueCreditNote(context.Background(), base); err != nil {
-		t.Fatal(err)
-	}
-	out, err := svc.ExportSAFT(context.Background(), service.ExportSAFTInput{StartDate: "2026-01-01", EndDate: "2026-12-31", OperatorID: "op-demo-cashier"})
-	if err != nil || out.ValidationStatus != "VALID" {
-		t.Fatalf("%+v %v", out, err)
-	}
-	xml, err := os.ReadFile(out.FilePath)
+	note, err := svc.IssueCreditNote(context.Background(), base)
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The recovered documents and the everyday note may lie in different fiscal years: one export each.
+	export := func(from, to string) string {
+		t.Helper()
+		out, err := svc.ExportSAFT(context.Background(), service.ExportSAFTInput{StartDate: from, EndDate: to, OperatorID: "op-demo-cashier"})
+		if err != nil || out.ValidationStatus != "VALID" {
+			t.Fatalf("%+v %v", out, err)
+		}
+		xml, err := os.ReadFile(out.FilePath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(xml)
+	}
+	const madeHere, fromOriginal = "<SourceBilling>P</SourceBilling>", "<SourceBilling>M</SourceBilling>"
+	xml := export("2026-02-01", "2026-02-28")
 	for _, want := range []string{"<HashControl>1-FTM abc/00001</HashControl>", "<HashControl>1-GRD GR 2025A/00099</HashControl>", "<HashControl>1-PFM abc/00004</HashControl>",
-		"<SourceBilling>M</SourceBilling>", "<SourcePayment>M</SourcePayment>", "<Reference>abc/00001</Reference>", "<OriginatingON>abc/00001</OriginatingON>"} {
-		if !strings.Contains(string(xml), want) {
+		fromOriginal, "<SourcePayment>M</SourcePayment>", "<Reference>abc/00001</Reference>", "<OriginatingON>abc/00001</OriginatingON>"} {
+		if !strings.Contains(xml, want) {
 			t.Errorf("SAF-T misses %s", want)
 		}
 	}
-	if n := strings.Count(string(xml), "<SourceBilling>P</SourceBilling>"); n != 1 {
-		t.Errorf("%d documents marked as made here, want the everyday note only", n)
+	if strings.Contains(xml, madeHere) {
+		t.Error("a recovered document is marked as made here")
+	}
+	noteDay := queryText(t, db, `SELECT invoice_date FROM invoices WHERE id = ?`, note.DocumentID)
+	everyday := export(noteDay, noteDay)
+	if strings.Count(everyday, madeHere) != 1 || strings.Contains(everyday, fromOriginal) || !strings.Contains(everyday, "<Reference>abc/00001</Reference>") {
+		t.Errorf("want the everyday note only, made here and quoting the original number: %s", everyday)
 	}
 	if to := os.Getenv("SAFT_XSD_FIXTURE_OUT"); to != "" {
-		if err := os.WriteFile(to, xml, 0o644); err != nil {
+		if err := os.WriteFile(to, []byte(xml), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}

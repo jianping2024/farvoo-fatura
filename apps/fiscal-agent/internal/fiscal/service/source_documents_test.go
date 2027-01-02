@@ -55,7 +55,7 @@ func TestSaleNamesItsSourceDocuments(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	out, err := svc.ExportSAFT(context.Background(), service.ExportSAFTInput{StartDate: "2026-01-01", EndDate: "2026-12-31", OperatorID: "op-demo-cashier"})
+	out, err := svc.ExportSAFT(context.Background(), service.ExportSAFTInput{StartDate: today[:4] + "-01-01", EndDate: today[:4] + "-12-31", OperatorID: "op-demo-cashier"})
 	if err != nil || out.ValidationStatus != "VALID" {
 		t.Fatalf("%+v %v", out, err)
 	}
